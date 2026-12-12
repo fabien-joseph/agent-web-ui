@@ -1,4 +1,5 @@
 import type {
+  ImageAttachment,
   PermissionRequest,
   PlanEntry,
   SessionSetting,
@@ -14,7 +15,7 @@ export type ConnectionStatus = 'connecting' | 'open' | 'closed';
 export type PermissionStatus = 'pending' | 'answered' | 'dismissed';
 
 export type ChatItem =
-  | { kind: 'user'; id: string; text: string }
+  | { kind: 'user'; id: string; text: string; images?: ImageAttachment[] }
   | { kind: 'agent'; id: string; text: string; messageId?: string }
   | { kind: 'thought'; id: string; text: string; messageId?: string }
   | {
@@ -37,6 +38,8 @@ export type ChatItem =
 export interface SessionInfo {
   agent: { name: string; version: string } | null;
   cwd: string;
+  /** The agent accepts image attachments. */
+  imagesSupported: boolean;
 }
 
 export interface ChatState {
@@ -176,7 +179,11 @@ function reduceServer(state: ChatState, message: ServerMessage): ChatState {
         settingPending: false,
         plan: null,
         usage: null,
-        session: { agent: message.agent, cwd: message.cwd },
+        session: {
+          agent: message.agent,
+          cwd: message.cwd,
+          imagesSupported: message.capabilities.images,
+        },
         settings: message.settings,
       };
     case 'user_prompt':
@@ -187,11 +194,10 @@ function reduceServer(state: ChatState, message: ServerMessage): ChatState {
           // A finished plan goes away with the next request.
           plan: state.plan?.every((e) => e.status === 'completed') === true ? null : state.plan,
         },
-        (id) => ({
-          kind: 'user',
-          id,
-          text: message.text,
-        }),
+        (id) =>
+          message.images && message.images.length > 0
+            ? { kind: 'user', id, text: message.text, images: message.images }
+            : { kind: 'user', id, text: message.text },
       );
     case 'permission_answered':
       return updatePermission(

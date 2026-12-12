@@ -1,8 +1,10 @@
-import { useId, useState } from 'react';
+import type { ImageAttachment } from '@agent-web-ui/shared';
+import { useEffect, useId, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { ChatItem } from '../chat/state.ts';
 import { Collapsible } from './Collapsible.tsx';
 import { CopyButton } from './CopyButton.tsx';
-import { ChevronIcon } from './icons.tsx';
+import { ChevronIcon, CrossIcon } from './icons.tsx';
 import { Markdown } from './Markdown.tsx';
 import { PermissionCard } from './PermissionCard.tsx';
 import { ToolCallCard } from './ToolCallCard.tsx';
@@ -47,6 +49,106 @@ function Thought({ text, active }: { text: string; active: boolean }) {
   );
 }
 
+const imageSrc = (image: ImageAttachment) => `data:${image.mimeType};base64,${image.data}`;
+
+function Lightbox({
+  images,
+  start,
+  onClose,
+}: {
+  images: ImageAttachment[];
+  start: number;
+  onClose: () => void;
+}) {
+  const [index, setIndex] = useState(start);
+  const dialog = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    dialog.current?.focus();
+  }, []);
+  const go = (delta: number) => {
+    setIndex((i) => Math.min(images.length - 1, Math.max(0, i + delta)));
+  };
+  const image = images[index];
+  if (!image) return null;
+  return createPortal(
+    <div
+      className="lightbox"
+      onClick={onClose}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') {
+          e.stopPropagation();
+          onClose();
+        } else if (e.key === 'ArrowLeft') go(-1);
+        else if (e.key === 'ArrowRight') go(1);
+      }}
+    >
+      <div
+        ref={dialog}
+        className="lightbox-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Image preview"
+        tabIndex={-1}
+      >
+        <img
+          src={imageSrc(image)}
+          alt={`Image ${String(index + 1)} of ${String(images.length)}`}
+          onClick={(e) => {
+            e.stopPropagation();
+          }}
+        />
+        <button
+          type="button"
+          className="lightbox-close"
+          aria-label="Close"
+          onClick={(e) => {
+            e.stopPropagation();
+            onClose();
+          }}
+        >
+          <CrossIcon size={16} />
+        </button>
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
+function UserImages({ images }: { images: ImageAttachment[] }) {
+  const [open, setOpen] = useState<number | null>(null);
+  const buttons = useRef<(HTMLButtonElement | null)[]>([]);
+  const close = () => {
+    const index = open;
+    setOpen(null);
+    if (index !== null) buttons.current[index]?.focus();
+  };
+  return (
+    <div className="user-images">
+      {images.map((image, i) => (
+        <button
+          key={i}
+          type="button"
+          className="user-image-btn"
+          aria-label={`Open image ${String(i + 1)}`}
+          ref={(el) => {
+            buttons.current[i] = el;
+          }}
+          onClick={() => {
+            setOpen(i);
+          }}
+        >
+          <img
+            src={imageSrc(image)}
+            alt={`Attached image ${String(i + 1)}`}
+            data-testid="user-image"
+          />
+        </button>
+      ))}
+      {open !== null ? <Lightbox images={images} start={open} onClose={close} /> : null}
+    </div>
+  );
+}
+
 function Item({
   item,
   items,
@@ -56,8 +158,13 @@ function Item({
   switch (item.kind) {
     case 'user':
       return (
-        <div className="item user" data-testid="user-message">
-          {item.text}
+        <div className="item user-wrap">
+          {item.images && item.images.length > 0 ? <UserImages images={item.images} /> : null}
+          {item.text === '' ? null : (
+            <div className="user" data-testid="user-message">
+              {item.text}
+            </div>
+          )}
         </div>
       );
     case 'agent':

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type {
   ClientMessage,
+  ImageAttachment,
   PermissionDecision,
   PermissionRequest,
   ServerMessage,
@@ -96,7 +97,7 @@ export class Conversation {
   handle(message: Exclude<ClientMessage, { type: 'new_conversation' }>): void {
     switch (message.type) {
       case 'prompt':
-        this.prompt(message.text);
+        this.prompt(message.text, message.images ?? []);
         break;
       case 'cancel':
         if (this.turnRunning) {
@@ -190,7 +191,7 @@ export class Conversation {
     this.history.push(message);
   }
 
-  private prompt(text: string): void {
+  private prompt(text: string, images: ImageAttachment[]): void {
     const session = this.session;
     if (!session || this.ended) {
       this.sendNow({ type: 'turn_error', message: 'The session is not ready yet' });
@@ -200,10 +201,14 @@ export class Conversation {
       this.sendNow({ type: 'turn_error', message: 'A turn is already running' });
       return;
     }
+    if (images.length > 0 && this.ready?.capabilities.images !== true) {
+      this.sendNow({ type: 'turn_error', message: 'This agent does not accept images' });
+      return;
+    }
     this.turnRunning = true;
-    this.emit({ type: 'user_prompt', text });
+    this.emit({ type: 'user_prompt', text, ...(images.length > 0 ? { images } : {}) });
     session
-      .prompt(text)
+      .prompt(text, images)
       .then((stopReason) => {
         this.emit({ type: 'turn_end', stopReason });
       })

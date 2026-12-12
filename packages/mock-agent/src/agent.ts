@@ -23,6 +23,8 @@ export interface MockAgentOptions {
   chunkDelayMs?: number;
   /** Called by the `crash` scenario. Defaults to exiting the process. */
   onCrash?: () => void;
+  /** Advertise image support in prompts (default true). */
+  images?: boolean;
 }
 
 /** Mirrors the config options of GitHub Copilot CLI, including the unsafe ones. */
@@ -119,7 +121,10 @@ export function createMockAgent(options: MockAgentOptions = {}): AgentApp {
   return agent({ name: 'mock-agent' })
     .onRequest(methods.agent.initialize, () => ({
       protocolVersion: PROTOCOL_VERSION,
-      agentCapabilities: { loadSession: false },
+      agentCapabilities: {
+        loadSession: false,
+        promptCapabilities: { image: options.images ?? true },
+      },
       agentInfo: { name: 'mock-agent', version: '0.0.0' },
       authMethods: [],
     }))
@@ -206,9 +211,17 @@ interface TurnContext {
 async function runTurn(turn: TurnContext): Promise<StopReason> {
   const text = promptText(turn.params);
   switch (pickScenario(text)) {
-    case 'markdown':
-      await streamText(turn, markdownAnswer(text));
+    case 'markdown': {
+      const images = turn.params.prompt.flatMap((block) => (block.type === 'image' ? [block] : []));
+      const seen =
+        images.length === 0
+          ? ''
+          : `I received ${String(images.length)} image(s): ${images
+              .map((i) => `${i.mimeType}, ${String(Math.floor((i.data.length * 3) / 4))} bytes`)
+              .join('; ')}.\n\n`;
+      await streamText(turn, seen + markdownAnswer(text));
       return 'end_turn';
+    }
     case 'permission':
       return runPermission(turn);
     case 'error':

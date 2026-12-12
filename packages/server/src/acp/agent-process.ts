@@ -6,12 +6,14 @@ import {
   ndJsonStream,
   PROTOCOL_VERSION,
   type ClientConnection,
+  type ContentBlock,
   type RequestPermissionResponse,
   type SessionConfigOption,
   type SessionUpdate,
 } from '@agentclientprotocol/sdk';
 import type {
   AgentEvent,
+  ImageAttachment,
   PermissionDecision,
   PermissionRequest,
   SessionSetting,
@@ -54,7 +56,8 @@ export interface SessionHandlers {
 export interface AgentSession {
   readonly id: string;
   /** Sends a user message; resolves when the turn ends. */
-  prompt(text: string): Promise<StopReason>;
+  /** Sends a message: `text` (may be empty) followed by the images. */
+  prompt(text: string, images?: readonly ImageAttachment[]): Promise<StopReason>;
   /** Cancels the running turn. Pending permission requests are dismissed. */
   cancel(): Promise<void>;
   /** The settings the user can change, as last reported by the agent. */
@@ -73,6 +76,8 @@ export interface AgentExit {
 
 export interface AgentProcess {
   readonly info: { name: string; version: string } | null;
+  /** What the agent accepts in a prompt besides text. */
+  readonly capabilities: { images: boolean };
   newSession(cwd: string, handlers: SessionHandlers): Promise<AgentSession>;
   /** Resolves when the agent process has exited. */
   readonly exited: Promise<AgentExit>;
@@ -199,6 +204,7 @@ export async function startAgent(options: AgentLaunchOptions): Promise<AgentProc
   };
 
   let info: AgentProcess['info'];
+  let capabilities: AgentProcess['capabilities'];
   try {
     const timeoutMs = options.initTimeoutMs ?? DEFAULT_INIT_TIMEOUT_MS;
     const timeout = AbortSignal.timeout(timeoutMs);
@@ -223,6 +229,7 @@ export async function startAgent(options: AgentLaunchOptions): Promise<AgentProc
       );
     }
     info = init.agentInfo ? { name: init.agentInfo.name, version: init.agentInfo.version } : null;
+    capabilities = { images: init.agentCapabilities?.promptCapabilities?.image === true };
   } catch (error) {
     await stop();
     throw error instanceof AgentStartError
@@ -232,6 +239,7 @@ export async function startAgent(options: AgentLaunchOptions): Promise<AgentProc
 
   return {
     info,
+    capabilities,
     exited,
     stop,
     async newSession(cwd, handlers) {
@@ -248,13 +256,23 @@ export async function startAgent(options: AgentLaunchOptions): Promise<AgentProc
       sessions.set(sessionId, entry);
       return {
         id: sessionId,
-        async prompt(text) {
+        async prompt(text, images = []) {
           const started = Date.now();
-          debug(`-> session/prompt (${String(text.length)} chars)`);
+          debug(
+            `-> session/prompt (${String(text.length)} chars, ${String(images.length)} image(s))`,
+          );
+          const prompt: ContentBlock[] = [
+            ...(text === '' ? [] : [{ type: 'text' as const, text }]),
+            ...images.map((image) => ({
+              type: 'image' as const,
+              mimeType: image.mimeType,
+              data: image.data,
+            })),
+          ];
           try {
             const response = await connection.agent.request(methods.agent.session.prompt, {
               sessionId,
-              prompt: [{ type: 'text', text }],
+              prompt,
             });
             debug(
               `<- session/prompt stopReason=${response.stopReason} after ${String(Date.now() - started)} ms`,

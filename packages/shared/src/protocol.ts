@@ -7,7 +7,13 @@
  * page reload. The server then sends `session_ready` followed by the
  * conversation's history, as the same messages that were sent live.
  */
-import type { AgentEvent, PermissionRequest, SessionSetting, StopReason } from './domain.js';
+import type {
+  AgentEvent,
+  ImageAttachment,
+  PermissionRequest,
+  SessionSetting,
+  StopReason,
+} from './domain.js';
 
 export const PROTOCOL_VERSION = 1;
 
@@ -18,7 +24,8 @@ export const CONVERSATION_PARAM = 'conversation';
 
 /** Messages sent by the browser. */
 export type ClientMessage =
-  | { type: 'prompt'; text: string }
+  /** `text` may be empty when images are attached. */
+  | { type: 'prompt'; text: string; images?: ImageAttachment[] }
   | { type: 'cancel' }
   /** `optionId: null` dismisses the request (treated as a refusal by the agent). */
   | { type: 'permission_response'; requestId: string; optionId: string | null }
@@ -38,9 +45,11 @@ export type ServerMessage =
       agent: { name: string; version: string } | null;
       cwd: string;
       settings: SessionSetting[];
+      /** What the agent accepts in a message besides text. */
+      capabilities: { images: boolean };
     }
   /** The user's message, echoed so that every view of the conversation shows it. */
-  | { type: 'user_prompt'; text: string }
+  | { type: 'user_prompt'; text: string; images?: ImageAttachment[] }
   | { type: 'agent_event'; event: AgentEvent }
   | { type: 'permission_request'; requestId: string; request: PermissionRequest }
   /** The user answered this request (`optionId: null`: dismissed). */

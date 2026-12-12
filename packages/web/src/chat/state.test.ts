@@ -46,15 +46,39 @@ describe('chatReducer', () => {
         agent: { name: 'Copilot', version: '1.0' },
         cwd: '/work',
         settings: [],
+        capabilities: { images: false },
       }),
     ]);
-    expect(s.session).toEqual({ agent: { name: 'Copilot', version: '1.0' }, cwd: '/work' });
+    expect(s.session).toEqual({
+      agent: { name: 'Copilot', version: '1.0' },
+      cwd: '/work',
+      imagesSupported: false,
+    });
   });
 
   it('adds a user message and starts a turn', () => {
     const s = run([server({ type: 'user_prompt', text: 'hi' })]);
     expect(s.items).toEqual([{ kind: 'user', id: 'item-1', text: 'hi' }]);
     expect(s.turnActive).toBe(true);
+  });
+
+  it('stores the image capability and keeps images on user items', () => {
+    const images = [{ mimeType: 'image/png' as const, data: 'AAAA' }];
+    const s = run([
+      server({
+        type: 'session_ready',
+        protocolVersion: 1,
+        conversationId: 'c1',
+        sessionId: 's',
+        agent: null,
+        cwd: '/w',
+        settings: [],
+        capabilities: { images: true },
+      }),
+      server({ type: 'user_prompt', text: '', images }),
+    ]);
+    expect(s.session?.imagesSupported).toBe(true);
+    expect(s.items).toEqual([{ kind: 'user', id: 'item-1', text: '', images }]);
   });
 
   it('resets the conversation on session_ready', () => {
@@ -66,6 +90,7 @@ describe('chatReducer', () => {
       agent: null,
       cwd: '/w',
       settings: [],
+      capabilities: { images: false },
     });
     const s = run([
       server({ type: 'user_prompt', text: 'x' }),
@@ -79,7 +104,7 @@ describe('chatReducer', () => {
     expect(s.turnActive).toBe(false);
     expect(s.settingPending).toBe(false);
     expect(s.settingError).toBeNull();
-    expect(s.session).toEqual({ agent: null, cwd: '/w' });
+    expect(s.session).toEqual({ agent: null, cwd: '/w', imagesSupported: false });
   });
 
   it('applies permission_answered from the server', () => {
@@ -124,6 +149,7 @@ describe('chatReducer', () => {
       agent: null,
       cwd: '/w',
       settings: [],
+      capabilities: { images: false },
     });
     const live = run([ready, ...history]);
     const replayed = run([ready, ...history], run([ready, chunk('stale')]));
@@ -343,6 +369,7 @@ describe('chatReducer', () => {
         agent: null,
         cwd: '/w',
         settings,
+        capabilities: { images: false },
       });
     const update = (settings: SessionSetting[]): ChatAction =>
       server({ type: 'agent_event', event: { type: 'settings_update', settings } });
@@ -408,6 +435,7 @@ describe('chatReducer', () => {
           agent: null,
           cwd: '/w',
           settings: [],
+          capabilities: { images: false },
         }),
       ]);
       expect(s.usage).toBeNull();

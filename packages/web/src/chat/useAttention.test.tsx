@@ -24,6 +24,7 @@ function setHidden(hidden: boolean) {
 const session: NonNullable<ChatState['session']> = {
   agent: { name: 'Copilot', version: '1.0.0' },
   cwd: '/home/me/dev/project',
+  imagesSupported: false,
 };
 
 function stateWith(items: ChatItem[], turnActive: boolean): ChatState {

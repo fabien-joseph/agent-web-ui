@@ -1,10 +1,42 @@
-import type { ClientMessage } from '@agent-web-ui/shared';
+import {
+  IMAGE_MIME_TYPES,
+  MAX_IMAGE_BYTES,
+  MAX_IMAGES_PER_PROMPT,
+  type ClientMessage,
+} from '@agent-web-ui/shared';
 import { z } from 'zod';
 
 const MAX_PROMPT_LENGTH = 200_000;
 
+/** Base64 length of the largest image. */
+const MAX_IMAGE_BASE64 = Math.ceil(MAX_IMAGE_BYTES / 3) * 4;
+
+/**
+ * Largest WebSocket message: a full prompt with every image, plus margin.
+ * Images make it large; the server only listens on 127.0.0.1.
+ */
+export const MAX_CLIENT_MESSAGE_BYTES =
+  MAX_IMAGES_PER_PROMPT * MAX_IMAGE_BASE64 + MAX_PROMPT_LENGTH * 4 + 64 * 1024;
+
+const imageSchema = z.object({
+  mimeType: z.enum(IMAGE_MIME_TYPES),
+  data: z
+    .string()
+    .min(4)
+    .max(MAX_IMAGE_BASE64)
+    .regex(/^[A-Za-z0-9+/]+={0,2}$/, 'Invalid base64'),
+});
+
+const promptSchema = z
+  .object({
+    type: z.literal('prompt'),
+    text: z.string().max(MAX_PROMPT_LENGTH),
+    images: z.array(imageSchema).max(MAX_IMAGES_PER_PROMPT).optional(),
+  })
+  .refine((m) => m.text.trim() !== '' || (m.images?.length ?? 0) > 0, 'Empty prompt');
+
 const clientMessageSchema = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('prompt'), text: z.string().min(1).max(MAX_PROMPT_LENGTH) }),
+  promptSchema,
   z.object({ type: z.literal('cancel') }),
   z.object({ type: z.literal('new_conversation') }),
   z.object({

@@ -163,6 +163,50 @@ describe('server (with the mock agent)', () => {
     second.ws.close();
   });
 
+  it('sends images to the agent and echoes them', async () => {
+    const { port } = await startApp();
+    const client = connect(port);
+    const ready = await client.next('session_ready');
+    expect(ready.capabilities).toEqual({ images: true });
+
+    const image = { mimeType: 'image/png' as const, data: 'iVBORw0KGgo=' };
+    client.send({ type: 'prompt', text: '', images: [image] });
+    await expect(client.next('user_prompt')).resolves.toEqual({
+      type: 'user_prompt',
+      text: '',
+      images: [image],
+    });
+    await client.next('turn_end');
+    const text = client.messages
+      .map((m) =>
+        m.type === 'agent_event' && m.event.type === 'message_chunk' ? m.event.text : '',
+      )
+      .join('');
+    expect(text).toContain('I received 1 image(s): image/png, 9 bytes.');
+    client.ws.close();
+  });
+
+  it('refuses images when the agent does not accept them', async () => {
+    process.env.MOCK_AGENT_IMAGES = '0';
+    try {
+      const { port } = await startApp();
+      const client = connect(port);
+      const ready = await client.next('session_ready');
+      expect(ready.capabilities).toEqual({ images: false });
+      client.send({
+        type: 'prompt',
+        text: 'look',
+        images: [{ mimeType: 'image/png', data: 'iVBORw0KGgo=' }],
+      });
+      await expect(client.next('turn_error')).resolves.toMatchObject({
+        message: 'This agent does not accept images',
+      });
+      client.ws.close();
+    } finally {
+      delete process.env.MOCK_AGENT_IMAGES;
+    }
+  });
+
   it('keeps only the latest plan in the history', async () => {
     const { port } = await startApp();
     const first = connect(port);

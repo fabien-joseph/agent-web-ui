@@ -1,12 +1,12 @@
 import { CONVERSATION_PARAM, WS_PATH } from '@agent-web-ui/shared';
-import type { ClientMessage, ServerMessage } from '@agent-web-ui/shared';
+import type { ClientMessage, ImageAttachment, ServerMessage } from '@agent-web-ui/shared';
 import { useCallback, useEffect, useReducer, useRef } from 'react';
 import { chatReducer, initialChatState } from './state.ts';
 import type { ChatState } from './state.ts';
 
 export interface UseChat {
   state: ChatState;
-  sendPrompt: (text: string) => void;
+  sendPrompt: (text: string, images?: ImageAttachment[]) => void;
   cancel: () => void;
   answerPermission: (requestId: string, optionId: string) => void;
   setSetting: (settingId: string, value: string) => void;
@@ -86,9 +86,9 @@ export function useChat(): UseChat {
   }, []);
 
   const sendPrompt = useCallback(
-    (text: string) => {
+    (text: string, images: ImageAttachment[] = []) => {
       // The server echoes the prompt as `user_prompt`; the item is added then.
-      send({ type: 'prompt', text });
+      send(images.length > 0 ? { type: 'prompt', text, images } : { type: 'prompt', text });
     },
     [send],
   );

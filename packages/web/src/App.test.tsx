@@ -71,6 +71,7 @@ describe('App', () => {
         agent: { name: 'Copilot', version: '2' },
         cwd: '/work',
         settings: [],
+        capabilities: { images: false },
       });
     });
     expect(screen.getByTestId('status')).toHaveTextContent('Ready');
@@ -105,6 +106,7 @@ describe('App', () => {
         agent: null,
         cwd: '/work',
         settings: [],
+        capabilities: { images: false },
       });
     });
     expect(screen.getByText('What should we work on?')).toBeInTheDocument();
@@ -171,6 +173,7 @@ describe('App', () => {
     agent: null,
     cwd: '/work',
     settings: [],
+    capabilities: { images: false },
   });
 
   it('connects without a conversation parameter on a fresh tab and stores the id', () => {

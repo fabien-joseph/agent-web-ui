@@ -14,22 +14,23 @@ Like Copilot CLI in stdio mode, it exits when stdin closes. Logs go to stderr on
 
 The scenario is chosen by the **first word** of the prompt:
 
-| First word   | Behavior                                                                             |
-| ------------ | ------------------------------------------------------------------------------------ |
-| _(anything)_ | Streams a Markdown answer with a code block and a diff                               |
-| `permission` | Reports an `edit` tool call with a diff, asks permission, then completes or fails it |
-| `error`      | Fails the prompt with a JSON-RPC internal error                                      |
-| `crash`      | Exits the process with code 1                                                        |
-| `slow`       | Streams a chunk every 50 ms for a long time; use it to test `session/cancel`         |
-| `settings`   | Reports the current mode and model                                                   |
-| `plan`       | Switches itself to Plan mode, like a `/plan` command                                 |
-| `todo`       | Works through a three-step plan, sending a `plan` update after each step             |
+| First word   | Behavior                                                                                |
+| ------------ | --------------------------------------------------------------------------------------- |
+| _(anything)_ | Streams a Markdown answer with a code block and a diff; first lists the attached images |
+| `permission` | Reports an `edit` tool call with a diff, asks permission, then completes or fails it    |
+| `error`      | Fails the prompt with a JSON-RPC internal error                                         |
+| `crash`      | Exits the process with code 1                                                           |
+| `slow`       | Streams a chunk every 50 ms for a long time; use it to test `session/cancel`            |
+| `settings`   | Reports the current mode and model                                                      |
+| `plan`       | Switches itself to Plan mode, like a `/plan` command                                    |
+| `todo`       | Works through a three-step plan, sending a `plan` update after each step                |
 
 ## Configuration
 
-| Variable              | Default | Description                        |
-| --------------------- | ------- | ---------------------------------- |
-| `MOCK_AGENT_DELAY_MS` | `20`    | Delay between streamed chunks (ms) |
+| Variable              | Default | Description                                                      |
+| --------------------- | ------- | ---------------------------------------------------------------- |
+| `MOCK_AGENT_DELAY_MS` | `20`    | Delay between streamed chunks (ms)                               |
+| `MOCK_AGENT_IMAGES`   | `1`     | `0` stops advertising image support (`promptCapabilities.image`) |
 
 ## In-process use
 

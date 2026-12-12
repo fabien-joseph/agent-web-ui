@@ -184,15 +184,95 @@ textarea {
 }
 
 /* ---------- messages ---------- */
-.item.user {
+.user-wrap {
   align-self: flex-end;
   max-width: 80%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+.user-wrap > .user {
   background: var(--subtle);
   border-radius: var(--radius-lg) var(--radius-lg) 6px var(--radius-lg);
   padding: 10px 16px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   line-height: 1.55;
+  max-width: 100%;
+}
+.user-images {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.user-image-btn {
+  display: block;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--subtle);
+  cursor: zoom-in;
+  overflow: hidden;
+  transition: border-color 0.15s;
+}
+.user-image-btn:hover {
+  border-color: var(--muted);
+}
+.user-image-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.user-image-btn img {
+  display: block;
+  max-height: 160px;
+  max-width: 100%;
+  width: auto;
+  height: auto;
+}
+.lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  background: rgb(0 0 0 / 0.78);
+  animation: fade-in 0.15s ease-out both;
+}
+.lightbox-dialog {
+  position: relative;
+  outline: 0;
+  animation: pop-in 0.15s ease-out both;
+}
+.lightbox-dialog img {
+  display: block;
+  max-width: 92vw;
+  max-height: 88vh;
+  border-radius: 12px;
+  box-shadow: 0 12px 48px rgb(0 0 0 / 0.5);
+}
+.lightbox-close {
+  position: fixed;
+  top: 16px;
+  right: 16px;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 0.16);
+  color: #fff;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.lightbox-close:hover {
+  background: rgb(255 255 255 / 0.28);
+}
+.lightbox-close:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
 }
 .item.agent {
   position: relative;
@@ -875,6 +955,7 @@ pre.diff {
   color: var(--danger);
 }
 .composer {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -892,6 +973,82 @@ pre.diff {
   box-shadow:
     0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent),
     var(--shadow-md);
+}
+/* attachments, drop state, notices */
+.attachments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 6px;
+  padding: 2px 0 0;
+  list-style: none;
+}
+.attachment {
+  position: relative;
+  width: 56px;
+  height: 56px;
+  animation: attach-in 0.15s ease-out both;
+}
+.attachment img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--subtle);
+}
+.attachment-remove {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--elevated);
+  color: var(--fg);
+  box-shadow: var(--shadow-sm);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.attachment:hover .attachment-remove,
+.attachment-remove:focus-visible {
+  opacity: 1;
+}
+.attachment-remove:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+@media (hover: none) {
+  .attachment-remove {
+    opacity: 1;
+  }
+}
+.composer-notice {
+  margin: 0 0 6px;
+  font-size: 12.5px;
+  color: var(--danger);
+}
+.composer[data-dragging] {
+  border-style: dashed;
+  border-color: var(--accent);
+}
+.drop-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+  color: var(--accent);
+  font-weight: 600;
+  pointer-events: none;
 }
 .composer textarea {
   width: 100%;
@@ -1188,6 +1345,17 @@ pre.diff {
 .spin {
   animation: spin 0.9s linear infinite;
 }
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes attach-in {
+  from {
+    opacity: 0;
+    transform: scale(0.85);
+  }
+}
 @keyframes enter {
   from {
     opacity: 0;
@@ -1284,7 +1452,7 @@ pre.diff {
   .column {
     padding: 0 12px;
   }
-  .item.user {
+  .user-wrap {
     max-width: 92%;
   }
 }

@@ -191,3 +191,53 @@ describe('streaming and actions', () => {
     expect(toggleThought).toHaveAttribute('aria-expanded', 'true');
   });
 });
+
+describe('MessageList user images', () => {
+  const images = [
+    { mimeType: 'image/png' as const, data: 'AAAA' },
+    { mimeType: 'image/jpeg' as const, data: 'BBBB' },
+  ];
+
+  it('renders thumbnails and text', () => {
+    render(
+      <MessageList items={[{ kind: 'user', id: '1', text: 'look', images }]} onAnswer={noop} />,
+    );
+    const thumbs = screen.getAllByTestId('user-image');
+    expect(thumbs).toHaveLength(2);
+    expect(thumbs[0]).toHaveAttribute('src', 'data:image/png;base64,AAAA');
+    expect(screen.getByTestId('user-message')).toHaveTextContent('look');
+  });
+
+  it('shows only the images when the text is empty', () => {
+    render(<MessageList items={[{ kind: 'user', id: '1', text: '', images }]} onAnswer={noop} />);
+    expect(screen.queryByTestId('user-message')).toBeNull();
+    expect(screen.getAllByTestId('user-image')).toHaveLength(2);
+  });
+
+  it('opens a lightbox, navigates with arrows and closes with Escape', async () => {
+    render(<MessageList items={[{ kind: 'user', id: '1', text: 'x', images }]} onAnswer={noop} />);
+    const opener = screen.getByRole('button', { name: 'Open image 1' });
+    await userEvent.click(opener);
+    const dialog = screen.getByRole('dialog', { name: 'Image preview' });
+    expect(dialog).toHaveFocus();
+    expect(screen.getByAltText('Image 1 of 2')).toHaveAttribute(
+      'src',
+      'data:image/png;base64,AAAA',
+    );
+    await userEvent.keyboard('{ArrowRight}');
+    expect(screen.getByAltText('Image 2 of 2')).toHaveAttribute(
+      'src',
+      'data:image/jpeg;base64,BBBB',
+    );
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(opener).toHaveFocus();
+  });
+
+  it('closes with the close button', async () => {
+    render(<MessageList items={[{ kind: 'user', id: '1', text: 'x', images }]} onAnswer={noop} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Open image 2' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+});

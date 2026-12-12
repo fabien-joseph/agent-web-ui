@@ -1,3 +1,4 @@
+import type { ImageAttachment } from '@agent-web-ui/shared';
 import { useRef } from 'react';
 import { requestNotificationPermission, useAttention } from './chat/useAttention.ts';
 import { useAutoScroll } from './chat/useAutoScroll.ts';
@@ -36,9 +37,9 @@ export function App() {
         : 'wait';
   const agent = session?.agent;
   useAttention(state);
-  const onSend = (text: string) => {
+  const onSend = (text: string, images: ImageAttachment[]) => {
     requestNotificationPermission();
-    sendPrompt(text);
+    sendPrompt(text, images);
   };
   const scrollRef = useRef<HTMLDivElement>(null);
   const { atBottom, onScroll, scrollToBottom } = useAutoScroll(
@@ -107,6 +108,7 @@ export function App() {
               busy={turnActive}
               disabled={connection !== 'open' || session === null || fatalError !== null}
               usage={state.usage}
+              imagesSupported={session?.imagesSupported ?? false}
               toolbar={
                 <>
                   <Tooltip content="New conversation">

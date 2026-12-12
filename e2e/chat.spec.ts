@@ -229,3 +229,30 @@ test('shows the agent plan above the composer', async ({ page }) => {
   await send(page, 'hello');
   await expect(plan).toHaveCount(0);
 });
+
+const TINY_PNG =
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+
+test('shows the attach button', async ({ page }) => {
+  await openChat(page);
+  await expect(page.getByRole('button', { name: 'Attach images' })).toBeVisible();
+});
+
+test('sends an image the agent receives, and replays it after a reload', async ({ page }) => {
+  await openChat(page);
+  await page.getByTestId('attach-input').setInputFiles({
+    name: 'tiny.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from(TINY_PNG, 'base64'),
+  });
+  await expect(page.getByTestId('attachment')).toHaveCount(1);
+  await send(page, 'look');
+  await expect(page.getByTestId('agent-message')).toContainText('I received 1 image(s): image/png');
+  await expect(page.getByTestId('user-image')).toHaveCount(1);
+  await expect(page.getByTestId('attachment')).toHaveCount(0);
+  await expect(page.getByTestId('status')).toHaveText('Ready');
+
+  await page.reload();
+  await expect(page.getByTestId('status')).toHaveText('Ready');
+  await expect(page.getByTestId('user-image')).toHaveCount(1);
+});

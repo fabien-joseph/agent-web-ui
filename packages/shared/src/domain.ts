@@ -91,6 +91,21 @@ export interface Usage {
   cost?: { amount: number; currency: string };
 }
 
+/** Image types every multimodal agent is expected to accept. */
+export const IMAGE_MIME_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'] as const;
+export type ImageMimeType = (typeof IMAGE_MIME_TYPES)[number];
+
+/** Largest image accepted, in bytes (decoded). */
+export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+/** Most images in one message. */
+export const MAX_IMAGES_PER_PROMPT = 5;
+
+/** An image attached to a message, base64-encoded (no `data:` prefix). */
+export interface ImageAttachment {
+  mimeType: ImageMimeType;
+  data: string;
+}
+
 /** One step of the agent's plan (its to-do list). */
 export interface PlanEntry {
   content: string;

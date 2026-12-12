@@ -17,10 +17,9 @@ import {
   type ModelPrices,
 } from './model-prices/index.js';
 import { createStaticHandler } from './static-files.js';
-import { parseClientMessage } from './ws/client-message.js';
+import { MAX_CLIENT_MESSAGE_BYTES, parseClientMessage } from './ws/client-message.js';
 import { isAllowedHost, isAllowedOrigin } from './ws/request-guard.js';
 
-const MAX_MESSAGE_BYTES = 1024 * 1024;
 /** Conversations kept in memory; beyond it, the oldest one no tab shows is ended. */
 const MAX_CONVERSATIONS = 20;
 
@@ -66,7 +65,7 @@ export function createApp(config: Config, options: AppOptions = {}): App {
   });
   const serveStatic = createStaticHandler(config.webRoot);
   const server = createServer();
-  const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_MESSAGE_BYTES });
+  const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_CLIENT_MESSAGE_BYTES });
 
   const port = () => (server.address() as AddressInfo).port;
 
@@ -132,6 +131,7 @@ export function createApp(config: Config, options: AppOptions = {}): App {
       agent: agent.info,
       cwd: config.cwd,
       settings: session.settings,
+      capabilities: agent.capabilities,
     });
     evictDetachedConversations();
     conversations.set(conversation.id, conversation);

@@ -11,7 +11,9 @@ const stream = ndJsonStream(
   Readable.toWeb(process.stdin) as ReadableStream<Uint8Array>,
 );
 
-const connection = createMockAgent({ chunkDelayMs }).connect(stream);
+const images = process.env.MOCK_AGENT_IMAGES !== '0';
+
+const connection = createMockAgent({ chunkDelayMs, images }).connect(stream);
 process.stderr.write('mock-agent: ready\n');
 
 // Like Copilot CLI in stdio mode: exit when stdin closes.

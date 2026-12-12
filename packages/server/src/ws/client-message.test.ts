@@ -21,6 +21,29 @@ describe('parseClientMessage', () => {
     });
   });
 
+  it('accepts images, with or without text', () => {
+    const image = { mimeType: 'image/png', data: 'iVBORw0KGgo=' };
+    expect(
+      parseClientMessage(JSON.stringify({ type: 'prompt', text: '', images: [image] })),
+    ).toEqual({ type: 'prompt', text: '', images: [image] });
+    expect(
+      parseClientMessage(JSON.stringify({ type: 'prompt', text: 'look', images: [image, image] })),
+    ).toMatchObject({ images: [image, image] });
+  });
+
+  it('rejects bad images', () => {
+    const prompt = (images: unknown) => JSON.stringify({ type: 'prompt', text: 'x', images });
+    const png = (data: string) => ({ mimeType: 'image/png', data });
+    expect(
+      parseClientMessage(prompt([{ mimeType: 'image/svg+xml', data: 'PHN2Zz4=' }])),
+    ).toBeNull();
+    expect(parseClientMessage(prompt([png('not base64!')]))).toBeNull();
+    expect(parseClientMessage(prompt([png('data:image/png;base64,AAAA')]))).toBeNull();
+    expect(parseClientMessage(prompt(Array.from({ length: 6 }, () => png('AAAA'))))).toBeNull();
+    expect(parseClientMessage(prompt([png('A'.repeat(7 * 1024 * 1024))]))).toBeNull();
+    expect(parseClientMessage('{"type":"prompt","text":"  ","images":[]}')).toBeNull();
+  });
+
   it('strips unknown fields', () => {
     expect(parseClientMessage('{"type":"cancel","extra":1}')).toEqual({ type: 'cancel' });
   });

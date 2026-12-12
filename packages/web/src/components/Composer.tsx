@@ -145,6 +145,26 @@ export function Composer({
   const input = useRef<HTMLTextAreaElement>(null);
   // The input stays usable during a turn (ADR 0011: steering).
   const locked = disabled;
+  /**
+   * Where to put the caret once the new text is rendered. Set in the same
+   * commit as the text (layout effect), not on a later frame: keys typed in
+   * between would otherwise land before the caret moves.
+   */
+  const pendingCaret = useRef<number | null>(null);
+  // Bumped with each request, so the effect runs even if the text is unchanged.
+  const [caretRequest, setCaretRequest] = useState(0);
+  const placeCaret = (position: number) => {
+    pendingCaret.current = position;
+    setCaretRequest((n) => n + 1);
+  };
+  useLayoutEffect(() => {
+    const el = input.current;
+    const position = pendingCaret.current;
+    if (!el || position === null) return;
+    pendingCaret.current = null;
+    el.focus();
+    el.setSelectionRange(position, position);
+  }, [text, caretRequest]);
 
   useLayoutEffect(() => {
     const el = input.current;
@@ -279,13 +299,7 @@ export function Composer({
     setCaret(head.length);
     setActiveIndex(0);
     history.edited();
-    requestAnimationFrame(() => {
-      const el = input.current;
-      if (el) {
-        el.focus();
-        el.setSelectionRange(head.length, head.length);
-      }
-    });
+    placeCaret(head.length);
   };
 
   const chooseFile = (path: string | undefined) => {
@@ -296,13 +310,7 @@ export function Composer({
     setCaret(next.caret);
     setActiveIndex(0);
     history.edited();
-    requestAnimationFrame(() => {
-      const el = input.current;
-      if (el) {
-        el.focus();
-        el.setSelectionRange(next.caret, next.caret);
-      }
-    });
+    placeCaret(next.caret);
   };
 
   const canSend = text.trim() !== '' || pending.length > 0;
@@ -339,10 +347,7 @@ export function Composer({
   /** Shows a history entry, caret at the end. */
   const recall = (entry: string) => {
     setText(entry);
-    requestAnimationFrame(() => {
-      const el = input.current;
-      if (el) el.setSelectionRange(entry.length, entry.length);
-    });
+    placeCaret(entry.length);
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {

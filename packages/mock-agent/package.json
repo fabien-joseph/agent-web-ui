@@ -10,5 +10,9 @@
   "files": [
     "dist",
     "!dist/**/*.test.*"
-  ]
+  ],
+  "dependencies": {
+    "@agentclientprotocol/sdk": "^2.15.0",
+    "zod": "^4.6.7"
+  }
 }

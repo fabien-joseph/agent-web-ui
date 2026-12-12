@@ -16,6 +16,8 @@
     "dev": "node --watch --watch-preserve-output dist/bin.js -- node ../mock-agent/dist/bin.js"
   },
   "dependencies": {
-    "@agent-web-ui/shared": "0.0.0"
+    "@agent-web-ui/shared": "0.0.0",
+    "@agentclientprotocol/sdk": "^2.15.0",
+    "zod": "^4.6.7"
   }
 }

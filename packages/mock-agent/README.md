@@ -1,6 +1,34 @@
 # @agent-web-ui/mock-agent
 
-A fake [ACP](https://agentclientprotocol.com) agent speaking JSON-RPC over stdio.
-Used for development, unit tests, end-to-end tests and CI, so that no real agent account is needed.
+A fake [ACP](https://agentclientprotocol.com) agent speaking JSON-RPC (NDJSON) over stdio, built with
+`@agentclientprotocol/sdk`. Used for development, unit tests, end-to-end tests and CI, so that no real
+agent account is needed.
 
-Work in progress.
+```sh
+node packages/mock-agent/dist/bin.js
+```
+
+Like Copilot CLI in stdio mode, it exits when stdin closes. Logs go to stderr only.
+
+## Scenarios
+
+The scenario is chosen by the **first word** of the prompt:
+
+| First word   | Behavior                                                                             |
+| ------------ | ------------------------------------------------------------------------------------ |
+| _(anything)_ | Streams a Markdown answer with a code block and a diff                               |
+| `permission` | Reports an `edit` tool call with a diff, asks permission, then completes or fails it |
+| `error`      | Fails the prompt with a JSON-RPC internal error                                      |
+| `crash`      | Exits the process with code 1                                                        |
+| `slow`       | Streams a chunk every 50 ms for a long time; use it to test `session/cancel`         |
+
+## Configuration
+
+| Variable              | Default | Description                        |
+| --------------------- | ------- | ---------------------------------- |
+| `MOCK_AGENT_DELAY_MS` | `20`    | Delay between streamed chunks (ms) |
+
+## In-process use
+
+`createMockAgent(options)` returns an SDK `AgentApp`, which a test can connect to a client in memory with
+`client(...).connect(createMockAgent())`.

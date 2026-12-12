@@ -1,7 +1,63 @@
-export const SCENARIOS = ['echo'] as const;
+/**
+ * Deterministic scenarios, selected by the first word of the prompt.
+ * Any other prompt falls back to `markdown`.
+ */
+export const SCENARIOS = {
+  markdown: 'Streams a Markdown answer with a code block and a diff (default)',
+  permission: 'Asks permission to edit a file, then reports the outcome',
+  error: 'Fails the prompt with a JSON-RPC error',
+  crash: 'Exits the agent process abruptly',
+  slow: 'Streams slowly for a long time, until cancelled',
+} as const;
 
-export type Scenario = (typeof SCENARIOS)[number];
+export type Scenario = keyof typeof SCENARIOS;
+
+export function pickScenario(promptText: string): Scenario {
+  const firstWord = promptText.trim().split(/\s+/, 1)[0]?.toLowerCase() ?? '';
+  return isScenario(firstWord) ? firstWord : 'markdown';
+}
+
+function isScenario(word: string): word is Scenario {
+  return Object.hasOwn(SCENARIOS, word);
+}
 
 export function describeScenarios(): string {
-  return SCENARIOS.join(', ');
+  return Object.entries(SCENARIOS)
+    .map(([name, description]) => `${name}: ${description}`)
+    .join('\n');
 }
+
+export function markdownAnswer(promptText: string): string {
+  return [
+    `You said: **${promptText.trim() || '(empty prompt)'}**`,
+    '',
+    'Here is some TypeScript:',
+    '',
+    '```ts',
+    'export function greet(name: string): string {',
+    '  return `Hello, ${name}!`;',
+    '}',
+    '```',
+    '',
+    'And a diff:',
+    '',
+    '```diff',
+    '-const answer = 41;',
+    '+const answer = 42;',
+    '```',
+    '',
+  ].join('\n');
+}
+
+/** Splits text into small chunks to simulate token streaming. */
+export function chunkText(text: string, size = 12): string[] {
+  const chunks: string[] = [];
+  for (let i = 0; i < text.length; i += size) {
+    chunks.push(text.slice(i, i + size));
+  }
+  return chunks;
+}
+
+export const PERMISSION_FILE = 'src/example.ts';
+export const PERMISSION_OLD_TEXT = 'const answer = 41;\n';
+export const PERMISSION_NEW_TEXT = 'const answer = 42;\n';

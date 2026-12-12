@@ -1,0 +1,14 @@
+{
+  "name": "@agent-web-ui/mock-agent",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "license": "GPL-3.0-or-later",
+  "bin": {
+    "mock-agent": "./dist/bin.js"
+  },
+  "files": [
+    "dist",
+    "!dist/**/*.test.*"
+  ]
+}

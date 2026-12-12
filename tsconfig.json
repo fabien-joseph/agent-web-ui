@@ -1,0 +1,8 @@
+{
+  "files": [],
+  "references": [
+    { "path": "packages/shared" },
+    { "path": "packages/mock-agent" },
+    { "path": "packages/server" }
+  ]
+}

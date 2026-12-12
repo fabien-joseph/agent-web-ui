@@ -1,0 +1,42 @@
+{
+  "name": "agent-web-ui-monorepo",
+  "private": true,
+  "type": "module",
+  "license": "GPL-3.0-or-later",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "workspaces": [
+    "packages/shared",
+    "packages/mock-agent",
+    "packages/server",
+    "packages/web"
+  ],
+  "scripts": {
+    "build": "tsc -b && npm run build -w @agent-web-ui/web",
+    "dev": "tsc -b && concurrently -k -n tsc,server,web -c blue,green,magenta \"tsc -b -w --preserveWatchOutput\" \"npm run dev -w agent-web-ui\" \"npm run dev -w @agent-web-ui/web\"",
+    "start": "node packages/server/dist/bin.js",
+    "typecheck": "tsc -b && tsc --noEmit -p packages/web && tsc --noEmit -p e2e",
+    "lint": "tsc -b && eslint .",
+    "format": "prettier --write . --ignore-path .gitignore --ignore-path .prettierignore --ignore-path .git/info/exclude",
+    "format:check": "prettier --check . --ignore-path .gitignore --ignore-path .prettierignore --ignore-path .git/info/exclude",
+    "test": "tsc -b && vitest run",
+    "test:watch": "tsc -b && vitest",
+    "e2e": "npm run build && playwright test"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.66.0",
+    "@types/node": "^22.20.8",
+    "concurrently": "^10.1.0",
+    "eslint": "^10.17.0",
+    "eslint-config-prettier": "^10.2.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "eslint-plugin-react-refresh": "^0.5.8",
+    "globals": "^17.15.0",
+    "prettier": "^3.10.2",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.75.0",
+    "vitest": "^5.1.2"
+  }
+}

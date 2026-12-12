@@ -1,0 +1,21 @@
+{
+  "name": "agent-web-ui",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Local web chat UI for ACP agents such as GitHub Copilot CLI",
+  "type": "module",
+  "license": "GPL-3.0-or-later",
+  "bin": {
+    "agent-web-ui": "./dist/bin.js"
+  },
+  "files": [
+    "dist",
+    "!dist/**/*.test.*"
+  ],
+  "scripts": {
+    "dev": "node --watch --watch-preserve-output dist/bin.js -- node ../mock-agent/dist/bin.js"
+  },
+  "dependencies": {
+    "@agent-web-ui/shared": "0.0.0"
+  }
+}

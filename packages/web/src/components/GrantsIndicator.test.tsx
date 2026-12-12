@@ -29,7 +29,7 @@ describe('GrantsIndicator', () => {
     expect(pop).toHaveTextContent('execute');
     expect(pop).toHaveTextContent('just now');
     expect(pop).toHaveTextContent('5 min ago');
-    expect(pop).toHaveTextContent('start a new conversation, to revoke');
+    expect(pop).toHaveTextContent('start a new one to revoke them');
     await userEvent.keyboard('{Escape}');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });

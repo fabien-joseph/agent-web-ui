@@ -214,6 +214,7 @@ const copilotOptions = (mode = 'acp#agent'): acp.SessionConfigOption[] => [
     currentValue: 'gpt',
     options: [
       { group: 'fast', name: 'Fast', options: [{ value: 'gpt', name: 'GPT' }] },
+      { group: 'dup', name: 'Duplicate', options: [{ value: 'gpt', name: 'GPT' }] },
       { group: 'smart', name: 'Smart', options: [{ value: 'claude', name: 'Claude' }] },
     ],
   },
@@ -228,11 +229,22 @@ const copilotOptions = (mode = 'acp#agent'): acp.SessionConfigOption[] => [
       { value: 'on', name: 'Allow All' },
     ],
   },
+  {
+    type: 'select',
+    id: 'reasoning_effort',
+    name: 'Reasoning effort',
+    category: 'thought_level',
+    currentValue: 'medium',
+    options: [
+      { value: 'low', name: 'low' },
+      { value: 'medium', name: 'medium' },
+    ],
+  },
   { type: 'boolean', id: 'fast', name: 'Fast', category: 'model', currentValue: false },
 ];
 
 describe('toSessionSettings', () => {
-  it('exposes only mode and model choices, without unsafe options', () => {
+  it('exposes mode, model and reasoning effort choices, without unsafe options or duplicates', () => {
     expect(toSessionSettings(copilotOptions())).toEqual([
       {
         id: 'mode',
@@ -252,6 +264,16 @@ describe('toSessionSettings', () => {
         options: [
           { value: 'gpt', name: 'GPT' },
           { value: 'claude', name: 'Claude' },
+        ],
+      },
+      {
+        id: 'reasoning_effort',
+        name: 'Reasoning effort',
+        category: 'thought_level',
+        currentValue: 'medium',
+        options: [
+          { value: 'low', name: 'low' },
+          { value: 'medium', name: 'medium' },
         ],
       },
     ]);

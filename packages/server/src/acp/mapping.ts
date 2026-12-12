@@ -108,7 +108,11 @@ export function toStopReason(stopReason: acp.StopReason): StopReason {
   return stopReason;
 }
 
-const SETTING_CATEGORIES: ReadonlySet<string> = new Set<SettingCategory>(['mode', 'model']);
+const SETTING_CATEGORIES: ReadonlySet<string> = new Set<SettingCategory>([
+  'mode',
+  'model',
+  'thought_level',
+]);
 
 /**
  * Options that let the agent act without asking for permission, such as
@@ -128,7 +132,7 @@ function flattenOptions(options: acp.SessionConfigSelectOptions): acp.SessionCon
 
 /**
  * Maps the agent's config options to the settings shown in the UI: only
- * single-choice mode and model settings. Other categories (e.g. Copilot's
+ * single-choice mode, model and reasoning effort (`thought_level`) settings. Other categories (e.g. Copilot's
  * `permissions`) are never exposed, and unsafe options are left out unless
  * currently selected, where they are flagged `unsafe`.
  */
@@ -141,7 +145,11 @@ export function toSessionSettings(
       continue;
     }
     const options: SettingOption[] = [];
+    const seen = new Set<string>();
     for (const choice of flattenOptions(option.options)) {
+      // Copilot CLI 1.0.124 lists its "auto" model twice.
+      if (seen.has(choice.value)) continue;
+      seen.add(choice.value);
       const unsafe = isUnsafeOption(choice);
       if (unsafe && choice.value !== option.currentValue) continue;
       options.push({

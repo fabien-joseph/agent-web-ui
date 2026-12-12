@@ -44,7 +44,7 @@ export interface PermissionRequest {
 export type PermissionDecision = { optionId: string } | null;
 
 /** What a session setting controls. Only these categories are exposed to the UI. */
-export type SettingCategory = 'mode' | 'model';
+export type SettingCategory = 'mode' | 'model' | 'thought_level';
 
 export interface SettingOption {
   value: string;

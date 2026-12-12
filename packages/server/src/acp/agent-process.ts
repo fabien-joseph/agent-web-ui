@@ -70,6 +70,8 @@ export interface AgentSession {
   ): Promise<StopReason>;
   /** Cancels the running turn. Pending permission requests are dismissed. */
   cancel(): Promise<void>;
+  /** Renames the session in the agent, if it supports it (else does nothing). */
+  setTitle(title: string): Promise<void>;
   /**
    * Frees the session in the agent (it stays on disk, listed as a past
    * session) if the agent supports it; no more events are delivered.
@@ -233,6 +235,7 @@ export async function startAgent(options: AgentLaunchOptions): Promise<AgentProc
   let capabilities: AgentProcess['capabilities'];
   let pastSessions: AgentProcess['pastSessions'];
   let canClose = false;
+  let canSetTitle = false;
   try {
     const timeoutMs = options.initTimeoutMs ?? DEFAULT_INIT_TIMEOUT_MS;
     const timeout = AbortSignal.timeout(timeoutMs);
@@ -259,6 +262,7 @@ export async function startAgent(options: AgentLaunchOptions): Promise<AgentProc
     info = init.agentInfo ? { name: init.agentInfo.name, version: init.agentInfo.version } : null;
     capabilities = { images: init.agentCapabilities?.promptCapabilities?.image === true };
     canClose = init.agentCapabilities?.sessionCapabilities?.close != null;
+    canSetTitle = init.agentCapabilities?.sessionCapabilities?.title != null;
     pastSessions = {
       list: init.agentCapabilities?.sessionCapabilities?.list != null,
       load: init.agentCapabilities?.loadSession === true,
@@ -312,6 +316,11 @@ export async function startAgent(options: AgentLaunchOptions): Promise<AgentProc
         for (const pending of entry.pendingPermissions) pending.abort();
         debug('-> session/cancel');
         await connection.agent.notify(methods.agent.session.cancel, { sessionId });
+      },
+      async setTitle(title) {
+        if (!canSetTitle) return;
+        debug(`-> session/set_title ${sessionId}`);
+        await connection.agent.request(methods.agent.session.setTitle, { sessionId, title });
       },
       async close() {
         for (const pending of entry.pendingPermissions) pending.abort();

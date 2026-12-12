@@ -396,6 +396,7 @@ export function createApp(config: Config, options: AppOptions = {}): App {
         switching &&
         message.type !== 'list_directories' &&
         message.type !== 'list_past_sessions' &&
+        message.type !== 'rename_conversation' &&
         message.type !== 'search_files'
       ) {
         send({ type: 'turn_error', message: 'The session is not ready yet' });
@@ -416,6 +417,8 @@ export function createApp(config: Config, options: AppOptions = {}): App {
         } else if (target !== conversation) {
           void show(() => Promise.resolve(target));
         }
+      } else if (message.type === 'rename_conversation') {
+        conversations.get(message.conversationId)?.rename(message.title);
       } else if (message.type === 'close_conversation') {
         const target = conversations.get(message.conversationId);
         if (!target) return;

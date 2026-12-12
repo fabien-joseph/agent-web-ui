@@ -1,13 +1,14 @@
 import { randomUUID } from 'node:crypto';
-import type {
-  ClientMessage,
-  ConversationSummary,
-  ImageAttachment,
-  PermissionDecision,
-  PermissionRequest,
-  SessionGrant,
-  ServerMessage,
-  SessionSetting,
+import {
+  MAX_TITLE_LENGTH,
+  type ClientMessage,
+  type ConversationSummary,
+  type ImageAttachment,
+  type PermissionDecision,
+  type PermissionRequest,
+  type SessionGrant,
+  type ServerMessage,
+  type SessionSetting,
 } from '@agent-web-ui/shared';
 import { resolveFileInside } from './files.js';
 import { offeredCommands, refusedCommand } from './slash-commands.js';
@@ -59,6 +60,8 @@ export class Conversation {
   readonly createdAt = Date.now();
   private lastActivity = this.createdAt;
   private title: string | null = null;
+  /** The user named the conversation: messages no longer change its title. */
+  private named = false;
   /** Called when the summary (title, state, activity) may have changed. */
   onChange: () => void = () => undefined;
   private session: AgentSession | null = null;
@@ -149,6 +152,24 @@ export class Conversation {
     };
   }
 
+  /**
+   * Renames the conversation (and the agent's session, if it can). An empty
+   * title goes back to the automatic one.
+   */
+  rename(title: string): void {
+    const name = title.replace(/\s+/g, ' ').trim().slice(0, MAX_TITLE_LENGTH);
+    if (name === '') {
+      this.named = false;
+      const first = this.history.find((m) => m.type === 'user_prompt');
+      this.title = first ? titleOf(first.text, first.images?.length ?? 0) : null;
+    } else {
+      this.named = true;
+      this.title = name;
+      void this.session?.setTitle(name).catch(() => undefined);
+    }
+    this.onChange();
+  }
+
   /** The agent's session id, once started. */
   get sessionId(): string | null {
     return this.ready?.sessionId ?? null;
@@ -235,7 +256,7 @@ export class Conversation {
     if (SUMMARY_CHANGES.has(message.type)) {
       if (message.type === 'user_prompt' && !this.replaying) {
         this.lastActivity = Date.now();
-        this.title ??= titleOf(message.text, message.images?.length ?? 0);
+        if (!this.named) this.title ??= titleOf(message.text, message.images?.length ?? 0);
       }
       queueMicrotask(() => {
         this.onChange();

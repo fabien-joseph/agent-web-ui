@@ -16,6 +16,7 @@ export interface UseChat {
   listDirectories: (path: string, hidden: boolean) => void;
   openConversation: (conversationId: string) => void;
   closeConversation: (conversationId: string) => void;
+  renameConversation: (conversationId: string, title: string) => void;
   listPastSessions: () => void;
   resumeSession: (sessionId: string) => void;
 }
@@ -137,6 +138,12 @@ export function useChat(): UseChat {
     },
     [send],
   );
+  const renameConversation = useCallback(
+    (conversationId: string, title: string) => {
+      send({ type: 'rename_conversation', conversationId, title });
+    },
+    [send],
+  );
   const listPastSessions = useCallback(() => {
     send({ type: 'list_past_sessions' });
   }, [send]);
@@ -176,6 +183,7 @@ export function useChat(): UseChat {
     listDirectories,
     openConversation,
     closeConversation,
+    renameConversation,
     listPastSessions,
     resumeSession,
   };

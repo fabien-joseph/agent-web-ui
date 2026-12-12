@@ -605,6 +605,34 @@ describe('server (with the mock agent)', () => {
     second.ws.close();
   });
 
+  it('renames a conversation, and goes back to the automatic title', async () => {
+    const { port } = await startApp();
+    const client = connect(port);
+    const ready = await client.next('session_ready');
+    const titleIs = (title: string | null) =>
+      client.nextList((items) =>
+        items.some((c) => c.id === ready.conversationId && c.title === title),
+      );
+    client.send({
+      type: 'rename_conversation',
+      conversationId: ready.conversationId,
+      title: '  My   task ',
+    });
+    await titleIs('My task');
+    // A message no longer changes a chosen title.
+    client.send({ type: 'prompt', text: 'hello' });
+    await client.next('turn_end');
+    client.send({
+      type: 'rename_conversation',
+      conversationId: ready.conversationId,
+      title: 'x'.repeat(300),
+    });
+    await titleIs('x'.repeat(100));
+    client.send({ type: 'rename_conversation', conversationId: ready.conversationId, title: '' });
+    await titleIs('hello');
+    client.ws.close();
+  });
+
   it('reuses an empty conversation instead of piling them up', async () => {
     const { port } = await startApp();
     const a = connect(port);

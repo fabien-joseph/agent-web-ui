@@ -50,6 +50,12 @@ export const PenIcon = (p: IconProps) => (
     <path d="M12 20h9M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z" />
   </Svg>
 );
+export const PencilIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M17 3l4 4L8 20l-5 1 1-5z" />
+    <path d="M14 6l4 4" />
+  </Svg>
+);
 export const ChevronIcon = (p: IconProps) => (
   <Svg {...p}>
     <path d="M6 9l6 6 6-6" />

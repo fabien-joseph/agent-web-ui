@@ -116,6 +116,8 @@ export type ImageMimeType = (typeof IMAGE_MIME_TYPES)[number];
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 /** Most images in one message. */
 export const MAX_IMAGES_PER_PROMPT = 5;
+/** Longest conversation title. */
+export const MAX_TITLE_LENGTH = 100;
 /** Most files mentioned in one message. */
 export const MAX_FILES_PER_PROMPT = 20;
 

@@ -42,6 +42,11 @@ const clientMessageSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('cancel') }),
   z.object({ type: z.literal('new_conversation'), cwd: z.string().min(1).max(4096).optional() }),
   z.object({ type: z.literal('list_past_sessions') }),
+  z.object({
+    type: z.literal('rename_conversation'),
+    conversationId: z.string().min(1).max(200),
+    title: z.string().max(1000),
+  }),
   z.object({ type: z.literal('search_files'), query: z.string().max(200) }),
   z.object({ type: z.literal('resume_session'), sessionId: z.string().min(1).max(200) }),
   z.object({

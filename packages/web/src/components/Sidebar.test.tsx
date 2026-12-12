@@ -27,6 +27,7 @@ function setup(
     onNewInFolder: vi.fn(),
     onOpen: vi.fn(),
     onClose: vi.fn(),
+    onRename: vi.fn(),
     onListPast: vi.fn(),
     onResume: vi.fn(),
   };
@@ -224,5 +225,80 @@ describe('Sidebar', () => {
       setup([conv('a', 'x')], 'a', { supported: true, items: [] });
       expect(screen.getByText('No past sessions')).toBeInTheDocument();
     });
+  });
+});
+
+describe('renaming a conversation', () => {
+  it('opens a prefilled, selected input from the action', async () => {
+    setup([conv('a', 'Old title')]);
+    await userEvent.click(screen.getByTestId('rename-conversation'));
+    const input = screen.getByTestId<HTMLInputElement>('rename-input');
+    expect(input.value).toBe('Old title');
+    expect(input).toHaveFocus();
+    expect([input.selectionStart, input.selectionEnd]).toEqual([0, 9]);
+    expect(screen.queryByTestId('rename-conversation')).toBeNull();
+    expect(screen.queryByTestId('close-conversation')).toBeNull();
+  });
+
+  it('is empty for an untitled conversation', async () => {
+    setup([conv('a', null)]);
+    await userEvent.click(screen.getByTestId('rename-conversation'));
+    expect(screen.getByTestId<HTMLInputElement>('rename-input').value).toBe('');
+  });
+
+  it('sends the new title on Enter', async () => {
+    const h = setup([conv('a', 'Old')]);
+    await userEvent.click(screen.getByTestId('rename-conversation'));
+    await userEvent.keyboard('New name{Enter}');
+    expect(h.onRename).toHaveBeenCalledWith('a', 'New name');
+    expect(screen.queryByTestId('rename-input')).toBeNull();
+  });
+
+  it('cancels on Escape', async () => {
+    const h = setup([conv('a', 'Old')]);
+    await userEvent.click(screen.getByTestId('rename-conversation'));
+    await userEvent.keyboard('New name{Escape}');
+    expect(h.onRename).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('rename-input')).toBeNull();
+  });
+
+  it('saves on blur', async () => {
+    const h = setup([conv('a', 'Old')]);
+    await userEvent.click(screen.getByTestId('rename-conversation'));
+    await userEvent.keyboard('Blurred');
+    await userEvent.click(document.body);
+    expect(h.onRename).toHaveBeenCalledWith('a', 'Blurred');
+  });
+
+  it('sends nothing when the title is unchanged', async () => {
+    const h = setup([conv('a', 'Same')]);
+    await userEvent.click(screen.getByTestId('rename-conversation'));
+    await userEvent.keyboard('{Enter}');
+    expect(h.onRename).not.toHaveBeenCalled();
+  });
+
+  it('opens on double-click and on F2', async () => {
+    setup([conv('a', 'Old')]);
+    await userEvent.dblClick(screen.getByTestId('conversation-title'));
+    expect(screen.getByTestId('rename-input')).toBeInTheDocument();
+    await userEvent.keyboard('{Escape}');
+    screen.getByTestId('conversation-item').focus();
+    await userEvent.keyboard('{F2}');
+    expect(screen.getByTestId('rename-input')).toBeInTheDocument();
+  });
+
+  it('sends an empty title to go back to the automatic one', async () => {
+    const h = setup([conv('a', 'Old')]);
+    await userEvent.click(screen.getByTestId('rename-conversation'));
+    await userEvent.clear(screen.getByTestId('rename-input'));
+    await userEvent.keyboard('{Enter}');
+    expect(h.onRename).toHaveBeenCalledWith('a', '');
+  });
+
+  it('does not open the conversation when clicking in the input', async () => {
+    const h = setup([conv('a', 'One'), conv('b', 'Two')]);
+    await userEvent.click(nth(screen.getAllByTestId('rename-conversation'), 1));
+    await userEvent.click(screen.getByTestId('rename-input'));
+    expect(h.onOpen).not.toHaveBeenCalled();
   });
 });

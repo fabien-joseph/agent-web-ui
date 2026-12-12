@@ -1540,8 +1540,34 @@ pre.diff {
   opacity: 0;
   background: var(--subtle);
 }
-.conv-export {
+.conv-rename {
   right: 36px;
+}
+.conv-export {
+  right: 66px;
+}
+.conv-item.editing {
+  cursor: default;
+  background: var(--accent-soft);
+}
+.conv-title-input {
+  box-sizing: border-box;
+  width: 100%;
+  height: 20px;
+  margin: -1px 0;
+  padding: 0 5px;
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--bg) 60%, transparent);
+  color: inherit;
+  font: inherit;
+  font-size: 13.5px;
+  line-height: 18px;
+  outline: none;
+}
+.conv-title-input::placeholder {
+  color: var(--muted);
+  font-style: italic;
 }
 .conv-row:hover .conv-action,
 .conv-row:focus-within .conv-action {

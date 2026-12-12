@@ -604,3 +604,43 @@ test.describe('theme', () => {
     expect(await luminance(page)).toBeGreaterThan(0.8);
   });
 });
+
+test('renames a conversation, and clearing the name restores the automatic title', async ({
+  page,
+}) => {
+  await openChat(page);
+  const word = uniqueWord('rn');
+  await send(page, word);
+  await expect(page.getByTestId('status')).toHaveText('Ready');
+  const row = page.getByTestId('conversation-item').filter({ hasText: word });
+  await expect(row).toBeVisible();
+
+  const rename = async (title: string) => {
+    const li = page.locator('.conv-row').first();
+    await li.hover();
+    await li.getByTestId('rename-conversation').click();
+    const input = li.getByTestId('rename-input');
+    await input.fill(title);
+    await input.press('Enter');
+  };
+
+  await rename('My task');
+  const named = page.getByTestId('conversation-item').filter({ hasText: 'My task' });
+  await expect(named).toBeVisible();
+
+  await page.reload();
+  await expect(page.getByTestId('status')).toHaveText('Ready');
+  await expect(named).toBeVisible();
+
+  await send(page, `${word} again`);
+  await expect(page.getByTestId('status')).toHaveText('Ready');
+  await expect(named).toBeVisible();
+
+  const li = page.locator('.conv-row').first();
+  await li.hover();
+  await li.getByTestId('rename-conversation').click();
+  await li.getByTestId('rename-input').fill('');
+  await li.getByTestId('rename-input').press('Enter');
+  await expect(page.getByTestId('conversation-item').filter({ hasText: word })).toBeVisible();
+  await expect(page.getByTestId('conversation-item').filter({ hasText: 'My task' })).toHaveCount(0);
+});

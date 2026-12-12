@@ -1,6 +1,7 @@
 import type { ConversationSummary } from '@agent-web-ui/shared';
 import type { PastSessions } from '../chat/state.ts';
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { MAX_TITLE_LENGTH } from '@agent-web-ui/shared';
 import { formatRelativeTime, MINUTE } from '../format.ts';
 import {
   ChevronIcon,
@@ -8,6 +9,7 @@ import {
   DownloadIcon,
   FolderIcon,
   PenIcon,
+  PencilIcon,
   SidebarIcon,
 } from './icons.tsx';
 import { ThemeToggle } from './ThemeToggle.tsx';
@@ -69,6 +71,8 @@ interface SidebarProps {
   onNewInFolder: () => void;
   onOpen: (id: string) => void;
   onClose: (id: string) => void;
+  /** An empty title goes back to the automatic one. */
+  onRename: (id: string, title: string) => void;
   /** Exports the shown conversation (only it is available to the client). */
   onExport?: () => void;
   /** Latest answer to `list_past_sessions`; null before the first one. */
@@ -87,6 +91,7 @@ export function Sidebar({
   onNewInFolder,
   onOpen,
   onClose,
+  onRename,
   onExport,
   pastSessions,
   turnErrorCount,
@@ -97,6 +102,7 @@ export function Sidebar({
   const [now, setNow] = useState(() => Date.now());
   const [historyOpen, setHistoryOpenState] = useState(readHistoryOpen);
   const [filter, setFilter] = useState('');
+  const [editingId, setEditingId] = useState<string | null>(null);
   // The row being resumed shows a spinner until the next conversation (or error) shows up.
   const [resuming, setResuming] = useState<{
     id: string;
@@ -223,56 +229,119 @@ export function Sidebar({
             <ul className="conv-list">
               {conversations.map((conversation) => {
                 const current = conversation.id === currentId;
+                const editing = conversation.id === editingId;
                 return (
                   <li key={conversation.id} className="conv-row" data-current={current}>
-                    <button
-                      type="button"
-                      className="conv-item"
-                      data-testid="conversation-item"
-                      aria-current={current ? 'true' : undefined}
-                      onClick={() => {
-                        if (current) return;
-                        onOpen(conversation.id);
-                        closeIfOverlay();
-                      }}
-                    >
-                      <span className="conv-text">
-                        <span
-                          className={
-                            conversation.title === null ? 'conv-title untitled' : 'conv-title'
-                          }
-                        >
-                          {conversation.title ?? 'New conversation'}
-                        </span>
-                        <span className="conv-time">
-                          <Tooltip content={conversation.cwd}>
-                            <span className="conv-folder" data-testid="conversation-folder">
-                              {folderName(conversation.cwd)}
-                            </span>
-                          </Tooltip>
-                          {' · '}
-                          {formatRelativeTime(conversation.lastActivity, now)}
-                        </span>
-                      </span>
-                      {conversation.state === 'working' ? (
-                        <span
-                          className="conv-spinner"
-                          data-testid="conversation-working"
-                          role="img"
-                          aria-label="Working"
-                        />
-                      ) : conversation.state === 'waiting_permission' ? (
-                        <Tooltip content="Waiting for your permission">
-                          <span
-                            className="conv-waiting"
-                            data-testid="conversation-waiting"
-                            role="img"
-                            aria-label="Waiting for your permission"
+                    {editing ? (
+                      <div className="conv-item editing" data-testid="conversation-item">
+                        <span className="conv-text">
+                          <TitleInput
+                            initial={conversation.title ?? ''}
+                            onDone={(value) => {
+                              setEditingId(null);
+                              if (value !== null && value !== (conversation.title ?? '')) {
+                                onRename(conversation.id, value);
+                              }
+                            }}
                           />
-                        </Tooltip>
-                      ) : null}
-                    </button>
-                    {current && onExport ? (
+                          <span className="conv-time">
+                            <Tooltip content={conversation.cwd}>
+                              <span className="conv-folder" data-testid="conversation-folder">
+                                {folderName(conversation.cwd)}
+                              </span>
+                            </Tooltip>
+                            {' · '}
+                            {formatRelativeTime(conversation.lastActivity, now)}
+                          </span>
+                        </span>
+                        {conversation.state === 'working' ? (
+                          <span
+                            className="conv-spinner"
+                            data-testid="conversation-working"
+                            role="img"
+                            aria-label="Working"
+                          />
+                        ) : conversation.state === 'waiting_permission' ? (
+                          <Tooltip content="Waiting for your permission">
+                            <span
+                              className="conv-waiting"
+                              data-testid="conversation-waiting"
+                              role="img"
+                              aria-label="Waiting for your permission"
+                            />
+                          </Tooltip>
+                        ) : null}
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        className="conv-item"
+                        data-testid="conversation-item"
+                        aria-current={current ? 'true' : undefined}
+                        onClick={() => {
+                          if (current) return;
+                          onOpen(conversation.id);
+                          closeIfOverlay();
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'F2' && e.target === e.currentTarget) {
+                            e.preventDefault();
+                            setEditingId(conversation.id);
+                          }
+                        }}
+                      >
+                        <span className="conv-text">
+                          <ConversationTitle
+                            title={conversation.title}
+                            onEdit={() => {
+                              setEditingId(conversation.id);
+                            }}
+                          />
+                          <span className="conv-time">
+                            <Tooltip content={conversation.cwd}>
+                              <span className="conv-folder" data-testid="conversation-folder">
+                                {folderName(conversation.cwd)}
+                              </span>
+                            </Tooltip>
+                            {' · '}
+                            {formatRelativeTime(conversation.lastActivity, now)}
+                          </span>
+                        </span>
+                        {conversation.state === 'working' ? (
+                          <span
+                            className="conv-spinner"
+                            data-testid="conversation-working"
+                            role="img"
+                            aria-label="Working"
+                          />
+                        ) : conversation.state === 'waiting_permission' ? (
+                          <Tooltip content="Waiting for your permission">
+                            <span
+                              className="conv-waiting"
+                              data-testid="conversation-waiting"
+                              role="img"
+                              aria-label="Waiting for your permission"
+                            />
+                          </Tooltip>
+                        ) : null}
+                      </button>
+                    )}
+                    {editing ? null : (
+                      <Tooltip content="Rename">
+                        <button
+                          type="button"
+                          className="icon-btn conv-action conv-rename"
+                          aria-label="Rename conversation"
+                          data-testid="rename-conversation"
+                          onClick={() => {
+                            setEditingId(conversation.id);
+                          }}
+                        >
+                          <PencilIcon size={14} />
+                        </button>
+                      </Tooltip>
+                    )}
+                    {current && onExport && !editing ? (
                       <Tooltip content="Export as Markdown">
                         <button
                           type="button"
@@ -285,17 +354,19 @@ export function Sidebar({
                         </button>
                       </Tooltip>
                     ) : null}
-                    <button
-                      type="button"
-                      className="icon-btn conv-action conv-close"
-                      aria-label="Close conversation"
-                      data-testid="close-conversation"
-                      onClick={() => {
-                        requestClose(conversation);
-                      }}
-                    >
-                      <CloseIcon size={14} />
-                    </button>
+                    {editing ? null : (
+                      <button
+                        type="button"
+                        className="icon-btn conv-action conv-close"
+                        aria-label="Close conversation"
+                        data-testid="close-conversation"
+                        onClick={() => {
+                          requestClose(conversation);
+                        }}
+                      >
+                        <CloseIcon size={14} />
+                      </button>
+                    )}
                   </li>
                 );
               })}
@@ -337,6 +408,70 @@ export function Sidebar({
         </div>
       </nav>
     </>
+  );
+}
+
+/** The title, with its full text in a tooltip once the row has cut it short. */
+function ConversationTitle({ title, onEdit }: { title: string | null; onEdit: () => void }) {
+  const [truncated, setTruncated] = useState(false);
+  return (
+    <Tooltip content={truncated ? title : null}>
+      <span
+        className={title === null ? 'conv-title untitled' : 'conv-title'}
+        data-testid="conversation-title"
+        onMouseEnter={(e) => {
+          const el = e.currentTarget;
+          setTruncated(el.scrollWidth > el.clientWidth);
+        }}
+        onDoubleClick={onEdit}
+      >
+        {title ?? 'New conversation'}
+      </span>
+    </Tooltip>
+  );
+}
+
+interface TitleInputProps {
+  initial: string;
+  /** `null` when cancelled. Called once. */
+  onDone: (value: string | null) => void;
+}
+
+function TitleInput({ initial, onDone }: TitleInputProps) {
+  const ref = useRef<HTMLInputElement>(null);
+  const finished = useRef(false);
+  useLayoutEffect(() => {
+    ref.current?.focus();
+    ref.current?.select();
+  }, []);
+  const finish = (value: string | null) => {
+    if (finished.current) return;
+    finished.current = true;
+    onDone(value);
+  };
+  return (
+    <input
+      ref={ref}
+      className="conv-title-input"
+      data-testid="rename-input"
+      aria-label="Conversation title"
+      placeholder="Automatic title"
+      maxLength={MAX_TITLE_LENGTH}
+      defaultValue={initial}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          finish(e.currentTarget.value);
+        } else if (e.key === 'Escape') {
+          e.preventDefault();
+          e.stopPropagation();
+          finish(null);
+        }
+      }}
+      onBlur={(e) => {
+        finish(e.currentTarget.value);
+      }}
+    />
   );
 }
 

@@ -46,6 +46,11 @@ export type ClientMessage =
    * server's).
    */
   | { type: 'new_conversation'; cwd?: string }
+  /**
+   * Renames a conversation; an empty title goes back to the automatic one
+   * (the start of the first message).
+   */
+  | { type: 'rename_conversation'; conversationId: string; title: string }
   /** Asks for the agent's past sessions (answer: `past_sessions`). */
   | { type: 'list_past_sessions' }
   /** Loads a past session into a new conversation and shows it. */

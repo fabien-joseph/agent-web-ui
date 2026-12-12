@@ -26,6 +26,7 @@ export function App() {
     listDirectories,
     openConversation,
     closeConversation,
+    renameConversation,
     listPastSessions,
     resumeSession,
   } = useChat();
@@ -110,6 +111,7 @@ export function App() {
         onNewInFolder={openPicker}
         onOpen={openConversation}
         onClose={closeConversation}
+        onRename={renameConversation}
         onExport={session ? exportConversation : undefined}
         pastSessions={state.pastSessions}
         turnErrorCount={state.turnErrorCount}

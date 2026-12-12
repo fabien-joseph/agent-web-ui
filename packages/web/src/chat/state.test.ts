@@ -1,0 +1,182 @@
+import type { ServerMessage, ToolCall } from '@agent-web-ui/shared';
+import { describe, expect, it } from 'vitest';
+import { chatReducer, initialChatState } from './state.ts';
+import type { ChatAction, ChatState } from './state.ts';
+
+const run = (actions: ChatAction[], start: ChatState = initialChatState): ChatState =>
+  actions.reduce(chatReducer, start);
+const server = (message: ServerMessage): ChatAction => ({ type: 'server', message });
+const chunk = (text: string): ChatAction =>
+  server({ type: 'agent_event', event: { type: 'message_chunk', text } });
+const thought = (text: string): ChatAction =>
+  server({ type: 'agent_event', event: { type: 'thought_chunk', text } });
+
+const tool: ToolCall = {
+  id: 't1',
+  title: 'Edit file',
+  kind: 'edit',
+  status: 'pending',
+  content: [],
+  locations: ['a.ts'],
+};
+const toolCall = (): ChatAction =>
+  server({ type: 'agent_event', event: { type: 'tool_call', toolCall: tool } });
+
+const permission = (requestId = 'r1'): ChatAction =>
+  server({
+    type: 'permission_request',
+    requestId,
+    request: {
+      toolCall: { id: 't1' },
+      options: [
+        { id: 'a', label: 'Allow', kind: 'allow_once' },
+        { id: 'r', label: 'Reject', kind: 'reject_once' },
+      ],
+    },
+  });
+
+describe('chatReducer', () => {
+  it('stores session info', () => {
+    const s = run([
+      server({
+        type: 'session_ready',
+        protocolVersion: 1,
+        sessionId: 's',
+        agent: { name: 'Copilot', version: '1.0' },
+        cwd: '/work',
+      }),
+    ]);
+    expect(s.session).toEqual({ agent: { name: 'Copilot', version: '1.0' }, cwd: '/work' });
+  });
+
+  it('adds a user message and starts a turn', () => {
+    const s = run([{ type: 'user_prompt', text: 'hi' }]);
+    expect(s.items).toEqual([{ kind: 'user', id: 'item-1', text: 'hi' }]);
+    expect(s.turnActive).toBe(true);
+  });
+
+  it('appends consecutive message chunks', () => {
+    const s = run([chunk('Hel'), chunk('lo')]);
+    expect(s.items).toHaveLength(1);
+    expect(s.items[0]).toMatchObject({ kind: 'agent', text: 'Hello' });
+  });
+
+  it('appends thought chunks separately from messages', () => {
+    const s = run([thought('a'), thought('b'), chunk('c')]);
+    expect(s.items.map((i) => i.kind)).toEqual(['thought', 'agent']);
+    expect(s.items[0]).toMatchObject({ text: 'ab' });
+  });
+
+  it('starts a new agent message after a tool call', () => {
+    const s = run([chunk('one'), toolCall(), chunk('two')]);
+    expect(s.items.map((i) => i.kind)).toEqual(['agent', 'tool', 'agent']);
+    expect(s.items[2]).toMatchObject({ text: 'two' });
+  });
+
+  it('merges tool_call_update with only present fields', () => {
+    const s = run([
+      toolCall(),
+      server({
+        type: 'agent_event',
+        event: {
+          type: 'tool_call_update',
+          toolCall: { id: 't1', status: 'completed', title: undefined },
+        },
+      }),
+    ]);
+    expect(s.items).toHaveLength(1);
+    expect(s.items[0]).toMatchObject({
+      kind: 'tool',
+      toolCall: { title: 'Edit file', status: 'completed', locations: ['a.ts'] },
+    });
+  });
+
+  it('creates a tool call from an update for an unknown id', () => {
+    const s = run([
+      server({
+        type: 'agent_event',
+        event: { type: 'tool_call_update', toolCall: { id: 'x', status: 'failed' } },
+      }),
+    ]);
+    expect(s.items[0]).toMatchObject({ kind: 'tool', toolCall: { id: 'x', status: 'failed' } });
+  });
+
+  it('handles the permission answered flow', () => {
+    const s = run([permission(), { type: 'permission_answered', requestId: 'r1', optionId: 'a' }]);
+    expect(s.items[0]).toMatchObject({
+      kind: 'permission',
+      status: 'answered',
+      chosenOptionId: 'a',
+    });
+  });
+
+  it('handles permission dismissal', () => {
+    const s = run([permission(), server({ type: 'permission_dismissed', requestId: 'r1' })]);
+    expect(s.items[0]).toMatchObject({ status: 'dismissed', chosenOptionId: null });
+  });
+
+  it('does not overwrite an answered permission on dismissal', () => {
+    const s = run([
+      permission(),
+      { type: 'permission_answered', requestId: 'r1', optionId: 'a' },
+      server({ type: 'permission_dismissed', requestId: 'r1' }),
+    ]);
+    expect(s.items[0]).toMatchObject({ status: 'answered' });
+  });
+
+  it('ends the turn silently on end_turn', () => {
+    const s = run([
+      { type: 'user_prompt', text: 'x' },
+      server({ type: 'turn_end', stopReason: 'end_turn' }),
+    ]);
+    expect(s.turnActive).toBe(false);
+    expect(s.items).toHaveLength(1);
+  });
+
+  it('adds a Cancelled notice', () => {
+    const s = run([
+      { type: 'user_prompt', text: 'x' },
+      server({ type: 'turn_end', stopReason: 'cancelled' }),
+    ]);
+    expect(s.turnActive).toBe(false);
+    expect(s.items.at(-1)).toMatchObject({ kind: 'notice', level: 'info', text: 'Cancelled' });
+  });
+
+  it('adds a refusal notice', () => {
+    const s = run([server({ type: 'turn_end', stopReason: 'refusal' })]);
+    expect(s.items[0]).toMatchObject({ text: 'Refused by the agent' });
+  });
+
+  it('adds an error notice on turn_error and ends the turn', () => {
+    const s = run([
+      { type: 'user_prompt', text: 'x' },
+      server({ type: 'turn_error', message: 'boom' }),
+    ]);
+    expect(s.turnActive).toBe(false);
+    expect(s.items.at(-1)).toMatchObject({ kind: 'notice', level: 'error', text: 'boom' });
+  });
+
+  it('records fatal errors', () => {
+    const s = run([
+      { type: 'user_prompt', text: 'x' },
+      server({ type: 'fatal_error', message: 'dead' }),
+    ]);
+    expect(s.fatalError).toBe('dead');
+    expect(s.turnActive).toBe(false);
+  });
+
+  it('tracks connection status and stops the turn when closed', () => {
+    const s = run([
+      { type: 'connection', status: 'open' },
+      { type: 'user_prompt', text: 'x' },
+      { type: 'connection', status: 'closed' },
+    ]);
+    expect(s.connection).toBe('closed');
+    expect(s.turnActive).toBe(false);
+  });
+
+  it('generates deterministic unique ids', () => {
+    const s = run([{ type: 'user_prompt', text: 'a' }, chunk('b'), toolCall()]);
+    expect(s.items.map((i) => i.id)).toEqual(['item-1', 'item-2', 'item-3']);
+  });
+});

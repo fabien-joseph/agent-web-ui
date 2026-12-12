@@ -1,0 +1,94 @@
+import { expect, test, type Page } from '@playwright/test';
+
+async function openChat(page: Page) {
+  await page.goto('/');
+  await expect(page.getByTestId('status')).toHaveText('Ready');
+}
+
+async function send(page: Page, text: string) {
+  await page.getByLabel('Message').fill(text);
+  await page.getByLabel('Message').press('Enter');
+}
+
+test('shows the agent and working directory', async ({ page }) => {
+  await openChat(page);
+  await expect(page.getByText(/mock-agent 0\.0\.0/)).toBeVisible();
+});
+
+test('streams a Markdown answer', async ({ page }) => {
+  await openChat(page);
+  await send(page, 'hello world');
+
+  await expect(page.getByTestId('user-message')).toHaveText(/hello world/);
+  const answer = page.getByTestId('agent-message');
+  await expect(answer).toContainText('You said: hello world');
+  await expect(answer.locator('strong')).toHaveText('hello world');
+  await expect(answer.locator('pre code.language-ts')).toContainText('export function greet');
+  await expect(answer.locator('pre code.language-diff')).toContainText('+const answer = 42;');
+  await expect(page.getByTestId('status')).toHaveText('Ready');
+});
+
+test('approves a file edit', async ({ page }) => {
+  await openChat(page);
+  await send(page, 'permission');
+
+  const request = page.getByTestId('permission-request');
+  await expect(request).toContainText('Edit src/example.ts');
+  await expect(request).toContainText('const answer = 42;');
+  await request.getByRole('button', { name: 'Allow', exact: true }).click();
+
+  await expect(request).toContainText('Answered: Allow');
+  await expect(request.getByRole('button')).toHaveCount(0);
+  await expect(page.getByTestId('agent-message').last()).toContainText('src/example.ts updated');
+  await expect(page.getByTestId('tool-call')).toContainText('completed');
+});
+
+test('rejects a file edit', async ({ page }) => {
+  await openChat(page);
+  await send(page, 'permission');
+
+  await page.getByRole('button', { name: 'Reject' }).click();
+  await expect(page.getByTestId('agent-message').last()).toContainText('did not change the file');
+  await expect(page.getByTestId('tool-call')).toContainText('failed');
+});
+
+test('never approves on its own: the request waits for the user', async ({ page }) => {
+  await openChat(page);
+  await send(page, 'permission');
+
+  const request = page.getByTestId('permission-request');
+  await expect(request.getByRole('button', { name: 'Allow', exact: true })).toBeVisible();
+  await page.waitForTimeout(500);
+  await expect(request.getByRole('button', { name: 'Allow', exact: true })).toBeVisible();
+  await expect(page.getByTestId('status')).toHaveText('Agent is working…');
+});
+
+test('stops a running turn', async ({ page }) => {
+  await openChat(page);
+  await send(page, 'slow');
+
+  await expect(page.getByTestId('agent-message')).toContainText('Slow chunk 1.');
+  await page.getByRole('button', { name: 'Stop' }).click();
+  await expect(page.getByTestId('notice')).toContainText(/cancel/i);
+  await expect(page.getByTestId('status')).toHaveText('Ready');
+});
+
+test('cancelling dismisses a pending permission request', async ({ page }) => {
+  await openChat(page);
+  await send(page, 'permission');
+
+  const request = page.getByTestId('permission-request');
+  await expect(request.getByRole('button', { name: 'Allow', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Stop' }).click();
+  await expect(request).toContainText('No longer needed');
+  await expect(page.getByTestId('status')).toHaveText('Ready');
+});
+
+test('shows an agent error and stays usable', async ({ page }) => {
+  await openChat(page);
+  await send(page, 'error');
+  await expect(page.getByTestId('notice')).toContainText('scenario "error"');
+
+  await send(page, 'still there?');
+  await expect(page.getByTestId('agent-message')).toContainText('still there?');
+});

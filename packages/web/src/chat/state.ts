@@ -1,0 +1,190 @@
+import type { PermissionRequest, StopReason, ToolCall, ToolCallPatch } from '@agent-web-ui/shared';
+import type { ServerMessage } from '@agent-web-ui/shared';
+
+export type ConnectionStatus = 'connecting' | 'open' | 'closed';
+
+export type PermissionStatus = 'pending' | 'answered' | 'dismissed';
+
+export type ChatItem =
+  | { kind: 'user'; id: string; text: string }
+  | { kind: 'agent'; id: string; text: string }
+  | { kind: 'thought'; id: string; text: string }
+  | { kind: 'tool'; id: string; toolCall: ToolCall }
+  | {
+      kind: 'permission';
+      id: string;
+      requestId: string;
+      request: PermissionRequest;
+      status: PermissionStatus;
+      chosenOptionId: string | null;
+    }
+  | { kind: 'notice'; id: string; level: 'info' | 'error'; text: string };
+
+export interface SessionInfo {
+  agent: { name: string; version: string } | null;
+  cwd: string;
+}
+
+export interface ChatState {
+  items: ChatItem[];
+  nextId: number;
+  connection: ConnectionStatus;
+  session: SessionInfo | null;
+  turnActive: boolean;
+  fatalError: string | null;
+}
+
+export type ChatAction =
+  | { type: 'server'; message: ServerMessage }
+  | { type: 'user_prompt'; text: string }
+  | { type: 'connection'; status: ConnectionStatus }
+  | { type: 'permission_answered'; requestId: string; optionId: string };
+
+export const initialChatState: ChatState = {
+  items: [],
+  nextId: 1,
+  connection: 'connecting',
+  session: null,
+  turnActive: false,
+  fatalError: null,
+};
+
+const STOP_NOTICES: Record<StopReason, string | null> = {
+  end_turn: null,
+  cancelled: 'Cancelled',
+  refusal: 'Refused by the agent',
+  max_tokens: 'Stopped: maximum tokens reached',
+  max_turn_requests: 'Stopped: maximum number of model requests reached',
+};
+
+function push(state: ChatState, build: (id: string) => ChatItem): ChatState {
+  const id = `item-${String(state.nextId)}`;
+  return { ...state, items: [...state.items, build(id)], nextId: state.nextId + 1 };
+}
+
+function appendText(state: ChatState, kind: 'agent' | 'thought', text: string): ChatState {
+  const last = state.items.at(-1);
+  if (last?.kind === kind) {
+    const items = [...state.items.slice(0, -1), { ...last, text: last.text + text }];
+    return { ...state, items };
+  }
+  return push(state, (id) => ({ kind, id, text }));
+}
+
+function definedOnly(patch: ToolCallPatch): ToolCallPatch {
+  return Object.fromEntries(
+    Object.entries(patch).filter(([, value]: [string, unknown]) => value !== undefined),
+  ) as ToolCallPatch;
+}
+
+function mergeToolCall(state: ChatState, patch: ToolCallPatch): ChatState {
+  const clean = definedOnly(patch);
+  const index = state.items.findIndex((i) => i.kind === 'tool' && i.toolCall.id === patch.id);
+  if (index === -1) {
+    const base: ToolCall = {
+      title: patch.id,
+      kind: 'other',
+      status: 'pending',
+      content: [],
+      locations: [],
+      ...clean,
+    };
+    return push(state, (id) => ({ kind: 'tool', id, toolCall: base }));
+  }
+  const items = state.items.map((item, i) =>
+    i === index && item.kind === 'tool'
+      ? { ...item, toolCall: { ...item.toolCall, ...clean } }
+      : item,
+  );
+  return { ...state, items };
+}
+
+function updatePermission(
+  state: ChatState,
+  requestId: string,
+  update: { status: PermissionStatus; chosenOptionId: string | null },
+): ChatState {
+  const items = state.items.map((item) =>
+    item.kind === 'permission' && item.requestId === requestId && item.status === 'pending'
+      ? { ...item, ...update }
+      : item,
+  );
+  return { ...state, items };
+}
+
+function reduceServer(state: ChatState, message: ServerMessage): ChatState {
+  switch (message.type) {
+    case 'session_ready':
+      return { ...state, session: { agent: message.agent, cwd: message.cwd } };
+    case 'agent_event': {
+      const event = message.event;
+      switch (event.type) {
+        case 'message_chunk':
+          return appendText(state, 'agent', event.text);
+        case 'thought_chunk':
+          return appendText(state, 'thought', event.text);
+        case 'tool_call': {
+          const { toolCall } = event;
+          return push(state, (id) => ({ kind: 'tool', id, toolCall }));
+        }
+        case 'tool_call_update':
+          return mergeToolCall(state, event.toolCall);
+      }
+      return state;
+    }
+    case 'permission_request':
+      return push(state, (id) => ({
+        kind: 'permission',
+        id,
+        requestId: message.requestId,
+        request: message.request,
+        status: 'pending',
+        chosenOptionId: null,
+      }));
+    case 'permission_dismissed':
+      return updatePermission(state, message.requestId, {
+        status: 'dismissed',
+        chosenOptionId: null,
+      });
+    case 'turn_end': {
+      const text = STOP_NOTICES[message.stopReason];
+      const next = { ...state, turnActive: false };
+      return text === null
+        ? next
+        : push(next, (id) => ({ kind: 'notice', id, level: 'info', text }));
+    }
+    case 'turn_error':
+      return push({ ...state, turnActive: false }, (id) => ({
+        kind: 'notice',
+        id,
+        level: 'error',
+        text: message.message,
+      }));
+    case 'fatal_error':
+      return { ...state, turnActive: false, fatalError: message.message };
+  }
+}
+
+export function chatReducer(state: ChatState, action: ChatAction): ChatState {
+  switch (action.type) {
+    case 'server':
+      return reduceServer(state, action.message);
+    case 'user_prompt':
+      return push({ ...state, turnActive: true }, (id) => ({
+        kind: 'user',
+        id,
+        text: action.text,
+      }));
+    case 'connection':
+      return {
+        ...state,
+        connection: action.status,
+        turnActive: action.status === 'closed' ? false : state.turnActive,
+      };
+    case 'permission_answered':
+      return updatePermission(state, action.requestId, {
+        status: 'answered',
+        chosenOptionId: action.optionId,
+      });
+  }
+}

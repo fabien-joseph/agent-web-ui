@@ -4,7 +4,8 @@ A local web chat UI for coding agents that speak the
 [Agent Client Protocol (ACP)](https://agentclientprotocol.com), starting with
 [GitHub Copilot CLI](https://docs.github.com/en/copilot/reference/copilot-cli-reference/acp-server).
 
-> **Status: early work in progress.** Nothing usable yet.
+> **Status: early work in progress.** Chat streaming and action approval work against the bundled
+> mock agent; not yet tested with a real agent.
 
 ## How it works
 
@@ -15,6 +16,8 @@ Browser  ──WebSocket──▶  agent-web-ui server  ──stdio (ACP)──�
 
 - The server starts the agent as a child process over stdio: the agent opens no network port.
 - The server listens on `127.0.0.1` only and serves the web UI.
+- Only requests addressed to `127.0.0.1`/`localhost` are served, and the WebSocket only accepts the
+  server's own origin (protection against DNS rebinding and cross-site WebSocket hijacking).
 - Every action the agent wants to take (writing a file, running a command…) must be approved in the UI.
   Nothing is auto-approved.
 
@@ -53,11 +56,13 @@ real agent account is needed for development or tests.
 
 ### Configuration
 
-| Variable        | Default                 | Description                             |
-| --------------- | ----------------------- | --------------------------------------- |
-| `PORT`          | `7420`                  | HTTP port (always bound to `127.0.0.1`) |
-| `AGENT_COMMAND` | `copilot --acp --stdio` | Agent command line, split on whitespace |
-| `WEB_ROOT`      | `packages/web/dist`     | Directory of the built web UI           |
+| Variable                | Default                 | Description                                                            |
+| ----------------------- | ----------------------- | ---------------------------------------------------------------------- |
+| `PORT`                  | `7420`                  | HTTP port (always bound to `127.0.0.1`)                                |
+| `AGENT_COMMAND`         | `copilot --acp --stdio` | Agent command line, split on whitespace                                |
+| `AGENT_CWD`             | current directory       | Working directory of the agent                                         |
+| `WEB_ROOT`              | `packages/web/dist`     | Directory of the built web UI                                          |
+| `EXTRA_ALLOWED_ORIGINS` | _(none)_                | Comma-separated extra origins allowed to open the WebSocket (dev only) |
 
 The agent command can also be given as arguments, which take precedence over `AGENT_COMMAND`:
 `npm start -- node path/to/agent.js` or `agent-web-ui -- node path/to/agent.js`.

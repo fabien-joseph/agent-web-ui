@@ -16,7 +16,7 @@ export default defineConfig({
   webServer: {
     command: 'node packages/server/dist/bin.js -- node packages/mock-agent/dist/bin.js',
     url: `http://127.0.0.1:${String(PORT)}`,
-    env: { PORT: String(PORT) },
+    env: { PORT: String(PORT), MOCK_AGENT_DELAY_MS: '5' },
     reuseExistingServer: !process.env.CI,
   },
 });

@@ -8,7 +8,9 @@ export default defineConfig({
   server: {
     host: '127.0.0.1',
     proxy: {
-      '/ws': { target: `ws://127.0.0.1:${String(SERVER_PORT)}`, ws: true },
+      // changeOrigin rewrites Host for the server's check; the server accepts
+      // Vite's Origin through EXTRA_ALLOWED_ORIGINS (see the server's dev script).
+      '/ws': { target: `ws://127.0.0.1:${String(SERVER_PORT)}`, ws: true, changeOrigin: true },
     },
   },
   test: {

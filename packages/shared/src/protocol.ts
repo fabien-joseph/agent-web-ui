@@ -9,6 +9,7 @@
  */
 import type {
   AgentEvent,
+  ConversationSummary,
   ImageAttachment,
   PermissionRequest,
   SessionSetting,
@@ -31,8 +32,15 @@ export type ClientMessage =
   | { type: 'permission_response'; requestId: string; optionId: string | null }
   /** Changes a session setting; answered with a `settings_update` event or `setting_error`. */
   | { type: 'set_setting'; settingId: string; value: string }
-  /** Ends the current conversation (cancelling its turn) and starts a new one. */
-  | { type: 'new_conversation' };
+  /** Starts a new conversation and shows it; the current one goes on in the background. */
+  | { type: 'new_conversation' }
+  /** Shows another conversation; the current one goes on in the background. */
+  | { type: 'open_conversation'; conversationId: string }
+  /**
+   * Ends a conversation (cancels its turn, refuses its pending permissions).
+   * Closing the one shown opens the most recent other one, or a new one.
+   */
+  | { type: 'close_conversation'; conversationId: string };
 
 /** Messages sent by the server. */
 export type ServerMessage =
@@ -61,5 +69,12 @@ export type ServerMessage =
   | { type: 'setting_error'; message: string }
   /** The current turn failed; the session can still be used. */
   | { type: 'turn_error'; message: string }
-  /** The session is unusable (agent failed to start or exited). */
-  | { type: 'fatal_error'; message: string };
+  /** The session is unusable (agent failed to start). */
+  | { type: 'fatal_error'; message: string }
+  /** Every conversation, most recent activity first; sent on connection and on every change. */
+  | { type: 'conversations'; items: ConversationSummary[] }
+  /**
+   * The conversation shown is no longer shown here: opened in another tab,
+   * closed elsewhere, or its agent exited. Open or start another one.
+   */
+  | { type: 'conversation_closed'; conversationId: string; reason: string };

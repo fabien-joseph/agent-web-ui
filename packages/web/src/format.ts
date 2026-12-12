@@ -49,3 +49,16 @@ export type UsageLevel = 'ok' | 'warn' | 'danger';
 export function usageLevel(percent: number): UsageLevel {
   return percent >= 90 ? 'danger' : percent >= 70 ? 'warn' : 'ok';
 }
+
+export const MINUTE = 60_000;
+
+/** "just now", "5 min ago", "2 h ago", or a short date. */
+export function formatRelativeTime(timestamp: number, now: number): string {
+  const elapsed = Math.max(0, now - timestamp);
+  if (elapsed < MINUTE) return 'just now';
+  const minutes = Math.floor(elapsed / MINUTE);
+  if (minutes < 60) return `${String(minutes)} min ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${String(hours)} h ago`;
+  return new Date(timestamp).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+}

@@ -39,6 +39,8 @@ const clientMessageSchema = z.discriminatedUnion('type', [
   promptSchema,
   z.object({ type: z.literal('cancel') }),
   z.object({ type: z.literal('new_conversation') }),
+  z.object({ type: z.literal('open_conversation'), conversationId: z.string().min(1).max(100) }),
+  z.object({ type: z.literal('close_conversation'), conversationId: z.string().min(1).max(100) }),
   z.object({
     type: z.literal('permission_response'),
     requestId: z.string().min(1).max(100),

@@ -136,17 +136,18 @@ export function createApp(config: Config, options: AppOptions = {}): App {
     evictDetachedConversations();
     conversations.set(conversation.id, conversation);
     void agent.exited.then(({ code, signal }) => {
-      conversations.delete(conversation.id);
-      conversation.end(
-        `The agent exited (code ${String(code)}, signal ${String(signal)}). Reload the page to restart it.`,
+      endConversation(
+        conversation,
+        `The agent exited (code ${String(code)}, signal ${String(signal)}). Start a new conversation to restart it.`,
       );
     });
     return conversation;
   }
 
-  function endConversation(conversation: Conversation): void {
+  function endConversation(conversation: Conversation, reason?: string): void {
     conversations.delete(conversation.id);
-    conversation.end();
+    conversation.end(reason);
+    broadcastList();
   }
 
   function evictDetachedConversations(): void {
@@ -159,42 +160,105 @@ export function createApp(config: Config, options: AppOptions = {}): App {
     }
   }
 
+  /** Every open tab, to keep its conversation list up to date. */
+  const listeners = new Set<(message: ServerMessage) => void>();
+  let listScheduled = false;
+
+  function conversationList(): ServerMessage {
+    return {
+      type: 'conversations',
+      items: [...conversations.values()]
+        .map((c) => c.summary)
+        .sort((a, b) => b.lastActivity - a.lastActivity),
+    };
+  }
+
+  /** Sends the list to every tab, once per burst of changes. */
+  function broadcastList(): void {
+    if (listScheduled) return;
+    listScheduled = true;
+    setImmediate(() => {
+      listScheduled = false;
+      const list = conversationList();
+      for (const send of listeners) send(list);
+    });
+  }
+
+  function register(conversation: Conversation): void {
+    conversation.onChange = broadcastList;
+    broadcastList();
+  }
+
   async function handleConnection(ws: WebSocket, requestedId: string | null): Promise<void> {
     const send = (message: ServerMessage) => {
       if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(message));
     };
-    const view: ConversationView = {
-      send,
-      close: (reason) => {
-        send({ type: 'fatal_error', message: reason });
-        ws.close();
-      },
-    };
     let conversation: Conversation | null = null;
     let switching = false;
     let closed = false;
+    const view: ConversationView = {
+      send,
+      close: (reason) => {
+        // Opened in another tab, closed elsewhere, or its agent exited.
+        if (conversation) {
+          send({ type: 'conversation_closed', conversationId: conversation.id, reason });
+          conversation = null;
+        }
+      },
+    };
 
     const show = async (start: () => Promise<Conversation>) => {
       switching = true;
+      conversation?.detach(view);
+      conversation = null;
       try {
         const next = await start();
+        if (closed) return;
         conversation = next;
-        if (closed) {
-          next.detach(view);
-        } else {
-          next.attach(view);
-        }
+        next.attach(view);
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         log(`agent start failed: ${message}`);
-        view.close(message);
+        send({ type: 'fatal_error', message });
       } finally {
         switching = false;
       }
     };
 
+    const startAndRegister = async () => {
+      const next = await startConversation();
+      register(next);
+      return next;
+    };
+
+    /**
+     * The most recently active conversation no other tab shows, or a new one:
+     * never take a conversation away from another tab.
+     */
+    const openLatest = (except?: Conversation) => {
+      const latest = [...conversations.values()]
+        .filter((c) => c !== except && !c.attached)
+        .sort((a, b) => b.summary.lastActivity - a.summary.lastActivity)[0];
+      return show(latest ? () => Promise.resolve(latest) : startAndRegister);
+    };
+
+    /**
+     * Shows an empty conversation (no message yet) that no other tab shows,
+     * or starts one: empty conversations do not pile up in the list.
+     */
+    const openEmpty = () => {
+      // Already on an empty conversation: nothing to do.
+      if (conversation?.summary.title === null) return Promise.resolve();
+      const empty = [...conversations.values()].find(
+        (c) => c.summary.title === null && !c.attached,
+      );
+      return show(empty ? () => Promise.resolve(empty) : startAndRegister);
+    };
+
+    listeners.add(send);
     ws.on('close', () => {
       closed = true;
+      listeners.delete(send);
       // The conversation goes on without the tab, ready to be resumed.
       conversation?.detach(view);
     });
@@ -202,19 +266,41 @@ export function createApp(config: Config, options: AppOptions = {}): App {
       const message = isBinary ? null : parseClientMessage(rawDataToString(data));
       if (!message) {
         send({ type: 'turn_error', message: 'Invalid message' });
-      } else if (!conversation || switching) {
+      } else if (switching) {
         send({ type: 'turn_error', message: 'The session is not ready yet' });
       } else if (message.type === 'new_conversation') {
-        endConversation(conversation);
-        conversation = null;
-        void show(startConversation);
+        void openEmpty();
+      } else if (message.type === 'open_conversation') {
+        const target = conversations.get(message.conversationId);
+        if (!target) {
+          send({ type: 'turn_error', message: 'This conversation no longer exists' });
+        } else if (target !== conversation) {
+          void show(() => Promise.resolve(target));
+        }
+      } else if (message.type === 'close_conversation') {
+        const target = conversations.get(message.conversationId);
+        if (!target) return;
+        const wasShown = target === conversation;
+        if (wasShown) {
+          conversation?.detach(view);
+          conversation = null;
+        }
+        endConversation(target);
+        if (wasShown) void openLatest(target);
+      } else if (!conversation) {
+        send({ type: 'turn_error', message: 'No conversation is open' });
       } else {
         conversation.handle(message);
       }
     });
 
+    send(conversationList());
     const existing = requestedId === null ? undefined : conversations.get(requestedId);
-    await show(() => Promise.resolve(existing ?? startConversation()));
+    if (existing) {
+      await show(() => Promise.resolve(existing));
+    } else {
+      await openEmpty();
+    }
   }
 
   return {

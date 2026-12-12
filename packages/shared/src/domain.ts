@@ -106,6 +106,18 @@ export interface ImageAttachment {
   data: string;
 }
 
+/** A conversation, as listed in the sidebar. */
+export interface ConversationSummary {
+  id: string;
+  /** Start of the first message, or null before any. */
+  title: string | null;
+  /** Epoch milliseconds. */
+  createdAt: number;
+  lastActivity: number;
+  /** `waiting_permission`: a permission request awaits an answer. */
+  state: 'idle' | 'working' | 'waiting_permission';
+}
+
 /** A command the agent understands when a message starts with `/name`. */
 export interface SlashCommand {
   name: string;

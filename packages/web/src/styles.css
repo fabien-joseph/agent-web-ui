@@ -86,7 +86,14 @@ textarea {
 }
 
 /* ---------- layout ---------- */
+.shell {
+  display: flex;
+  height: 100dvh;
+  overflow: hidden;
+}
 .app {
+  flex: 1;
+  min-width: 0;
   height: 100dvh;
   display: flex;
   flex-direction: column;
@@ -1391,6 +1398,209 @@ pre.diff {
 .send-btn-stop:hover:not(:disabled) {
   background: var(--fg);
   opacity: 0.8;
+}
+
+/* ---------- sidebar ---------- */
+.sidebar {
+  flex: none;
+  width: 260px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--fg) 3%, var(--bg));
+  border-right: 1px solid var(--border);
+  transition:
+    width 0.18s ease,
+    border-color 0.18s;
+}
+@media (prefers-color-scheme: dark) {
+  .sidebar {
+    background: var(--surface);
+  }
+}
+.sidebar[data-open='false'] {
+  width: 0;
+  border-right-color: transparent;
+  visibility: hidden;
+  transition:
+    width 0.18s ease,
+    border-color 0.18s,
+    visibility 0s 0.18s;
+}
+.sidebar-inner {
+  display: flex;
+  flex-direction: column;
+  width: 260px;
+  height: 100%;
+}
+.sidebar-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 10px 8px;
+}
+.sidebar-new {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--elevated);
+  color: var(--fg);
+  font-size: 13.5px;
+  font-weight: 550;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.sidebar-new:hover:not(:disabled) {
+  background: var(--subtle);
+}
+.sidebar-new:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.sidebar-reveal {
+  position: fixed;
+  top: 10px;
+  left: 10px;
+  z-index: 20;
+}
+.sidebar-backdrop {
+  display: none;
+}
+.conv-list {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 4px 8px 12px;
+  list-style: none;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.conv-row {
+  position: relative;
+}
+.conv-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.conv-item:hover {
+  background: color-mix(in srgb, var(--fg) 6%, transparent);
+}
+.conv-item[aria-current='true'] {
+  background: var(--accent-soft);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+.conv-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.conv-title {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 13.5px;
+  line-height: 1.35;
+}
+.conv-title.untitled {
+  color: var(--muted);
+  font-style: italic;
+}
+.conv-time {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.3;
+}
+.conv-spinner {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border: 2px solid color-mix(in srgb, var(--accent) 25%, transparent);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spin 0.9s linear infinite;
+}
+.conv-waiting {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  margin: 0 2px;
+  border-radius: 50%;
+  background: var(--warning);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--warning) 25%, transparent);
+}
+.conv-close {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  width: 26px;
+  height: 26px;
+  transform: translateY(-50%);
+  opacity: 0;
+  background: var(--subtle);
+}
+.conv-row:hover .conv-close,
+.conv-row:focus-within .conv-close {
+  opacity: 1;
+}
+.conv-row:hover .conv-spinner,
+.conv-row:hover .conv-waiting,
+.conv-row:focus-within .conv-spinner,
+.conv-row:focus-within .conv-waiting {
+  visibility: hidden;
+}
+.closed-notice .empty-title {
+  font-size: 18px;
+  max-width: 460px;
+}
+.closed-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 12px;
+}
+@media (max-width: 899px) {
+  .sidebar {
+    position: fixed;
+    inset: 0 auto 0 0;
+    z-index: 40;
+    width: 260px;
+    box-shadow: var(--shadow-md);
+    transition:
+      transform 0.18s ease,
+      visibility 0s;
+  }
+  .sidebar[data-open='false'] {
+    width: 260px;
+    transform: translateX(-100%);
+    box-shadow: none;
+    transition:
+      transform 0.18s ease,
+      visibility 0s 0.18s;
+  }
+  .sidebar-backdrop[data-open='true'] {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 30;
+    background: rgb(0 0 0 / 35%);
+  }
 }
 
 /* ---------- animation ---------- */

@@ -1,3 +1,4 @@
+import type { ConversationSummary } from '@agent-web-ui/shared';
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { initialChatState, type ChatItem, type ChatState } from './state.ts';
@@ -113,6 +114,64 @@ describe('useAttention', () => {
     rerender(stateWith([answer], false));
     expect(created).toEqual([]);
     expect(document.title).toBe('● project · agent-web-ui');
+  });
+});
+
+describe('useAttention, other conversations', () => {
+  const summary = (id: string, state: ConversationSummary['state']): ConversationSummary => ({
+    id,
+    title: `Title ${id}`,
+    createdAt: 1,
+    lastActivity: 1,
+    state,
+  });
+  const withList = (items: ConversationSummary[]): ChatState => ({
+    ...stateWith([], false),
+    currentConversationId: 'a',
+    conversations: items,
+  });
+
+  function setup() {
+    setHidden(true);
+    return renderHook(
+      (state: ChatState) => {
+        useAttention(state);
+      },
+      { initialProps: withList([summary('a', 'idle'), summary('b', 'working')]) },
+    );
+  }
+
+  it('notifies when a background conversation finishes or waits for permission', () => {
+    const { rerender } = setup();
+    rerender(withList([summary('a', 'idle'), summary('b', 'idle')]));
+    expect(created).toEqual([{ title: 'Copilot has finished', body: 'Title b' }]);
+    rerender(withList([summary('a', 'idle'), summary('b', 'waiting_permission')]));
+    expect(created.at(-1)).toEqual({ title: 'Copilot needs your permission', body: 'Title b' });
+    expect(document.title).toBe('● project · agent-web-ui');
+  });
+
+  it('leaves the shown conversation to the regular logic', () => {
+    const { rerender } = renderHook(
+      (state: ChatState) => {
+        useAttention(state);
+      },
+      { initialProps: withList([summary('a', 'working')]) },
+    );
+    setHidden(true);
+    rerender(withList([summary('a', 'waiting_permission')]));
+    expect(created).toEqual([]);
+  });
+
+  it('does not notify for the first list received', () => {
+    setHidden(true);
+    const { rerender } = renderHook(
+      (state: ChatState) => {
+        useAttention(state);
+      },
+      { initialProps: stateWith([], false) },
+    );
+    rerender(withList([summary('b', 'waiting_permission')]));
+    expect(created).toEqual([]);
   });
 });
 

@@ -1,4 +1,5 @@
 import type {
+  ConversationSummary,
   ImageAttachment,
   PermissionRequest,
   PlanEntry,
@@ -60,6 +61,12 @@ export interface ChatState {
   usage: Usage | null;
   /** Slash commands the agent offers (each update replaces the list). */
   commands: SlashCommand[];
+  /** Every conversation, most recent activity first. */
+  conversations: ConversationSummary[];
+  /** The conversation shown in this tab, null when none is open. */
+  currentConversationId: string | null;
+  /** Why the shown conversation went away; null while one is open. */
+  closedReason: string | null;
 }
 
 export type ChatAction =
@@ -81,6 +88,9 @@ export const initialChatState: ChatState = {
   plan: null,
   usage: null,
   commands: [],
+  conversations: [],
+  currentConversationId: null,
+  closedReason: null,
 };
 
 const STOP_NOTICES: Record<StopReason, string | null> = {
@@ -184,6 +194,8 @@ function reduceServer(state: ChatState, message: ServerMessage): ChatState {
         plan: null,
         usage: null,
         commands: [],
+        currentConversationId: message.conversationId,
+        closedReason: null,
         session: {
           agent: message.agent,
           cwd: message.cwd,
@@ -273,6 +285,23 @@ function reduceServer(state: ChatState, message: ServerMessage): ChatState {
       return { ...state, settingError: message.message, settingPending: false };
     case 'fatal_error':
       return { ...state, turnActive: false, fatalError: message.message };
+    case 'conversations':
+      return { ...state, conversations: message.items };
+    case 'conversation_closed':
+      return {
+        ...state,
+        items: [],
+        nextId: 1,
+        turnActive: false,
+        plan: null,
+        usage: null,
+        commands: [],
+        session: null,
+        currentConversationId: null,
+        settingError: null,
+        settingPending: false,
+        closedReason: message.reason,
+      };
   }
 }
 

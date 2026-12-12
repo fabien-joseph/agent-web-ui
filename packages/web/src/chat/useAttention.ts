@@ -1,3 +1,4 @@
+import type { ConversationSummary } from '@agent-web-ui/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ChatState } from './state.ts';
 
@@ -74,6 +75,25 @@ export function useAttention(state: ChatState): void {
     }
     previous.current = { turnActive: state.turnActive, pending };
   }, [state.items, state.turnActive, agentName, call]);
+
+  // Other conversations: the list's state transitions stand in for the events.
+  const knownStates = useRef<Map<string, ConversationSummary['state']> | null>(null);
+  useEffect(() => {
+    const before = knownStates.current;
+    const next = new Map(state.conversations.map((c) => [c.id, c.state]));
+    knownStates.current = next;
+    if (before === null || before.size === 0) return;
+    for (const conversation of state.conversations) {
+      if (conversation.id === state.currentConversationId) continue;
+      const was = before.get(conversation.id) ?? 'idle';
+      const body = conversation.title ?? 'New conversation';
+      if (conversation.state === 'waiting_permission' && was !== 'waiting_permission') {
+        call(`${agentName} needs your permission`, body, `permission-${conversation.id}`);
+      } else if (conversation.state === 'idle' && was === 'working') {
+        call(`${agentName} has finished`, body, `turn-${conversation.id}`);
+      }
+    }
+  }, [state.conversations, state.currentConversationId, agentName, call]);
 
   useEffect(() => {
     const onVisible = () => {

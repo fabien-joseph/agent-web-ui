@@ -497,3 +497,48 @@ describe('commands', () => {
     expect(reset.commands).toEqual([]);
   });
 });
+
+describe('conversations', () => {
+  const ready = (conversationId: string): ServerMessage => ({
+    type: 'session_ready',
+    protocolVersion: 1,
+    conversationId,
+    sessionId: 's',
+    agent: null,
+    cwd: '/w',
+    settings: [],
+    capabilities: { images: false },
+  });
+  const items = [
+    { id: 'a', title: 'first', createdAt: 1, lastActivity: 2, state: 'idle' as const },
+  ];
+
+  it('stores the list and the shown conversation', () => {
+    const state = run([server({ type: 'conversations', items }), server(ready('a'))]);
+    expect(state.conversations).toEqual(items);
+    expect(state.currentConversationId).toBe('a');
+  });
+
+  it('clears the view when the shown conversation is closed, until the next session_ready', () => {
+    const open = run([
+      server(ready('a')),
+      server({ type: 'user_prompt', text: 'hi' }),
+      chunk('hello'),
+    ]);
+    expect(open.turnActive).toBe(true);
+    const closed = run(
+      [server({ type: 'conversation_closed', conversationId: 'a', reason: 'Gone' })],
+      open,
+    );
+    expect(closed).toMatchObject({
+      items: [],
+      turnActive: false,
+      session: null,
+      currentConversationId: null,
+      closedReason: 'Gone',
+    });
+    const reopened = run([server(ready('b'))], closed);
+    expect(reopened.closedReason).toBeNull();
+    expect(reopened.currentConversationId).toBe('b');
+  });
+});

@@ -8,6 +8,15 @@ describe('parseClientMessage', () => {
       text: 'hi',
     });
     expect(parseClientMessage('{"type":"cancel"}')).toEqual({ type: 'cancel' });
+    expect(parseClientMessage('{"type":"open_conversation","conversationId":"c1"}')).toEqual({
+      type: 'open_conversation',
+      conversationId: 'c1',
+    });
+    expect(parseClientMessage('{"type":"close_conversation","conversationId":"c1"}')).toEqual({
+      type: 'close_conversation',
+      conversationId: 'c1',
+    });
+    expect(parseClientMessage('{"type":"open_conversation"}')).toBeNull();
     expect(parseClientMessage('{"type":"new_conversation"}')).toEqual({
       type: 'new_conversation',
     });

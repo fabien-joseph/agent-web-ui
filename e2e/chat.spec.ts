@@ -1,9 +1,13 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from './fixtures.js';
+import type { Page } from '@playwright/test';
 
 async function openChat(page: Page) {
   await page.goto('/');
   await expect(page.getByTestId('status')).toHaveText('Ready');
 }
+
+/** The server is shared by parallel tests: a unique word tells their conversations apart. */
+const uniqueWord = (prefix: string) => `${prefix}${Math.random().toString(36).slice(2, 8)}`;
 
 async function send(page: Page, text: string) {
   await page.getByLabel('Message').fill(text);
@@ -173,19 +177,131 @@ test('starts a new conversation', async ({ page }) => {
   await expect(page.getByTestId('user-message')).toHaveCount(1);
 });
 
-test('confirms before replacing a running turn', async ({ page }) => {
+test('starting a new conversation never asks, and the old one keeps working', async ({ page }) => {
+  const word = uniqueWord('slow');
   await openChat(page);
-  await send(page, 'slow');
+  await send(page, `slow ${word}`);
   await expect(page.getByTestId('agent-message')).toContainText('Slow chunk 1.');
 
-  page.once('dialog', (dialog) => void dialog.dismiss());
-  await page.getByTestId('new-conversation').click();
-  await expect(page.getByTestId('user-message')).toHaveCount(1);
-
-  page.once('dialog', (dialog) => void dialog.accept());
+  page.on('dialog', () => {
+    throw new Error('unexpected dialog');
+  });
   await page.getByTestId('new-conversation').click();
   await expect(page.getByTestId('user-message')).toHaveCount(0);
   await expect(page.getByTestId('status')).toHaveText('Ready');
+  const old = page.getByTestId('conversation-item').filter({ hasText: word });
+  await expect(old.getByTestId('conversation-working')).toBeVisible();
+});
+
+test.describe('conversations sidebar', () => {
+  const all = (page: Page) => page.getByTestId('conversation-item');
+  const withWord = (page: Page, word: string) => all(page).filter({ hasText: word });
+
+  async function ready(page: Page) {
+    await expect(page.getByTestId('status')).toHaveText('Ready');
+  }
+
+  async function converse(page: Page, text: string) {
+    await send(page, text);
+    await expect(page.getByTestId('agent-message').last()).toContainText(`You said: ${text}`);
+    await ready(page);
+  }
+
+  test('lists conversations and switches between them', async ({ page }) => {
+    const word = uniqueWord('w');
+    await openChat(page);
+    await converse(page, `hello ${word}`);
+    await page.getByTestId('new-conversation').click();
+    await expect(page.getByTestId('user-message')).toHaveCount(0);
+    await converse(page, `second ${word}`);
+
+    const mine = withWord(page, word);
+    await expect(mine).toHaveCount(2);
+    await expect(mine.nth(0)).toContainText('second');
+    await expect(mine.nth(0)).toHaveAttribute('aria-current', 'true');
+    await expect(mine.nth(1)).toContainText('hello');
+
+    await mine.nth(1).click();
+    await expect(page.getByTestId('user-message')).toHaveText(`hello ${word}`);
+    const answer = page.getByTestId('agent-message');
+    await expect(answer).toContainText(`You said: hello ${word}`);
+    await expect(answer.locator('strong')).toHaveText(`hello ${word}`);
+    await expect(mine.nth(1)).toHaveAttribute('aria-current', 'true');
+  });
+
+  test('shows a conversation working in the background', async ({ page }) => {
+    const word = uniqueWord('w');
+    await openChat(page);
+    await send(page, `slow ${word}`);
+    await expect(page.getByTestId('agent-message')).toContainText('Slow chunk 1.');
+    await page.getByTestId('new-conversation').click();
+    await expect(page.getByTestId('user-message')).toHaveCount(0);
+    await expect(withWord(page, word).getByTestId('conversation-working')).toBeVisible();
+  });
+
+  test('shows a pending permission in the background and keeps it', async ({ page }) => {
+    const word = uniqueWord('w');
+    await openChat(page);
+    await send(page, `permission ${word}`);
+    await expect(page.getByTestId('permission-request')).toBeVisible();
+    await page.getByTestId('new-conversation').click();
+    await expect(page.getByTestId('user-message')).toHaveCount(0);
+    const waiting = withWord(page, word);
+    await expect(waiting.getByTestId('conversation-waiting')).toBeVisible();
+
+    await waiting.click();
+    const request = page.getByTestId('permission-request');
+    await expect(request.getByRole('button', { name: 'Allow', exact: true })).toBeVisible();
+    await expect(request.getByRole('button', { name: 'Reject' })).toBeVisible();
+  });
+
+  test('closes the shown conversation and shows the other one', async ({ page }) => {
+    const word = uniqueWord('w');
+    await openChat(page);
+    await converse(page, `hello ${word}`);
+    await page.getByTestId('new-conversation').click();
+    await send(page, `slow ${word}`);
+    await expect(page.getByTestId('agent-message')).toContainText('Slow chunk 1.');
+    // Closing opens the most recently active other conversation. On the shared
+    // server, a streaming one is reliably the freshest: it cannot be a parallel test's.
+    await withWord(page, `hello ${word}`).click();
+    await expect(page.getByTestId('user-message')).toHaveText(`hello ${word}`);
+
+    const row = page.getByRole('listitem').filter({ has: withWord(page, `hello ${word}`) });
+    await row.hover();
+    await row.getByTestId('close-conversation').click();
+    await expect(withWord(page, word)).toHaveCount(1);
+    await expect(page.getByTestId('user-message')).toHaveText(`slow ${word}`);
+    await expect(withWord(page, word)).toHaveAttribute('aria-current', 'true');
+    await page.getByRole('button', { name: 'Stop' }).click();
+    await ready(page);
+  });
+
+  test('keeps the shown conversation and the list after a reload', async ({ page }) => {
+    const word = uniqueWord('w');
+    await openChat(page);
+    await converse(page, `hello ${word}`);
+    await page.getByTestId('new-conversation').click();
+    await converse(page, `second ${word}`);
+    await withWord(page, `hello ${word}`).click();
+    await expect(page.getByTestId('user-message')).toHaveText(`hello ${word}`);
+
+    await page.reload();
+    await ready(page);
+    await expect(withWord(page, word)).toHaveCount(2);
+    await expect(page.getByTestId('user-message')).toHaveText(`hello ${word}`);
+    await expect(withWord(page, `hello ${word}`)).toHaveAttribute('aria-current', 'true');
+  });
+
+  test('hides and shows the sidebar', async ({ page }) => {
+    await openChat(page);
+    await page.getByRole('button', { name: 'Hide sidebar' }).click();
+    await expect(page.getByTestId('sidebar')).toBeHidden();
+    await page.reload();
+    await expect(page.getByTestId('sidebar')).toBeHidden();
+    await page.getByRole('button', { name: 'Show sidebar' }).click();
+    await expect(page.getByTestId('sidebar')).toBeVisible();
+  });
 });
 
 test('notifies when the answer is ready while the tab is hidden', async ({ page }) => {
@@ -198,18 +314,23 @@ test('notifies when the answer is ready while the tab is hidden', async ({ page 
       window.Notification = class {
         static permission = 'granted';
         static requestPermission() { return Promise.resolve('granted'); }
-        constructor(title) { window.shownNotifications.push(title); }
+        constructor(title, options) { window.shownNotifications.push(title + '|' + (options && options.body || '')); }
         close() {}
       };
     `,
   });
   await openChat(page);
-  await send(page, 'hello');
+  // Other tests' conversations may notify too (shared server): only count ours.
+  const word = uniqueWord('w');
+  await send(page, `hello ${word}`);
   await expect(page.getByTestId('agent-message').last()).toContainText('You said');
   await expect(page).toHaveTitle(/^● /);
   await expect
-    .poll(() => page.evaluate('window.shownNotifications'))
-    .toEqual(['mock-agent has finished']);
+    .poll(async () => {
+      const all = await page.evaluate<string[]>('window.shownNotifications');
+      return all.filter((n) => n.includes(word));
+    })
+    .toEqual([expect.stringMatching(/^mock-agent has finished\|/)]);
 });
 
 test('shows the agent plan above the composer', async ({ page }) => {

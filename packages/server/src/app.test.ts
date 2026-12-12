@@ -3,7 +3,12 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { AgentEvent, ServerMessage, TokenPricing } from '@agent-web-ui/shared';
+import type {
+  AgentEvent,
+  ConversationSummary,
+  ServerMessage,
+  TokenPricing,
+} from '@agent-web-ui/shared';
 import { afterEach, describe, expect, it } from 'vitest';
 import WebSocket from 'ws';
 import { createApp, type App, type AppOptions } from './app.js';
@@ -85,7 +90,14 @@ function connect(
       if (event.type === type) return event as Extract<AgentEvent, { type: T }>;
     }
   };
-  return { ws, messages, next, nextEvent, send };
+  /** The next conversation list matching `ready`; earlier lists are skipped. */
+  const nextList = async (ready: (items: ConversationSummary[]) => boolean) => {
+    for (;;) {
+      const { items } = await next('conversations');
+      if (ready(items)) return items;
+    }
+  };
+  return { ws, messages, next, nextEvent, nextList, send };
 }
 
 describe('server (with the mock agent)', () => {
@@ -317,28 +329,128 @@ describe('server (with the mock agent)', () => {
     const { conversationId } = await first.next('session_ready');
     const second = connect(port, undefined, conversationId);
     await second.next('session_ready');
-    await expect(first.next('fatal_error')).resolves.toMatchObject({
-      message: 'This conversation was opened in another tab.',
+    await expect(first.next('conversation_closed')).resolves.toEqual({
+      type: 'conversation_closed',
+      conversationId,
+      reason: 'This conversation was opened in another tab.',
     });
+    // The first tab stays connected and can open another conversation.
+    first.send({ type: 'new_conversation' });
+    await expect(first.next('session_ready')).resolves.not.toMatchObject({ conversationId });
+    first.ws.close();
     second.ws.close();
   });
 
-  it('ends the conversation and starts another on new_conversation', async () => {
+  it('keeps the current conversation on new_conversation, and lists both', async () => {
     const { port } = await startApp();
     const client = connect(port);
     const first = await client.next('session_ready');
+    client.send({ type: 'prompt', text: 'hello there' });
+    await client.next('turn_end');
     client.send({ type: 'new_conversation' });
     const second = await client.next('session_ready');
     expect(second.conversationId).not.toBe(first.conversationId);
     expect(second.sessionId).not.toBe(first.sessionId);
-    client.ws.close();
 
-    // The ended conversation cannot be resumed.
-    const again = connect(port, undefined, first.conversationId);
-    await expect(again.next('session_ready')).resolves.not.toMatchObject({
+    // Most recent activity first: the new, empty conversation.
+    const list = await client.nextList((items) => items.length === 2);
+    expect(list.map((c) => c.id)).toEqual([second.conversationId, first.conversationId]);
+    expect(list[0]).toMatchObject({ title: null });
+    expect(list[1]).toMatchObject({ title: 'hello there', state: 'idle' });
+
+    // Back to the first one: its history is replayed.
+    client.send({ type: 'open_conversation', conversationId: first.conversationId });
+    await expect(client.next('session_ready')).resolves.toMatchObject({
       conversationId: first.conversationId,
     });
-    again.ws.close();
+    await expect(client.next('user_prompt')).resolves.toMatchObject({ text: 'hello there' });
+    client.ws.close();
+  });
+
+  it('closes a conversation and opens the latest other one', async () => {
+    const { port } = await startApp();
+    const client = connect(port);
+    const first = await client.next('session_ready');
+    client.send({ type: 'prompt', text: 'hello' });
+    await client.next('turn_end');
+    client.send({ type: 'new_conversation' });
+    const second = await client.next('session_ready');
+    client.send({ type: 'close_conversation', conversationId: second.conversationId });
+    await expect(client.next('session_ready')).resolves.toMatchObject({
+      conversationId: first.conversationId,
+    });
+    const list = await client.nextList((items) => items.length === 1);
+    expect(list.map((c) => c.id)).toEqual([first.conversationId]);
+
+    // A closed conversation cannot be resumed.
+    client.send({ type: 'open_conversation', conversationId: second.conversationId });
+    await expect(client.next('turn_error')).resolves.toMatchObject({
+      message: 'This conversation no longer exists',
+    });
+    client.ws.close();
+  });
+
+  it('reuses an empty conversation instead of piling them up', async () => {
+    const { port } = await startApp();
+    const a = connect(port);
+    const empty = await a.next('session_ready');
+    a.ws.close();
+    await new Promise((resolve) => a.ws.once('close', resolve));
+    // A new tab gets the empty conversation nobody shows.
+    const b = connect(port);
+    await expect(b.next('session_ready')).resolves.toMatchObject({
+      conversationId: empty.conversationId,
+    });
+    // "New conversation" on an empty one does nothing.
+    b.send({ type: 'new_conversation' });
+    b.send({ type: 'prompt', text: 'hello' });
+    await b.next('turn_end');
+    expect(b.messages.filter((m) => m.type === 'session_ready')).toHaveLength(0);
+    b.ws.close();
+  });
+
+  it('never takes a conversation shown in another tab when closing one', async () => {
+    const { port } = await startApp();
+    const a = connect(port);
+    const shownByA = await a.next('session_ready');
+    const b = connect(port);
+    const shownByB = await b.next('session_ready');
+    b.send({ type: 'close_conversation', conversationId: shownByB.conversationId });
+    const next = await b.next('session_ready');
+    expect(next.conversationId).not.toBe(shownByA.conversationId);
+    expect(a.messages.some((m) => m.type === 'conversation_closed')).toBe(false);
+    a.ws.close();
+    b.ws.close();
+  });
+
+  it('tells another tab when its conversation is closed', async () => {
+    const { port } = await startApp();
+    const a = connect(port);
+    const shown = await a.next('session_ready');
+    const b = connect(port);
+    await b.next('session_ready');
+    b.send({ type: 'close_conversation', conversationId: shown.conversationId });
+    await expect(a.next('conversation_closed')).resolves.toMatchObject({
+      conversationId: shown.conversationId,
+      reason: 'This conversation was closed.',
+    });
+    a.send({ type: 'prompt', text: 'hello' });
+    await expect(a.next('turn_error')).resolves.toMatchObject({
+      message: 'No conversation is open',
+    });
+    a.ws.close();
+    b.ws.close();
+  });
+
+  it('shows a working state while a turn runs', async () => {
+    const { port } = await startApp();
+    const client = connect(port);
+    await client.next('session_ready');
+    client.send({ type: 'prompt', text: 'slow' });
+    await client.nextList((items) => items[0]?.state === 'working');
+    client.send({ type: 'cancel' });
+    await client.nextList((items) => items[0]?.state === 'idle');
+    client.ws.close();
   });
 
   it('relays a permission request and the answer', async () => {
@@ -410,13 +522,13 @@ describe('server (with the mock agent)', () => {
     client.ws.close();
   });
 
-  it('sends a fatal error when the agent crashes', async () => {
+  it('closes the conversation when the agent crashes', async () => {
     const { port } = await startApp();
     const client = connect(port);
     await client.next('session_ready');
     client.send({ type: 'prompt', text: 'crash' });
-    await expect(client.next('fatal_error')).resolves.toMatchObject({
-      message: expect.stringContaining('The agent exited') as unknown,
+    await expect(client.next('conversation_closed')).resolves.toMatchObject({
+      reason: expect.stringContaining('The agent exited') as unknown,
     });
   });
 

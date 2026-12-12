@@ -35,6 +35,12 @@ class FakeWebSocket {
 
 const live = () => FakeWebSocket.instances.filter((s) => s.readyState !== 3).at(-1);
 
+function nth(list: HTMLElement[], index: number): HTMLElement {
+  const element = list[index];
+  if (!element) throw new Error('missing element');
+  return element;
+}
+
 describe('App', () => {
   beforeEach(() => {
     FakeWebSocket.instances = [];
@@ -209,7 +215,7 @@ describe('App', () => {
     expect(screen.getByTestId('status')).toHaveTextContent('Ready');
   });
 
-  it('starts a new conversation, confirming first when a turn is running', async () => {
+  it('starts a new conversation without asking, even while a turn runs', async () => {
     render(<App />);
     const ws = live();
     const button = screen.getByTestId('new-conversation');
@@ -220,13 +226,9 @@ describe('App', () => {
       ws?.receive({ type: 'user_prompt', text: 'hi' });
     });
     expect(button).toBeEnabled();
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValue(true);
+    const confirm = vi.spyOn(window, 'confirm');
     await userEvent.click(button);
-    expect(confirm).toHaveBeenCalledWith(
-      'Start a new conversation? The current turn will be stopped.',
-    );
-    expect(ws?.sent).toEqual([]);
-    await userEvent.click(button);
+    expect(confirm).not.toHaveBeenCalled();
     expect(ws?.sent.map((s) => JSON.parse(s) as unknown)).toEqual([{ type: 'new_conversation' }]);
 
     act(() => {
@@ -234,7 +236,43 @@ describe('App', () => {
     });
     expect(screen.queryByTestId('user-message')).toBeNull();
     expect(sessionStorage.getItem('agent-web-ui.conversation')).toBe('c2');
-    await userEvent.click(button);
-    expect(confirm).toHaveBeenCalledTimes(2);
+  });
+
+  it('lists conversations, opens one, and offers a way out when the shown one is closed', async () => {
+    render(<App />);
+    const ws = live();
+    act(() => {
+      ws?.open();
+      ws?.receive({
+        type: 'conversations',
+        items: [
+          { id: 'c1', title: 'hi', createdAt: 1, lastActivity: Date.now(), state: 'idle' },
+          { id: 'c2', title: null, createdAt: 1, lastActivity: Date.now(), state: 'idle' },
+        ],
+      });
+      ws?.receive(ready('c1'));
+    });
+    const items = screen.getAllByTestId('conversation-item');
+    expect(items).toHaveLength(2);
+    expect(items[0]).toHaveAttribute('aria-current', 'true');
+    await userEvent.click(nth(items, 1));
+    expect(ws?.sent.map((s) => JSON.parse(s) as unknown)).toEqual([
+      { type: 'open_conversation', conversationId: 'c2' },
+    ]);
+
+    act(() => {
+      ws?.receive({
+        type: 'conversation_closed',
+        conversationId: 'c1',
+        reason: 'Opened elsewhere',
+      });
+    });
+    expect(screen.getByTestId('conversation-closed')).toHaveTextContent('Opened elsewhere');
+    expect(screen.getByLabelText('Message')).toBeDisabled();
+    await userEvent.click(screen.getByRole('button', { name: 'Open the latest conversation' }));
+    expect(ws?.sent.map((s) => JSON.parse(s) as unknown).at(-1)).toEqual({
+      type: 'open_conversation',
+      conversationId: 'c1',
+    });
   });
 });

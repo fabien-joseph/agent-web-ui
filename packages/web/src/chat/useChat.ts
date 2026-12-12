@@ -11,6 +11,8 @@ export interface UseChat {
   answerPermission: (requestId: string, optionId: string) => void;
   setSetting: (settingId: string, value: string) => void;
   newConversation: () => void;
+  openConversation: (conversationId: string) => void;
+  closeConversation: (conversationId: string) => void;
 }
 
 export const CONVERSATION_STORAGE_KEY = 'agent-web-ui.conversation';
@@ -95,6 +97,18 @@ export function useChat(): UseChat {
   const newConversation = useCallback(() => {
     send({ type: 'new_conversation' });
   }, [send]);
+  const openConversation = useCallback(
+    (conversationId: string) => {
+      send({ type: 'open_conversation', conversationId });
+    },
+    [send],
+  );
+  const closeConversation = useCallback(
+    (conversationId: string) => {
+      send({ type: 'close_conversation', conversationId });
+    },
+    [send],
+  );
   const cancel = useCallback(() => {
     send({ type: 'cancel' });
   }, [send]);
@@ -114,5 +128,14 @@ export function useChat(): UseChat {
     [send],
   );
 
-  return { state, sendPrompt, cancel, answerPermission, setSetting, newConversation };
+  return {
+    state,
+    sendPrompt,
+    cancel,
+    answerPermission,
+    setSetting,
+    newConversation,
+    openConversation,
+    closeConversation,
+  };
 }

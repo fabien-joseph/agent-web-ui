@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type {
   ClientMessage,
+  ConversationSummary,
   ImageAttachment,
   PermissionDecision,
   PermissionRequest,
@@ -13,11 +14,29 @@ import { SettingNotAllowedError, type AgentSession, type SessionHandlers } from 
 /** A browser tab showing the conversation. */
 export interface ConversationView {
   send(message: ServerMessage): void;
-  /** The conversation was opened elsewhere or ended: tell the tab and disconnect it. */
+  /** The conversation is no longer shown by this view (opened elsewhere, ended). */
   close(reason: string): void;
 }
 
 type ReadyMessage = Extract<ServerMessage, { type: 'session_ready' }>;
+
+/** Messages after which the conversation's summary may differ. */
+const SUMMARY_CHANGES = new Set<ServerMessage['type']>([
+  'user_prompt',
+  'turn_end',
+  'turn_error',
+  'permission_request',
+  'permission_answered',
+  'permission_dismissed',
+]);
+
+const TITLE_LENGTH = 60;
+
+function titleOf(text: string, images: number): string {
+  const line = text.replace(/\s+/g, ' ').trim();
+  if (line === '') return images > 1 ? `${String(images)} images` : 'Image';
+  return line.length > TITLE_LENGTH ? `${line.slice(0, TITLE_LENGTH - 1)}…` : line;
+}
 
 /**
  * One agent session and its history. It outlives browser connections: a tab
@@ -29,6 +48,11 @@ type ReadyMessage = Extract<ServerMessage, { type: 'session_ready' }>;
  */
 export class Conversation {
   readonly id = randomUUID();
+  readonly createdAt = Date.now();
+  private lastActivity = this.createdAt;
+  private title: string | null = null;
+  /** Called when the summary (title, state, activity) may have changed. */
+  onChange: () => void = () => undefined;
   /** Last time a tab attached or detached, in ms (to evict old detached conversations). */
   lastSeen = Date.now();
   private session: AgentSession | null = null;
@@ -68,6 +92,20 @@ export class Conversation {
     this.ready = { type: 'session_ready', conversationId: this.id, ...ready };
   }
 
+  get summary(): ConversationSummary {
+    return {
+      id: this.id,
+      title: this.title,
+      createdAt: this.createdAt,
+      lastActivity: this.lastActivity,
+      state: !this.turnRunning
+        ? 'idle'
+        : this.pendingPermissions.size > 0
+          ? 'waiting_permission'
+          : 'working',
+    };
+  }
+
   get attached(): boolean {
     return this.view !== null;
   }
@@ -95,7 +133,12 @@ export class Conversation {
     }
   }
 
-  handle(message: Exclude<ClientMessage, { type: 'new_conversation' }>): void {
+  handle(
+    message: Exclude<
+      ClientMessage,
+      { type: 'new_conversation' | 'open_conversation' | 'close_conversation' }
+    >,
+  ): void {
     switch (message.type) {
       case 'prompt':
         this.prompt(message.text, message.images ?? []);
@@ -133,7 +176,7 @@ export class Conversation {
     if (this.turnRunning) {
       void this.session?.cancel().catch(() => undefined);
     }
-    if (reason !== undefined) this.view?.close(reason);
+    this.view?.close(reason ?? 'This conversation was closed.');
     this.view = null;
   }
 
@@ -145,6 +188,15 @@ export class Conversation {
   /** Records a message in the history and sends it to the attached tab. */
   private emit(message: ServerMessage): void {
     if (this.ended) return;
+    if (SUMMARY_CHANGES.has(message.type)) {
+      if (message.type === 'user_prompt') {
+        this.lastActivity = Date.now();
+        this.title ??= titleOf(message.text, message.images?.length ?? 0);
+      }
+      queueMicrotask(() => {
+        this.onChange();
+      });
+    }
     if (message.type === 'agent_event' && message.event.type === 'commands_update') {
       message = {
         ...message,
@@ -223,20 +275,19 @@ export class Conversation {
     }
     this.turnRunning = true;
     this.emit({ type: 'user_prompt', text, ...(images.length > 0 ? { images } : {}) });
-    session
-      .prompt(text, images)
-      .then((stopReason) => {
+    session.prompt(text, images).then(
+      (stopReason) => {
+        this.turnRunning = false;
         this.emit({ type: 'turn_end', stopReason });
-      })
-      .catch((error: unknown) => {
+      },
+      (error: unknown) => {
+        this.turnRunning = false;
         this.emit({
           type: 'turn_error',
           message: error instanceof Error ? error.message : String(error),
         });
-      })
-      .finally(() => {
-        this.turnRunning = false;
-      });
+      },
+    );
   }
 
   private setSetting(settingId: string, value: string): void {

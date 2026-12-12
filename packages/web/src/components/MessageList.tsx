@@ -86,15 +86,7 @@ function Item({
     case 'thought':
       return <Thought text={item.text} active={streaming} />;
     case 'tool':
-      return (
-        <ToolCallCard
-          toolCall={item.toolCall}
-          interrupted={item.interrupted}
-          hasPermission={items.some(
-            (i) => i.kind === 'permission' && i.request.toolCall.id === item.toolCall.id,
-          )}
-        />
-      );
+      return <ToolCallCard toolCall={item.toolCall} interrupted={item.interrupted} />;
     case 'permission': {
       const known = items.find(
         (i) => i.kind === 'tool' && i.toolCall.id === item.request.toolCall.id,

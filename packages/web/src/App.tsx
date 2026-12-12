@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { useAutoScroll } from './chat/useAutoScroll.ts';
 import { useChat } from './chat/useChat.ts';
 import { Composer } from './components/Composer.tsx';
@@ -32,6 +32,11 @@ export function App() {
           : 'ready'
         : 'wait';
   const agent = session?.agent;
+  const cwd = session?.cwd;
+  useEffect(() => {
+    const folder = cwd?.split('/').filter(Boolean).at(-1);
+    document.title = folder ? `${folder} · agent-web-ui` : 'agent-web-ui';
+  }, [cwd]);
   const scrollRef = useRef<HTMLDivElement>(null);
   const { atBottom, onScroll, scrollToBottom } = useAutoScroll(
     scrollRef,
@@ -51,43 +56,18 @@ export function App() {
     connection !== 'open' || session === null || turnActive || permissionPending || settingPending;
   return (
     <main className="app">
-      <header className="topbar">
-        <h1>agent-web-ui</h1>
-        {session ? (
-          <div className="session-info">
-            <span className="agent-name">
-              {agent ? `${agent.name} ${agent.version}` : 'Unknown agent'}
-            </span>
-            <span className="cwd" title={session.cwd}>
-              {session.cwd}
-            </span>
-          </div>
-        ) : null}
-        <div className="topbar-right">
-          <div className="status-wrap" data-state={statusState}>
-            <span className="status-dot" aria-hidden="true" />
-            <span className="status" data-testid="status">
-              {status}
-            </span>
-          </div>
-          <button
-            type="button"
-            className="icon-btn"
-            data-testid="new-conversation"
-            aria-label="New conversation"
-            title="New conversation"
-            disabled={connection !== 'open' || session === null}
-            onClick={onNewConversation}
-          >
-            <PenIcon size={17} />
-          </button>
-        </div>
-      </header>
+      {/* No visible top bar: the state shows through the composer; kept for screen readers and tests. */}
+      <div className="sr-only" role="status" aria-live="polite" data-state={statusState}>
+        <span data-testid="status">{status}</span>
+      </div>
       <div className="scroll" ref={scrollRef} onScroll={onScroll}>
         <div className="column">
           {state.items.length === 0 && session && connection === 'open' && !fatalError ? (
             <div className="empty-state">
               <div className="empty-title">What should we work on?</div>
+              <div className="empty-agent">
+                {agent ? `${agent.name} ${agent.version}` : 'Unknown agent'}
+              </div>
               <div className="empty-cwd" title={session.cwd}>
                 {session.cwd}
               </div>
@@ -123,11 +103,24 @@ export function App() {
               disabled={connection !== 'open' || session === null || fatalError !== null}
               usage={state.usage}
               toolbar={
-                <SettingsBar
-                  settings={settings}
-                  disabled={settingsDisabled}
-                  onChange={setSetting}
-                />
+                <>
+                  <button
+                    type="button"
+                    className="icon-btn new-conversation-btn"
+                    data-testid="new-conversation"
+                    aria-label="New conversation"
+                    title="New conversation"
+                    disabled={connection !== 'open' || session === null}
+                    onClick={onNewConversation}
+                  >
+                    <PenIcon size={16} />
+                  </button>
+                  <SettingsBar
+                    settings={settings}
+                    disabled={settingsDisabled}
+                    onChange={setSetting}
+                  />
+                </>
               }
             />
           </div>

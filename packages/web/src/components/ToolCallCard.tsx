@@ -112,21 +112,12 @@ function StatusIcon({ status }: { status: string | undefined }): ReactNode {
   }
 }
 
-/** Active and failed calls show their content; the rest is collapsed. */
-function isExpandedByDefault(status: string | undefined, hasPermission: boolean): boolean {
-  if (hasPermission) return false; // the permission card shows the same content
-  return status === 'pending' || status === 'in_progress' || status === 'failed';
-}
-
 export function ToolCallCard({
   toolCall,
   interrupted,
-  hasPermission = false,
 }: {
   toolCall: ToolCallView;
   interrupted?: string | undefined;
-  /** A permission request for this call is in the conversation. */
-  hasPermission?: boolean;
 }) {
   const { kind, locations = [], content = [] } = toolCall;
   const status = interrupted
@@ -134,8 +125,9 @@ export function ToolCallCard({
       ? 'cancelled'
       : 'interrupted'
     : toolCall.status;
-  const [override, setOverride] = useState<boolean | null>(null);
-  const open = override ?? isExpandedByDefault(status, hasPermission);
+  // Always collapsed at first: calls often complete within a second, and opening
+  // then closing them made the list flicker.
+  const [open, setOpen] = useState(false);
   const bodyId = useId();
   const expandable = content.length > 0;
   const header = (
@@ -167,7 +159,7 @@ export function ToolCallCard({
           aria-expanded={open}
           aria-controls={bodyId}
           onClick={() => {
-            setOverride(!open);
+            setOpen(!open);
           }}
         >
           {header}

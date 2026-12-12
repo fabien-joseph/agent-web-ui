@@ -46,9 +46,10 @@ describe('App', () => {
     vi.unstubAllGlobals();
   });
 
-  it('renders the title and connecting status', () => {
+  it('announces the connecting status without a visible top bar', () => {
     render(<App />);
-    expect(screen.getByRole('heading', { name: 'agent-web-ui' })).toBeInTheDocument();
+    expect(screen.queryByRole('banner')).not.toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Connecting…');
     expect(screen.getByTestId('status')).toHaveTextContent('Connecting…');
   });
 

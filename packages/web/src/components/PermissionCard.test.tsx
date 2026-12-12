@@ -30,7 +30,7 @@ describe('PermissionCard', () => {
     expect(onAnswer).toHaveBeenCalledWith('r1', 'r');
   });
 
-  it('shows the chosen label once answered', () => {
+  it('collapses to a summary once answered', async () => {
     render(
       <PermissionCard
         requestId="r1"
@@ -40,8 +40,12 @@ describe('PermissionCard', () => {
         onAnswer={vi.fn()}
       />,
     );
-    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+    // Collapsed to one line; the options are gone and the details can be expanded.
+    expect(screen.queryByRole('button', { name: /^Allow once$/ })).not.toBeInTheDocument();
     expect(screen.getByText('Answered: Allow once')).toBeInTheDocument();
+    const summary = screen.getByRole('button', { expanded: false });
+    await userEvent.click(summary);
+    expect(summary).toHaveAttribute('aria-expanded', 'true');
   });
 
   it('shows dismissed state and uses the known tool call', () => {

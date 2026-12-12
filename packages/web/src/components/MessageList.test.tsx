@@ -78,12 +78,21 @@ const toggle = () => screen.getByRole('button', { name: /Edit a\.ts/ });
 describe('tool call cards', () => {
   it.each([
     ['completed', 'false'],
-    ['pending', 'true'],
-    ['in_progress', 'true'],
-    ['failed', 'true'],
-  ] as const)('%s tool call: expanded=%s by default', (status, expanded) => {
-    render(<MessageList items={[toolItem(status)]} onAnswer={noop} />);
-    expect(toggle()).toHaveAttribute('aria-expanded', expanded);
+    ['pending', 'false'],
+    ['in_progress', 'false'],
+    ['failed', 'false'],
+  ] as const)(
+    '%s tool call: expanded=%s by default (never opens by itself)',
+    (status, expanded) => {
+      render(<MessageList items={[toolItem(status)]} onAnswer={noop} />);
+      expect(toggle()).toHaveAttribute('aria-expanded', expanded);
+    },
+  );
+
+  it('does not open when the status changes', () => {
+    const { rerender } = render(<MessageList items={[toolItem('pending')]} onAnswer={noop} />);
+    rerender(<MessageList items={[toolItem('completed')]} onAnswer={noop} />);
+    expect(toggle()).toHaveAttribute('aria-expanded', 'false');
   });
 
   it('can be toggled by the user', async () => {

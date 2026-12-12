@@ -49,7 +49,9 @@ test('approves a file edit', async ({ page }) => {
   await request.getByRole('button', { name: 'Allow', exact: true }).click();
 
   await expect(request).toContainText('Answered: Allow');
-  await expect(request.getByRole('button')).toHaveCount(0);
+  // Collapsed to one summary line: no option buttons left, details on demand.
+  await expect(request.getByRole('button', { name: 'Allow', exact: true })).toHaveCount(0);
+  await expect(request.getByRole('button', { expanded: false })).toHaveCount(1);
   await expect(page.getByTestId('agent-message').last()).toContainText('src/example.ts updated');
   await expect(page.getByTestId('tool-call')).toContainText('completed');
 });

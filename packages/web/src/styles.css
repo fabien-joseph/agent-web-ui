@@ -90,81 +90,16 @@ textarea {
   flex-direction: column;
   overflow: hidden;
 }
-.topbar {
-  flex: none;
-  z-index: 10;
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  padding: 0 20px;
-  height: 52px;
-  background: color-mix(in srgb, var(--bg) 78%, transparent);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border-bottom: 1px solid var(--border);
-}
-.topbar h1 {
-  margin: 0;
-  font-size: 14px;
-  font-weight: 650;
-  letter-spacing: -0.01em;
-  white-space: nowrap;
-}
-.session-info {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-  min-width: 0;
-  flex: 1;
-  color: var(--muted);
-  font-size: 13px;
-}
-.agent-name {
-  white-space: nowrap;
-}
-.cwd {
-  min-width: 0;
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
   overflow: hidden;
-  text-overflow: ellipsis;
+  clip: rect(0 0 0 0);
   white-space: nowrap;
-  font-family: var(--mono);
-  font-size: 12px;
-  opacity: 0.85;
-}
-.topbar-right {
-  margin-left: auto;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex: none;
-}
-.status-wrap {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  color: var(--muted);
-  font-size: 13px;
-}
-.status-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--muted);
-  transition: background 0.2s;
-}
-.status-wrap[data-state='ready'] .status-dot {
-  background: var(--success);
-}
-.status-wrap[data-state='busy'] .status-dot {
-  background: var(--accent);
-  animation: pulse 1.2s ease-in-out infinite;
-}
-.status-wrap[data-state='error'] .status-dot {
-  background: var(--danger);
-}
-.status-wrap[data-state='wait'] .status-dot {
-  background: var(--warning);
-  animation: pulse 1.2s ease-in-out infinite;
+  border: 0;
 }
 .icon-btn {
   display: grid;
@@ -230,6 +165,9 @@ textarea {
   letter-spacing: -0.02em;
   color: var(--fg);
   opacity: 0.85;
+}
+.empty-agent {
+  font-size: 14px;
 }
 .empty-cwd {
   max-width: 100%;
@@ -721,7 +659,20 @@ pre.diff {
 .permission-dismissed {
   border-color: var(--border);
   background: var(--surface);
-  padding: 8px 14px;
+  padding: 0;
+  font-size: 13.5px;
+  overflow: hidden;
+}
+.permission-summary .permission-result {
+  flex: none;
+  margin-top: 0;
+}
+.permission .permission-summary .tool-title {
+  flex: 1 1 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--muted);
 }
 .permission-head {
   display: flex;
@@ -937,6 +888,14 @@ pre.diff {
 .composer-tools {
   flex: 1;
   min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.new-conversation-btn {
+  flex: none;
+  width: 28px;
+  height: 28px;
 }
 .settings-bar {
   display: flex;

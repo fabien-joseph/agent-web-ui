@@ -1,7 +1,9 @@
 import type { PermissionOption, PermissionRequest, ToolCallPatch } from '@agent-web-ui/shared';
+import { useId, useState } from 'react';
 import type { PermissionStatus } from '../chat/state.ts';
-import { CheckIcon, MinusIcon, ShieldIcon } from './icons.tsx';
-import { KindIcon, ToolContent } from './ToolCallCard.tsx';
+import { Collapsible } from './Collapsible.tsx';
+import { CheckIcon, ChevronIcon, MinusIcon, ShieldIcon } from './icons.tsx';
+import { ToolContent } from './ToolCallCard.tsx';
 
 export interface PermissionCardProps {
   requestId: string;
@@ -29,49 +31,78 @@ export function PermissionCard({
 }: PermissionCardProps) {
   const tool: ToolCallPatch = { ...knownToolCall, ...request.toolCall };
   const chosen = request.options.find((o) => o.id === chosenOptionId);
-  return (
-    <div className={`item permission permission-${status}`} data-testid="permission-request">
-      <div className="permission-head">
-        <span className="permission-icon">
-          {status === 'pending' ? <ShieldIcon size={16} /> : <KindIcon kind={tool.kind} />}
-        </span>
-        <span className="permission-title">Permission requested</span>
-        {tool.kind ? <span className="tool-kind">{tool.kind}</span> : null}
-      </div>
-      <div className="permission-tool">
-        <span className={`tool-title${tool.kind === 'execute' ? ' mono' : ''}`}>
-          {tool.title ?? tool.id}
-        </span>
-      </div>
+  const [open, setOpen] = useState(false);
+  const bodyId = useId();
+  const details = (
+    <>
       {tool.locations && tool.locations.length > 0 ? (
         <div className="tool-locations">{tool.locations.join(', ')}</div>
       ) : null}
       {tool.content ? <ToolContent content={tool.content} locations={tool.locations} /> : null}
-      {status === 'pending' ? (
-        <div className="permission-actions">
-          {request.options.map((option) => (
-            <button
-              key={option.id}
-              type="button"
-              className={optionClass(option)}
-              onClick={() => {
-                onAnswer(requestId, option.id);
-              }}
-            >
-              {option.label}
-            </button>
-          ))}
-        </div>
-      ) : (
-        <div className="permission-result">
-          {status === 'answered' ? <CheckIcon size={14} /> : <MinusIcon size={14} />}
-          <span>
-            {status === 'answered'
-              ? `Answered: ${chosen?.label ?? String(chosenOptionId)}`
-              : 'No longer needed'}
+    </>
+  );
+  const title = (
+    <span className={`tool-title${tool.kind === 'execute' ? ' mono' : ''}`}>
+      {tool.title ?? tool.id}
+    </span>
+  );
+
+  if (status !== 'pending') {
+    // Answered: a one-line summary, expandable to see what was requested.
+    const result =
+      status === 'answered' ? (chosen?.label ?? String(chosenOptionId)) : 'No longer needed';
+    return (
+      <div className={`item permission permission-${status}`} data-testid="permission-request">
+        <button
+          type="button"
+          className="tool-header permission-summary"
+          aria-expanded={open}
+          aria-controls={bodyId}
+          onClick={() => {
+            setOpen(!open);
+          }}
+        >
+          <span className="tool-kind-icon">
+            {status === 'answered' ? <CheckIcon size={14} /> : <MinusIcon size={14} />}
           </span>
-        </div>
-      )}
+          <span className="permission-result">
+            {status === 'answered' ? `Answered: ${result}` : result}
+          </span>
+          {title}
+          <ChevronIcon className="chevron" size={14} />
+        </button>
+        <Collapsible open={open} id={bodyId}>
+          <div className="tool-body">{details}</div>
+        </Collapsible>
+      </div>
+    );
+  }
+
+  return (
+    <div className={`item permission permission-${status}`} data-testid="permission-request">
+      <div className="permission-head">
+        <span className="permission-icon">
+          <ShieldIcon size={16} />
+        </span>
+        <span className="permission-title">Permission requested</span>
+        {tool.kind ? <span className="tool-kind">{tool.kind}</span> : null}
+      </div>
+      <div className="permission-tool">{title}</div>
+      {details}
+      <div className="permission-actions">
+        {request.options.map((option) => (
+          <button
+            key={option.id}
+            type="button"
+            className={optionClass(option)}
+            onClick={() => {
+              onAnswer(requestId, option.id);
+            }}
+          >
+            {option.label}
+          </button>
+        ))}
+      </div>
     </div>
   );
 }

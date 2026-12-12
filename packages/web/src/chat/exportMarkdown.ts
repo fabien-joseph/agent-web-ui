@@ -1,3 +1,4 @@
+import type { SessionGrant } from '@agent-web-ui/shared';
 import type { ChatItem } from './state.ts';
 
 export interface ExportMeta {
@@ -5,6 +6,7 @@ export interface ExportMeta {
   cwd: string;
   agent: string | null;
   exportedAt: Date;
+  grants?: readonly SessionGrant[];
 }
 
 const MAX_OUTPUT_LINES = 50;
@@ -82,6 +84,9 @@ export function toMarkdown(items: readonly ChatItem[], meta: ExportMeta): string
     `# ${singleLine(meta.title ?? '') || 'Conversation'}`,
     info.join(' · '),
   ];
+  if (meta.grants && meta.grants.length > 0) {
+    blocks.push(`Always allowed: ${meta.grants.map((g) => singleLine(g.label)).join(', ')}`);
+  }
 
   let section: 'user' | 'agent' | null = null;
   const heading = (kind: 'user' | 'agent') => {

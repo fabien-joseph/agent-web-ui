@@ -156,7 +156,17 @@ export function toPermissionRequest(request: acp.RequestPermissionRequest): Perm
       label: option.name,
       kind: option.kind,
     })),
+    ...commandsOf(request.toolCall.rawInput),
   };
+}
+
+/** The programs of a shell command (`rawInput.commands`, Copilot CLI), if any. */
+function commandsOf(rawInput: unknown): { commands?: string[] } {
+  if (typeof rawInput !== 'object' || rawInput === null || !('commands' in rawInput)) return {};
+  const commands: unknown = rawInput.commands;
+  if (!Array.isArray(commands)) return {};
+  const names = commands.filter((c): c is string => typeof c === 'string' && c !== '');
+  return names.length > 0 ? { commands: names } : {};
 }
 
 export function toStopReason(stopReason: acp.StopReason): StopReason {

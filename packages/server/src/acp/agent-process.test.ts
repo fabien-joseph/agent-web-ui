@@ -102,7 +102,7 @@ describe('startAgent (with the mock agent)', () => {
     await expect(session.prompt('permission')).resolves.toBe('end_turn');
     expect(permissionRequests).toEqual([
       {
-        toolCall: { id: 'mock-tool-1' },
+        toolCall: { id: 'mock-tool-1', title: 'Edit src/example.ts', kind: 'edit' },
         options: [
           { id: 'allow-once', label: 'Allow', kind: 'allow_once' },
           { id: 'allow-always', label: 'Always allow', kind: 'allow_always' },

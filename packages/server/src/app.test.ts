@@ -524,6 +524,36 @@ describe('server (with the mock agent)', () => {
     client.ws.close();
   });
 
+  it('lists what was always allowed in the conversation', async () => {
+    const { port } = await startApp();
+    const client = connect(port);
+    const ready = await client.next('session_ready');
+    client.send({ type: 'prompt', text: 'run' });
+    const asked = await client.next('permission_request');
+    expect(asked.request.commands).toEqual(['npm']);
+    client.send({
+      type: 'permission_response',
+      requestId: asked.requestId,
+      optionId: 'allow_always',
+    });
+    await expect(client.next('grants')).resolves.toMatchObject({
+      items: [{ label: 'npm', kind: 'execute' }],
+    });
+    await client.next('turn_end');
+
+    // Allowed for the session: not asked again.
+    client.send({ type: 'prompt', text: 'run' });
+    await client.next('turn_end');
+    expect(client.messages.some((m) => m.type === 'permission_request')).toBe(false);
+
+    // A reloaded tab gets the list with the history.
+    const again = connect(port, undefined, ready.conversationId);
+    await again.next('session_ready');
+    await expect(again.next('grants')).resolves.toMatchObject({ items: [{ label: 'npm' }] });
+    client.ws.close();
+    again.ws.close();
+  });
+
   it('reuses an empty conversation instead of piling them up', async () => {
     const { port } = await startApp();
     const a = connect(port);

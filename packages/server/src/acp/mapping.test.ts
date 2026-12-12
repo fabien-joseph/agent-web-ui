@@ -253,6 +253,21 @@ describe('toToolCallContent', () => {
 });
 
 describe('toPermissionRequest', () => {
+  it('keeps the programs of a shell command', () => {
+    const request = toPermissionRequest({
+      sessionId: 's',
+      toolCall: {
+        toolCallId: 't',
+        rawInput: { command: 'git log | grep x', commands: ['git', 'grep', 3] },
+      },
+      options: [],
+    });
+    expect(request.commands).toEqual(['git', 'grep']);
+    expect(
+      toPermissionRequest({ sessionId: 's', toolCall: { toolCallId: 't' }, options: [] }),
+    ).not.toHaveProperty('commands');
+  });
+
   it('maps options and the tool call patch', () => {
     const request = {
       sessionId: 's1',

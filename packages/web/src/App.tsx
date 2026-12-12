@@ -5,6 +5,7 @@ import { downloadText, exportFileName, toMarkdown } from './chat/exportMarkdown.
 import { useAutoScroll } from './chat/useAutoScroll.ts';
 import { useChat } from './chat/useChat.ts';
 import { Composer } from './components/Composer.tsx';
+import { GrantsIndicator } from './components/GrantsIndicator.tsx';
 import { FolderPicker } from './components/FolderPicker.tsx';
 import { ArrowDownIcon, FolderIcon, PenIcon } from './components/icons.tsx';
 import { MessageList } from './components/MessageList.tsx';
@@ -87,6 +88,7 @@ export function App() {
       cwd: session?.cwd ?? '',
       agent: agent ? `${agent.name} ${agent.version}` : null,
       exportedAt: now,
+      grants: state.grants,
     });
     downloadText(exportFileName(title, now), markdown);
   };
@@ -230,6 +232,7 @@ export function App() {
                       disabled={settingsDisabled}
                       onChange={setSetting}
                     />
+                    <GrantsIndicator grants={state.grants} />
                   </>
                 }
               />

@@ -30,6 +30,46 @@ describe('PermissionCard', () => {
     expect(onAnswer).toHaveBeenCalledWith('r1', 'r');
   });
 
+  it('shows the programs and what Always allow covers', () => {
+    render(
+      <PermissionCard
+        requestId="r1"
+        request={{ ...request, commands: ['git', 'grep'] }}
+        status="pending"
+        chosenOptionId={null}
+        onAnswer={vi.fn()}
+      />,
+    );
+    expect(screen.getByTestId('permission-commands')).toHaveTextContent('gitgrep');
+    expect(screen.getByTestId('permission-hint')).toHaveTextContent(
+      'Always allow covers every git, grep command for this conversation.',
+    );
+  });
+
+  it('shows no hint without commands or without an always option', () => {
+    const { rerender } = render(
+      <PermissionCard
+        requestId="r1"
+        request={request}
+        status="pending"
+        chosenOptionId={null}
+        onAnswer={vi.fn()}
+      />,
+    );
+    expect(screen.queryByTestId('permission-hint')).not.toBeInTheDocument();
+    rerender(
+      <PermissionCard
+        requestId="r1"
+        request={{ ...request, commands: ['npm'], options: request.options.slice(0, 1) }}
+        status="pending"
+        chosenOptionId={null}
+        onAnswer={vi.fn()}
+      />,
+    );
+    expect(screen.queryByTestId('permission-hint')).not.toBeInTheDocument();
+    expect(screen.getByTestId('permission-commands')).toBeInTheDocument();
+  });
+
   it('collapses to a summary once answered', async () => {
     render(
       <PermissionCard

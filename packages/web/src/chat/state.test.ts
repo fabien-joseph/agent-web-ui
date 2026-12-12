@@ -36,6 +36,15 @@ const permission = (requestId = 'r1'): ChatAction =>
   });
 
 describe('chatReducer', () => {
+  it('stores grants and resets them with the conversation', () => {
+    const items = [{ label: 'npm', kind: 'execute' as const, at: 1 }];
+    const s = run([server({ type: 'grants', items })]);
+    expect(s.grants).toEqual(items);
+    expect(
+      run([server({ type: 'conversation_closed', conversationId: 'c1', reason: 'x' })], s).grants,
+    ).toEqual([]);
+  });
+
   it('stores the latest file search and the files of a prompt', () => {
     const s = run([
       server({ type: 'files', query: 'ag', entries: ['a/agent.ts'] }),

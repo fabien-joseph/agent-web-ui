@@ -5,6 +5,7 @@ import type {
   ImageAttachment,
   PermissionDecision,
   PermissionRequest,
+  SessionGrant,
   ServerMessage,
   SessionSetting,
 } from '@agent-web-ui/shared';
@@ -70,6 +71,9 @@ export class Conversation {
   /** True while a past session's history is being replayed. */
   private replaying = false;
   private readonly pendingPermissions = new Map<string, (decision: PermissionDecision) => void>();
+  /** The requests behind `pendingPermissions`, to know what an answer grants. */
+  private readonly permissionRequests = new Map<string, PermissionRequest>();
+  private readonly grants: SessionGrant[] = [];
 
   readonly handlers: SessionHandlers = {
     onEvent: (event) => {
@@ -199,6 +203,7 @@ export class Conversation {
             requestId: message.requestId,
             optionId: message.optionId,
           });
+          this.noteGrant(message.requestId, message.optionId);
           resolve(message.optionId === null ? null : { optionId: message.optionId });
         }
         break;
@@ -259,6 +264,13 @@ export class Conversation {
 
   /** Consecutive chunks of one message, and consecutive usage updates, are merged. */
   private record(message: ServerMessage): void {
+    // Only the latest list of grants matters.
+    if (message.type === 'grants') {
+      const previous = this.history.findIndex((m) => m.type === 'grants');
+      if (previous >= 0) this.history.splice(previous, 1);
+      this.history.push(message);
+      return;
+    }
     // Only the latest plan and command list matter: each update replaces the whole list.
     if (
       message.type === 'agent_event' &&
@@ -357,10 +369,27 @@ export class Conversation {
     );
   }
 
+  /** Records an "Always allow" answer, so the user can see what was granted. */
+  private noteGrant(requestId: string, optionId: string | null): void {
+    const request = this.permissionRequests.get(requestId);
+    this.permissionRequests.delete(requestId);
+    const option = request?.options.find((o) => o.id === optionId);
+    if (!request || option?.kind !== 'allow_always') return;
+    const label = request.commands?.join(', ') ?? request.toolCall.title ?? 'Permission';
+    if (this.grants.some((g) => g.label === label)) return;
+    this.grants.push({
+      label,
+      ...(request.toolCall.kind ? { kind: request.toolCall.kind } : {}),
+      at: Date.now(),
+    });
+    this.emit({ type: 'grants', items: [...this.grants] });
+  }
+
   /** Refuses every pending permission request and removes it from the tabs. */
   private dismissPermissions(): void {
     for (const [requestId, resolve] of this.pendingPermissions) {
       this.pendingPermissions.delete(requestId);
+      this.permissionRequests.delete(requestId);
       this.emit({ type: 'permission_dismissed', requestId });
       resolve(null);
     }
@@ -400,11 +429,13 @@ export class Conversation {
     const requestId = `permission-${String(this.nextPermissionId++)}`;
     return new Promise((resolve) => {
       const onAbort = () => {
+        this.permissionRequests.delete(requestId);
         if (this.pendingPermissions.delete(requestId)) {
           this.emit({ type: 'permission_dismissed', requestId });
           resolve(null);
         }
       };
+      this.permissionRequests.set(requestId, request);
       this.pendingPermissions.set(requestId, (decision) => {
         signal.removeEventListener('abort', onAbort);
         resolve(decision);

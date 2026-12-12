@@ -18,6 +18,18 @@ describe('toMarkdown', () => {
     expect(toMarkdown([], meta)).toContain('# Fix the bug\n');
   });
 
+  it('lists what was always allowed', () => {
+    const md = toMarkdown([], {
+      ...meta,
+      grants: [
+        { label: 'npm', kind: 'execute', at: 1 },
+        { label: 'Edit a.ts', at: 2 },
+      ],
+    });
+    expect(md).toContain('09:07\n\nAlways allowed: npm, Edit a.ts\n');
+    expect(toMarkdown([], meta)).not.toContain('Always allowed');
+  });
+
   it('groups consecutive agent items and skips thoughts', () => {
     const items: ChatItem[] = [
       { kind: 'user', id: '1', text: 'hi @a.ts', files: ['a.ts'] },

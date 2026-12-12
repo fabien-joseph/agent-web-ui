@@ -11,7 +11,7 @@ export const SCENARIOS = {
   settings: 'Reports the current mode and model',
   plan: 'Switches itself to Plan mode, like a /plan command',
   todo: 'Works through a three-step plan, updating it as it goes',
-  run: 'Runs a command whose output grows line by line ("run fail": exits with code 1)',
+  run: 'Asks to run npm (unless always allowed), then streams its output ("run fail": exits 1)',
 } as const;
 
 export type Scenario = keyof typeof SCENARIOS;

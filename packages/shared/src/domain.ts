@@ -40,6 +40,20 @@ export interface PermissionRequest {
   /** The tool call needing approval; fields not sent by the agent are absent. */
   toolCall: ToolCallPatch;
   options: PermissionOption[];
+  /**
+   * For a shell command: the programs it runs (e.g. `["git", "grep"]`), when
+   * the agent says. With Copilot CLI, "Always allow" covers these programs.
+   */
+  commands?: string[];
+}
+
+/** Something the user allowed for the rest of the session ("Always allow"). */
+export interface SessionGrant {
+  /** What it covers: the programs of a shell command, or the request's title. */
+  label: string;
+  kind?: ToolKind;
+  /** When it was granted (ms since epoch). */
+  at: number;
 }
 
 /** `null` means the request was dismissed without choosing an option. */

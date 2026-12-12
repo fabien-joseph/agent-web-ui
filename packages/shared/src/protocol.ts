@@ -13,6 +13,7 @@ import type {
   ImageAttachment,
   PastSession,
   PermissionRequest,
+  SessionGrant,
   SessionSetting,
   StopReason,
 } from './domain.js';
@@ -75,6 +76,12 @@ export type ServerMessage =
     }
   /** The user's message, echoed so that every view of the conversation shows it. */
   | { type: 'user_prompt'; text: string; images?: ImageAttachment[]; files?: string[] }
+  /**
+   * What the user allowed with "Always allow" in this conversation (the
+   * whole list each time). Grants made before a session was resumed are not
+   * known.
+   */
+  | { type: 'grants'; items: SessionGrant[] }
   /** Answer to `search_files`: relative paths, best match first. */
   | { type: 'files'; query: string; entries: string[] }
   | { type: 'agent_event'; event: AgentEvent }

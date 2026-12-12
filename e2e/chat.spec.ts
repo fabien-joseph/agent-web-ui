@@ -513,6 +513,7 @@ test('mentions a file with @ and sends it as a link', async ({ page }) => {
 test('streams a shell command live, then collapses it', async ({ page }) => {
   await openChat(page);
   await send(page, 'run');
+  await page.getByRole('button', { name: 'Allow once' }).click();
 
   const output = page.getByTestId('command-output');
   await expect(page.getByTestId('tool-call')).toContainText('npm test');
@@ -524,9 +525,31 @@ test('streams a shell command live, then collapses it', async ({ page }) => {
   await expect(output).not.toContainText('exited with code');
 });
 
+test('remembers "Always allow" for a program and lists it', async ({ page }) => {
+  await openChat(page);
+  await send(page, 'run');
+  await expect(page.getByTestId('permission-hint')).toContainText('every npm command');
+  await page.getByRole('button', { name: 'Always allow' }).click();
+  await expect(page.getByTestId('agent-message').last()).toContainText('All tests passed.');
+
+  const pill = page.getByTestId('grants');
+  await expect(pill).toHaveText('1 always allowed');
+  await pill.click();
+  await expect(page.getByTestId('grants-popover')).toContainText('npm');
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('grants-popover')).toBeHidden();
+
+  await send(page, 'run');
+  await expect(page.getByTestId('agent-message')).toHaveCount(2);
+  await expect(page.getByTestId('permission-request')).toHaveCount(1);
+  await expect(page.getByRole('button', { name: 'Allow once' })).toHaveCount(0);
+  await expect(page.getByTestId('status')).toHaveText('Ready');
+});
+
 test('keeps a failed command open', async ({ page }) => {
   await openChat(page);
   await send(page, 'run fail');
+  await page.getByRole('button', { name: 'Allow once' }).click();
 
   await expect(page.getByTestId('agent-message').last()).toContainText('The tests failed.');
   const output = page.getByTestId('command-output');

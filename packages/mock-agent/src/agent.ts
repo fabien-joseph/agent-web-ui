@@ -95,6 +95,8 @@ interface SessionState {
   /** First prompt, for `session/list`. */
   title: string | null;
   updatedAt: string;
+  /** Programs allowed with "Always allow" (like Copilot: per session). */
+  alwaysAllowed: Set<string>;
   /** Messages, replayed by `session/load`. */
   history: { role: 'user' | 'agent'; text: string }[];
   /** Grows with each prompt, for `usage_update`. */
@@ -202,6 +204,7 @@ export function createMockAgent(options: MockAgentOptions = {}): AgentApp {
         title: null,
         updatedAt: new Date().toISOString(),
         history: [],
+        alwaysAllowed: new Set(),
       });
       // Like Copilot: the command list follows the session creation.
       setTimeout(() => {
@@ -272,6 +275,7 @@ export function createMockAgent(options: MockAgentOptions = {}): AgentApp {
           onText: (text) => {
             session.history.push({ role: 'agent', text });
           },
+          alwaysAllowed: session.alwaysAllowed,
         });
         return { stopReason };
       } catch (error) {
@@ -294,6 +298,7 @@ interface TurnContext {
   onCrash: () => void;
   /** A whole agent message, for the history. */
   onText: (text: string) => void;
+  alwaysAllowed: Set<string>;
 }
 
 async function runTurn(turn: TurnContext): Promise<StopReason> {
@@ -389,6 +394,31 @@ async function runCommand(turn: TurnContext, fail: boolean): Promise<StopReason>
       rawInput: { command: 'npm test' },
     },
   });
+  // Like Copilot: asks unless "Always allow" was chosen for `npm` before.
+  if (!turn.alwaysAllowed.has('npm')) {
+    const response = await turn.client.request(methods.client.session.requestPermission, {
+      sessionId: turn.params.sessionId,
+      toolCall: {
+        toolCallId,
+        title: 'npm test',
+        kind: 'execute',
+        rawInput: { command: 'npm test', commands: ['npm'] },
+      },
+      options: [
+        { optionId: 'allow_once', name: 'Allow once', kind: 'allow_once' },
+        { optionId: 'allow_always', name: 'Always allow', kind: 'allow_always' },
+        { optionId: 'reject_once', name: 'Deny', kind: 'reject_once' },
+      ],
+    });
+    throwIfCancelled(turn.signal);
+    if (response.outcome.outcome === 'cancelled') return 'cancelled';
+    if (response.outcome.optionId === 'reject_once') {
+      await update({ status: 'failed' });
+      await streamText(turn, 'Understood, I did not run the tests.');
+      return 'end_turn';
+    }
+    if (response.outcome.optionId === 'allow_always') turn.alwaysAllowed.add('npm');
+  }
   await update({ status: 'in_progress' });
   let output = '';
   for (let i = 1; i <= RUN_LINES; i++) {
@@ -460,7 +490,7 @@ async function runPermission(turn: TurnContext): Promise<StopReason> {
 
   const response = await client.request(methods.client.session.requestPermission, {
     sessionId: params.sessionId,
-    toolCall: { toolCallId },
+    toolCall: { toolCallId, title: `Edit ${PERMISSION_FILE}`, kind: 'edit' },
     options: [
       { optionId: 'allow-once', name: 'Allow', kind: 'allow_once' },
       { optionId: 'allow-always', name: 'Always allow', kind: 'allow_always' },

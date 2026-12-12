@@ -33,6 +33,8 @@ export function PermissionCard({
   const chosen = request.options.find((o) => o.id === chosenOptionId);
   const [open, setOpen] = useState(false);
   const bodyId = useId();
+  const commands = request.commands ?? [];
+  const hasAlways = request.options.some((o) => o.kind === 'allow_always');
   const details = (
     <>
       {tool.locations && tool.locations.length > 0 ? (
@@ -88,6 +90,16 @@ export function PermissionCard({
         {tool.kind ? <span className="tool-kind">{tool.kind}</span> : null}
       </div>
       <div className="permission-tool">{title}</div>
+      {commands.length > 0 ? (
+        <div className="permission-commands" data-testid="permission-commands">
+          <span className="permission-commands-label">Runs</span>
+          {commands.map((c) => (
+            <code key={c} className="command-chip">
+              {c}
+            </code>
+          ))}
+        </div>
+      ) : null}
       {details}
       <div className="permission-actions">
         {request.options.map((option) => (
@@ -103,6 +115,12 @@ export function PermissionCard({
           </button>
         ))}
       </div>
+      {hasAlways && commands.length > 0 ? (
+        <p className="permission-hint" data-testid="permission-hint">
+          Always allow covers every <code>{commands.join(', ')}</code> command for this
+          conversation.
+        </p>
+      ) : null}
     </div>
   );
 }

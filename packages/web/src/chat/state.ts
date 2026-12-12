@@ -4,6 +4,7 @@ import type {
   PastSession,
   PermissionRequest,
   PlanEntry,
+  SessionGrant,
   SessionSetting,
   SlashCommand,
   StopReason,
@@ -90,6 +91,8 @@ export interface ChatState {
   /** The latest `turn_error` (n counts them); cleared when a conversation is shown. */
   lastTurnError: { n: number; text: string } | null;
   turnErrorCount: number;
+  /** What the user allowed with "Always allow" in the shown conversation. */
+  grants: SessionGrant[];
 }
 
 export type ChatAction =
@@ -119,6 +122,7 @@ export const initialChatState: ChatState = {
   directories: {},
   lastTurnError: null,
   turnErrorCount: 0,
+  grants: [],
 };
 
 const STOP_NOTICES: Record<StopReason, string | null> = {
@@ -226,6 +230,7 @@ function reduceServer(state: ChatState, message: ServerMessage): ChatState {
         currentConversationId: message.conversationId,
         closedReason: null,
         lastTurnError: null,
+        grants: [],
         session: {
           agent: message.agent,
           cwd: message.cwd,
@@ -336,6 +341,8 @@ function reduceServer(state: ChatState, message: ServerMessage): ChatState {
     }
     case 'files':
       return { ...state, fileSearch: { query: message.query, entries: message.entries } };
+    case 'grants':
+      return { ...state, grants: message.items };
     case 'conversations':
       return { ...state, conversations: message.items };
     case 'past_sessions':
@@ -355,6 +362,7 @@ function reduceServer(state: ChatState, message: ServerMessage): ChatState {
         settingPending: false,
         closedReason: message.reason,
         lastTurnError: null,
+        grants: [],
       };
   }
 }

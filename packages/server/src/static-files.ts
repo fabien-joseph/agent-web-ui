@@ -28,6 +28,26 @@ export function resolveStaticPath(root: string, urlPath: string): string | null 
   return resolved.startsWith(rootWithSep) ? resolved : null;
 }
 
+/**
+ * What the page may load. Agent output is untrusted (prompt injection): an
+ * image or link in a reply must not reach another site, e.g. to leak data in
+ * its URL. Images: this origin, data: and blob: (attachments) only. Scripts:
+ * this origin only. Connections: this origin (the WebSocket) only. Inline
+ * styles stay allowed (React style attributes).
+ */
+export const CONTENT_SECURITY_POLICY = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob:",
+  "font-src 'self' data:",
+  "connect-src 'self'",
+  "object-src 'none'",
+  "base-uri 'none'",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
+].join('; ');
+
 /** Serves files from root; unknown paths fall back to index.html (SPA). */
 export function createStaticHandler(root: string) {
   const absoluteRoot = path.resolve(root);
@@ -50,6 +70,8 @@ export function createStaticHandler(root: string) {
     res.writeHead(200, {
       'content-type': MIME_TYPES[path.extname(target)] ?? 'application/octet-stream',
       'x-content-type-options': 'nosniff',
+      'content-security-policy': CONTENT_SECURITY_POLICY,
+      'referrer-policy': 'no-referrer',
     });
     if (req.method === 'HEAD') {
       res.end();

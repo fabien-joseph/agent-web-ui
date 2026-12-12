@@ -108,8 +108,22 @@ function Link({ href, children }: { href?: string | undefined; children?: ReactN
   );
 }
 
+/**
+ * Images in agent replies are not loaded: a remote image could carry data to
+ * another site in its URL (the server's Content-Security-Policy blocks it
+ * anyway). Shown as text with the address as a tooltip.
+ */
+function InertImage({ src, alt }: { src?: string | undefined; alt?: string | undefined }) {
+  return (
+    <span className="markdown-link-inert" title={src}>
+      [image{alt ? `: ${alt}` : ''}]
+    </span>
+  );
+}
+
 const components: Options['components'] = {
   pre: CodeBlock,
+  img: ({ src, alt }) => <InertImage src={typeof src === 'string' ? src : undefined} alt={alt} />,
   a: ({ href, children }) => <Link href={href}>{children}</Link>,
 };
 

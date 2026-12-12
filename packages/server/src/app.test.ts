@@ -782,4 +782,23 @@ describe('server (with the mock agent)', () => {
     expect(await statusFor(`localhost:${String(port)}`)).toBe(200);
     expect(await statusFor(`evil.example:${String(port)}`)).toBe(403);
   });
+
+  it('serves the page with a strict Content-Security-Policy', async () => {
+    const { port } = await startApp();
+    const headers = await new Promise<http.IncomingHttpHeaders>((resolve, reject) => {
+      http
+        .get({ host: '127.0.0.1', port, path: '/' }, (res) => {
+          res.resume();
+          resolve(res.headers);
+        })
+        .on('error', reject);
+    });
+    const csp = headers['content-security-policy'] ?? '';
+    // No remote images or connections: a reply cannot leak data to another site.
+    expect(csp).toContain("img-src 'self' data: blob:");
+    expect(csp).toContain("connect-src 'self'");
+    expect(csp).toContain("script-src 'self'");
+    expect(csp).not.toContain('unsafe-eval');
+    expect(headers['referrer-policy']).toBe('no-referrer');
+  });
 });

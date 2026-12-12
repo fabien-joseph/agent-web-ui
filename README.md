@@ -110,6 +110,29 @@ The service starts with your first WSL session. To keep it running when no WSL t
 `loginctl enable-linger "$USER"` (WSL may still stop an idle distribution). The server binds to
 127.0.0.1 only, as always.
 
+### Windows shortcut
+
+To open the UI like an app from the Start menu or the taskbar, create a Windows shortcut whose
+target is (Edge, or `chrome.exe` with the same flag):
+
+```text
+"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe" --app=http://localhost:7420
+```
+
+`--app` opens a window without tabs or address bar; pin it to the taskbar. With the systemd
+service the server is already running. Without it, start the server from the shortcut instead,
+for example with a `.cmd` file (replace `Ubuntu` with your distribution, see `wsl -l`):
+
+```bat
+@echo off
+start "" wsl.exe -d Ubuntu -- bash -lc "agent-web-ui --cwd ~"
+timeout /t 3 /nobreak >nul
+start "" msedge.exe --app=http://localhost:7420
+```
+
+`bash -lc` loads your shell profile, so `node` and `copilot` are found (nvm included). Closing the
+WSL window stops the server.
+
 ## Development
 
 ```sh

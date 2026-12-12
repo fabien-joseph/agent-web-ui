@@ -66,6 +66,16 @@ export interface SessionSetting {
   options: SettingOption[];
 }
 
+/** How much of the model's context window the conversation uses. */
+export interface Usage {
+  /** Tokens currently in the context. */
+  usedTokens: number;
+  /** Size of the context window, in tokens. */
+  contextSize: number;
+  /** Cumulative cost of the session, when the agent reports it. */
+  cost?: { amount: number; currency: string };
+}
+
 export type AgentEvent =
   /** Chunks sharing a `messageId` belong to the same message; a new id starts a new one. */
   | { type: 'message_chunk'; text: string; messageId?: string }
@@ -73,4 +83,5 @@ export type AgentEvent =
   | { type: 'tool_call'; toolCall: ToolCall }
   | { type: 'tool_call_update'; toolCall: ToolCallPatch }
   /** The agent changed its settings (the full list replaces the previous one). */
-  | { type: 'settings_update'; settings: SessionSetting[] };
+  | { type: 'settings_update'; settings: SessionSetting[] }
+  | { type: 'usage_update'; usage: Usage };

@@ -1,5 +1,6 @@
-import { render } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { act, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Markdown } from './Markdown.tsx';
 
 describe('Markdown', () => {
@@ -17,5 +18,40 @@ describe('Markdown', () => {
     }[lang];
     const { container } = render(<Markdown>{`\`\`\`${lang}\n${code ?? ''}\n\`\`\``}</Markdown>);
     expect(container.querySelector('code [class^="hljs-"]')).not.toBeNull();
+  });
+
+  describe('code blocks', () => {
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    it('shows the language and copies the code', async () => {
+      const writeText = vi.fn().mockResolvedValue(undefined);
+      vi.stubGlobal('navigator', { clipboard: { writeText } });
+      const { container } = render(<Markdown>{'```ts\nconst a = 1;\n```'}</Markdown>);
+      expect(container.querySelector('.code-lang')).toHaveTextContent('ts');
+      expect(container.querySelector('pre code.language-ts')).not.toBeNull();
+      await userEvent.click(screen.getByRole('button', { name: 'Copy code' }));
+      expect(writeText).toHaveBeenCalledWith('const a = 1;');
+      expect(await screen.findByText('Copied')).toBeInTheDocument();
+    });
+
+    it('goes back to Copy after a moment', async () => {
+      vi.stubGlobal('navigator', {
+        clipboard: { writeText: vi.fn().mockResolvedValue(undefined) },
+      });
+      render(<Markdown>{'```\nplain\n```'}</Markdown>);
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      try {
+        await userEvent.click(screen.getByRole('button', { name: 'Copy code' }));
+        expect(screen.getByText('Copied')).toBeInTheDocument();
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(1600);
+        });
+        expect(screen.getByText('Copy')).toBeInTheDocument();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
   });
 });

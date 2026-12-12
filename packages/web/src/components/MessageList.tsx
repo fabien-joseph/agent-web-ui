@@ -1,5 +1,8 @@
-import { useEffect, useRef } from 'react';
+import { useId, useState } from 'react';
 import type { ChatItem } from '../chat/state.ts';
+import { Collapsible } from './Collapsible.tsx';
+import { CopyButton } from './CopyButton.tsx';
+import { ChevronIcon } from './icons.tsx';
 import { Markdown } from './Markdown.tsx';
 import { PermissionCard } from './PermissionCard.tsx';
 import { ToolCallCard } from './ToolCallCard.tsx';
@@ -7,12 +10,49 @@ import { ToolCallCard } from './ToolCallCard.tsx';
 export interface MessageListProps {
   items: ChatItem[];
   onAnswer: (requestId: string, optionId: string) => void;
+  /** A turn is running: the last message streams and the working indicator may show. */
+  turnActive?: boolean;
 }
 
 /** Copilot sends short status notices as message chunks without a messageId. */
 const NOTICE_PATTERN = /^(Info|Warning|Error):\s/;
 
-function Item({ item, items, onAnswer }: { item: ChatItem } & MessageListProps) {
+function isNotice(item: ChatItem): boolean {
+  return item.kind === 'agent' && item.messageId === undefined && NOTICE_PATTERN.test(item.text);
+}
+
+function Thought({ text, active }: { text: string; active: boolean }) {
+  const [open, setOpen] = useState(false);
+  const bodyId = useId();
+  return (
+    <div className="item thought" data-testid="thought">
+      <button
+        type="button"
+        className="thought-toggle"
+        aria-expanded={open}
+        aria-controls={bodyId}
+        onClick={() => {
+          setOpen(!open);
+        }}
+      >
+        <ChevronIcon className="chevron" size={14} />
+        <span className={active ? 'shimmer' : undefined}>{active ? 'Thinking…' : 'Thinking'}</span>
+      </button>
+      <Collapsible open={open} id={bodyId}>
+        <div className="thought-body">
+          <Markdown>{text}</Markdown>
+        </div>
+      </Collapsible>
+    </div>
+  );
+}
+
+function Item({
+  item,
+  items,
+  onAnswer,
+  streaming,
+}: { item: ChatItem; items: ChatItem[]; streaming: boolean } & Pick<MessageListProps, 'onAnswer'>) {
   switch (item.kind) {
     case 'user':
       return (
@@ -21,7 +61,7 @@ function Item({ item, items, onAnswer }: { item: ChatItem } & MessageListProps) 
         </div>
       );
     case 'agent':
-      if (item.messageId === undefined && NOTICE_PATTERN.test(item.text)) {
+      if (isNotice(item)) {
         const isError = item.text.startsWith('Error:');
         return (
           <div
@@ -34,19 +74,27 @@ function Item({ item, items, onAnswer }: { item: ChatItem } & MessageListProps) 
         );
       }
       return (
-        <div className="item agent" data-testid="agent-message">
+        <div className={`item agent${streaming ? ' streaming' : ''}`} data-testid="agent-message">
           <Markdown>{item.text}</Markdown>
+          {streaming ? null : (
+            <div className="message-actions">
+              <CopyButton text={item.text} label="Copy response" />
+            </div>
+          )}
         </div>
       );
     case 'thought':
-      return (
-        <details className="item thought" data-testid="thought">
-          <summary>Thinking</summary>
-          <Markdown>{item.text}</Markdown>
-        </details>
-      );
+      return <Thought text={item.text} active={streaming} />;
     case 'tool':
-      return <ToolCallCard toolCall={item.toolCall} interrupted={item.interrupted} />;
+      return (
+        <ToolCallCard
+          toolCall={item.toolCall}
+          interrupted={item.interrupted}
+          hasPermission={items.some(
+            (i) => i.kind === 'permission' && i.request.toolCall.id === item.toolCall.id,
+          )}
+        />
+      );
     case 'permission': {
       const known = items.find(
         (i) => i.kind === 'tool' && i.toolCall.id === item.request.toolCall.id,
@@ -71,18 +119,32 @@ function Item({ item, items, onAnswer }: { item: ChatItem } & MessageListProps) 
   }
 }
 
-export function MessageList({ items, onAnswer }: MessageListProps) {
-  const endRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    // scrollIntoView is missing in some environments (jsdom)
-    (endRef.current as { scrollIntoView?: () => void } | null)?.scrollIntoView?.();
-  }, [items]);
+export function MessageList({ items, onAnswer, turnActive = false }: MessageListProps) {
+  const last = items.at(-1);
+  const lastStreams =
+    turnActive &&
+    last !== undefined &&
+    (last.kind === 'thought' || (last.kind === 'agent' && !isNotice(last)));
+  const waitingForUser = items.some((i) => i.kind === 'permission' && i.status === 'pending');
+  const showWorking = turnActive && !lastStreams && !waitingForUser;
   return (
     <div className="messages">
       {items.map((item) => (
-        <Item key={item.id} item={item} items={items} onAnswer={onAnswer} />
+        <Item
+          key={item.id}
+          item={item}
+          items={items}
+          onAnswer={onAnswer}
+          streaming={lastStreams && item === last}
+        />
       ))}
-      <div ref={endRef} />
+      {showWorking ? (
+        <div className="working" data-testid="working" role="status" aria-label="Working">
+          <span />
+          <span />
+          <span />
+        </div>
+      ) : null}
     </div>
   );
 }

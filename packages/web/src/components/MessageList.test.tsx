@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import userEvent from '@testing-library/user-event';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MessageList } from './MessageList.tsx';
 
 const noop = (): void => undefined;
@@ -56,5 +57,128 @@ describe('MessageList agent notices', () => {
     );
     expect(screen.getByText('cancelled')).toBeInTheDocument();
     expect(screen.getByText('interrupted')).toBeInTheDocument();
+  });
+});
+
+const baseTool = {
+  id: 't',
+  title: 'Edit a.ts',
+  kind: 'edit' as const,
+  status: 'completed' as const,
+  content: [{ type: 'text' as const, text: 'details' }],
+  locations: [],
+};
+const toolItem = (status: 'pending' | 'in_progress' | 'completed' | 'failed', id = '1') => ({
+  kind: 'tool' as const,
+  id,
+  toolCall: { ...baseTool, status },
+});
+const toggle = () => screen.getByRole('button', { name: /Edit a\.ts/ });
+
+describe('tool call cards', () => {
+  it.each([
+    ['completed', 'false'],
+    ['pending', 'true'],
+    ['in_progress', 'true'],
+    ['failed', 'true'],
+  ] as const)('%s tool call: expanded=%s by default', (status, expanded) => {
+    render(<MessageList items={[toolItem(status)]} onAnswer={noop} />);
+    expect(toggle()).toHaveAttribute('aria-expanded', expanded);
+  });
+
+  it('can be toggled by the user', async () => {
+    render(<MessageList items={[toolItem('completed')]} onAnswer={noop} />);
+    await userEvent.click(toggle());
+    expect(toggle()).toHaveAttribute('aria-expanded', 'true');
+    await userEvent.click(toggle());
+    expect(toggle()).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('stays collapsed when a permission request covers the same call', () => {
+    render(
+      <MessageList
+        items={[
+          toolItem('pending'),
+          {
+            kind: 'permission',
+            id: '2',
+            requestId: 'r',
+            request: { toolCall: { id: 't' }, options: [] },
+            status: 'pending',
+            chosenOptionId: null,
+          },
+        ]}
+        onAnswer={noop}
+      />,
+    );
+    expect(toggle()).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('collapses interrupted calls and shows no toggle without content', () => {
+    render(
+      <MessageList
+        items={[
+          { ...toolItem('in_progress'), interrupted: 'cancelled' },
+          { kind: 'tool', id: '2', toolCall: { ...baseTool, id: 'u', title: 'Bare', content: [] } },
+        ]}
+        onAnswer={noop}
+      />,
+    );
+    expect(toggle()).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('button', { name: /Bare/ })).toBeNull();
+  });
+});
+
+describe('streaming and actions', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+  const agent = { kind: 'agent' as const, id: '1', text: 'Some **answer**', messageId: 'm' };
+
+  it('copies the Markdown source of a finished message', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal('navigator', { clipboard: { writeText } });
+    render(<MessageList items={[agent]} onAnswer={noop} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Copy response' }));
+    expect(writeText).toHaveBeenCalledWith('Some **answer**');
+    expect(await screen.findByText('Copied')).toBeInTheDocument();
+  });
+
+  it('survives a failing clipboard', async () => {
+    vi.stubGlobal('navigator', {
+      clipboard: { writeText: vi.fn().mockRejectedValue(new Error('denied')) },
+    });
+    render(<MessageList items={[agent]} onAnswer={noop} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Copy response' }));
+    expect(screen.queryByText('Copied')).toBeNull();
+  });
+
+  it('streams the last message during a turn, without actions', () => {
+    render(<MessageList items={[agent]} onAnswer={noop} turnActive />);
+    expect(screen.getByTestId('agent-message')).toHaveClass('streaming');
+    expect(screen.queryByRole('button', { name: 'Copy response' })).toBeNull();
+    expect(screen.queryByTestId('working')).toBeNull();
+  });
+
+  it('shows the working indicator when nothing streams', () => {
+    render(
+      <MessageList items={[{ kind: 'user', id: '1', text: 'hi' }]} onAnswer={noop} turnActive />,
+    );
+    expect(screen.getByTestId('working')).toBeInTheDocument();
+  });
+
+  it('shimmers the label of the thought being streamed', async () => {
+    render(
+      <MessageList
+        items={[{ kind: 'thought', id: '1', text: 'hmm' }]}
+        onAnswer={noop}
+        turnActive
+      />,
+    );
+    expect(screen.getByText('Thinking…')).toHaveClass('shimmer');
+    const toggleThought = screen.getByRole('button', { name: /Thinking/ });
+    expect(toggleThought).toHaveAttribute('aria-expanded', 'false');
+    await userEvent.click(toggleThought);
+    expect(toggleThought).toHaveAttribute('aria-expanded', 'true');
   });
 });

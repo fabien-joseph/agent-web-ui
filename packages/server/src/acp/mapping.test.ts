@@ -10,6 +10,24 @@ import {
 } from './mapping.js';
 
 describe('toAgentEvent', () => {
+  it('maps usage updates', () => {
+    expect(
+      toAgentEvent({
+        sessionUpdate: 'usage_update',
+        used: 5000,
+        size: 128000,
+        cost: { amount: 0.02, currency: 'USD' },
+      }),
+    ).toEqual({
+      type: 'usage_update',
+      usage: { usedTokens: 5000, contextSize: 128000, cost: { amount: 0.02, currency: 'USD' } },
+    });
+    expect(toAgentEvent({ sessionUpdate: 'usage_update', used: 1, size: 2 })).toEqual({
+      type: 'usage_update',
+      usage: { usedTokens: 1, contextSize: 2 },
+    });
+  });
+
   it('maps agent_message_chunk text to message_chunk', () => {
     const update = {
       sessionUpdate: 'agent_message_chunk',

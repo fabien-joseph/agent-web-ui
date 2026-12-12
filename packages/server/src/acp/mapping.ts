@@ -84,6 +84,17 @@ export function toAgentEvent(update: acp.SessionUpdate): AgentEvent | null {
       return { type: 'tool_call', toolCall: toToolCall(update) };
     case 'tool_call_update':
       return { type: 'tool_call_update', toolCall: toToolCallPatch(update) };
+    case 'usage_update':
+      return {
+        type: 'usage_update',
+        usage: {
+          usedTokens: update.used,
+          contextSize: update.size,
+          ...(update.cost
+            ? { cost: { amount: update.cost.amount, currency: update.cost.currency } }
+            : {}),
+        },
+      };
     default:
       return null;
   }

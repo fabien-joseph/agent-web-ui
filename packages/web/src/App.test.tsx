@@ -91,6 +91,40 @@ describe('App', () => {
     expect(screen.getByTestId('status')).toHaveTextContent('Ready');
   });
 
+  it('shows the usage indicator once the agent reports it, and the empty state before', () => {
+    render(<App />);
+    const ws = live();
+    act(() => {
+      ws?.open();
+      ws?.receive({
+        type: 'session_ready',
+        protocolVersion: 1,
+        conversationId: 'c1',
+        sessionId: 's',
+        agent: null,
+        cwd: '/work',
+        settings: [],
+      });
+    });
+    expect(screen.getByText('What should we work on?')).toBeInTheDocument();
+    expect(screen.queryByTestId('usage')).toBeNull();
+    act(() => {
+      ws?.receive({
+        type: 'agent_event',
+        event: {
+          type: 'usage_update',
+          usage: {
+            usedTokens: 76_800,
+            contextSize: 128_000,
+            cost: { amount: 0.02, currency: 'USD' },
+          },
+        },
+      });
+    });
+    expect(screen.getByTestId('usage')).toHaveTextContent('60% · 77k/128k · $0.02');
+    expect(screen.getByTestId('usage')).toHaveAttribute('title', expect.stringContaining('76,800'));
+  });
+
   it('does not render raw HTML from the agent', () => {
     render(<App />);
     const ws = live();

@@ -2,7 +2,7 @@ import type { SessionSetting } from '@agent-web-ui/shared';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import { SettingsBar } from './SettingsBar.tsx';
+import { SettingsBar, SettingsNotices } from './SettingsBar.tsx';
 
 const settings: SessionSetting[] = [
   {
@@ -27,25 +27,22 @@ const settings: SessionSetting[] = [
   },
 ];
 
-const setup = (props: Partial<Parameters<typeof SettingsBar>[0]> = {}) => {
+const setup = (
+  props: Partial<Parameters<typeof SettingsBar>[0]> & { error?: string | null } = {},
+) => {
   const onChange = vi.fn();
   render(
-    <SettingsBar
-      settings={settings}
-      error={null}
-      disabled={false}
-      onChange={onChange}
-      {...props}
-    />,
+    <>
+      <SettingsBar settings={settings} disabled={false} onChange={onChange} {...props} />
+      <SettingsNotices settings={props.settings ?? settings} error={props.error ?? null} />
+    </>,
   );
   return { onChange };
 };
 
 describe('SettingsBar', () => {
   it('renders nothing without settings', () => {
-    const { container } = render(
-      <SettingsBar settings={[]} error={null} disabled={false} onChange={vi.fn()} />,
-    );
+    const { container } = render(<SettingsBar settings={[]} disabled={false} onChange={vi.fn()} />);
     expect(container).toBeEmptyDOMElement();
   });
 

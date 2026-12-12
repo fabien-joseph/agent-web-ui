@@ -375,4 +375,42 @@ describe('chatReducer', () => {
       expect(run([update([])], failed).settingError).toBeNull();
     });
   });
+
+  describe('usage', () => {
+    const usage = (usedTokens: number) =>
+      server({
+        type: 'agent_event',
+        event: {
+          type: 'usage_update',
+          usage: { usedTokens, contextSize: 1000, cost: { amount: 0.5, currency: 'USD' } },
+        },
+      });
+
+    it('keeps the latest usage without adding an item', () => {
+      const s = run([usage(100), usage(250)]);
+      expect(s.usage).toEqual({
+        usedTokens: 250,
+        contextSize: 1000,
+        cost: { amount: 0.5, currency: 'USD' },
+      });
+      expect(s.items).toHaveLength(0);
+    });
+
+    it('is null initially and reset by session_ready', () => {
+      expect(initialChatState.usage).toBeNull();
+      const s = run([
+        usage(100),
+        server({
+          type: 'session_ready',
+          protocolVersion: 1,
+          conversationId: 'c',
+          sessionId: 's',
+          agent: null,
+          cwd: '/w',
+          settings: [],
+        }),
+      ]);
+      expect(s.usage).toBeNull();
+    });
+  });
 });

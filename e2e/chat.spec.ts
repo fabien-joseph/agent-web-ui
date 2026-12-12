@@ -28,6 +28,17 @@ test('streams a Markdown answer', async ({ page }) => {
   await expect(page.getByTestId('status')).toHaveText('Ready');
 });
 
+test('shows the context usage after a turn', async ({ page }) => {
+  await openChat(page);
+  await expect(page.getByTestId('usage')).toHaveCount(0);
+  await send(page, 'hello');
+  await expect(page.getByTestId('status')).toHaveText('Ready');
+  const usage = page.getByTestId('usage');
+  await expect(usage).toBeVisible();
+  await expect(usage).toContainText('/128k');
+  await expect(usage).toHaveAttribute('title', /of 128,000 tokens/);
+});
+
 test('approves a file edit', async ({ page }) => {
   await openChat(page);
   await send(page, 'permission');

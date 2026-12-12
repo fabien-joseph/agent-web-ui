@@ -300,6 +300,10 @@ function describeUpdate(update: SessionUpdate): string {
   if ('messageId' in update && update.messageId) parts.push(`messageId=${update.messageId}`);
   if ('toolCallId' in update) parts.push(`tool=${update.toolCallId}`);
   if ('status' in update && update.status) parts.push(`status=${update.status}`);
+  if (update.sessionUpdate === 'usage_update') {
+    parts.push(`used=${String(update.used)}/${String(update.size)}`);
+    if (update.cost) parts.push(`cost=${String(update.cost.amount)} ${update.cost.currency}`);
+  }
   if (
     (update.sessionUpdate === 'agent_message_chunk' ||
       update.sessionUpdate === 'agent_thought_chunk') &&

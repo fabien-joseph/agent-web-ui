@@ -127,9 +127,18 @@ export class Conversation {
     this.sendNow(message);
   }
 
-  /** Consecutive chunks of the same message are merged to keep the history small. */
+  /** Consecutive chunks of one message, and consecutive usage updates, are merged. */
   private record(message: ServerMessage): void {
     const last = this.history.at(-1);
+    if (
+      message.type === 'agent_event' &&
+      message.event.type === 'usage_update' &&
+      last?.type === 'agent_event' &&
+      last.event.type === 'usage_update'
+    ) {
+      this.history[this.history.length - 1] = message;
+      return;
+    }
     if (
       message.type === 'agent_event' &&
       (message.event.type === 'message_chunk' || message.event.type === 'thought_chunk') &&

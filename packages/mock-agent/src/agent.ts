@@ -50,8 +50,13 @@ interface Settings {
   allow_all: string;
 }
 
+/** Context window reported in `usage_update` (tokens). */
+const MOCK_CONTEXT_SIZE = 128_000;
+
 interface SessionState {
   turn: AbortController | null;
+  /** Grows with each prompt, for `usage_update`. */
+  usedTokens: number;
   settings: Settings;
 }
 
@@ -111,7 +116,7 @@ export function createMockAgent(options: MockAgentOptions = {}): AgentApp {
     .onRequest(methods.agent.session.new, () => {
       const sessionId = `mock-session-${String(nextSessionId++)}`;
       const settings: Settings = { mode: 'mock-mode#agent', model: 'mock-fast', allow_all: 'off' };
-      sessions.set(sessionId, { turn: null, settings });
+      sessions.set(sessionId, { turn: null, settings, usedTokens: 0 });
       return { sessionId, configOptions: configOptions(settings) };
     })
     .onRequest(methods.agent.session.setConfigOption, ({ params }) => {
@@ -149,6 +154,16 @@ export function createMockAgent(options: MockAgentOptions = {}): AgentApp {
       const turn = new AbortController();
       session.turn = turn;
       try {
+        session.usedTokens += 1200 + promptText(params).length;
+        await client.notify(methods.client.session.update, {
+          sessionId: params.sessionId,
+          update: {
+            sessionUpdate: 'usage_update',
+            used: session.usedTokens,
+            size: MOCK_CONTEXT_SIZE,
+            cost: { amount: session.usedTokens / 1_000_000, currency: 'USD' },
+          },
+        });
         const stopReason = await runTurn({
           client,
           params,

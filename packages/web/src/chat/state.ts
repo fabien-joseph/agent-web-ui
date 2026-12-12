@@ -4,6 +4,7 @@ import type {
   StopReason,
   ToolCall,
   ToolCallPatch,
+  Usage,
 } from '@agent-web-ui/shared';
 import type { ServerMessage } from '@agent-web-ui/shared';
 
@@ -48,6 +49,8 @@ export interface ChatState {
   settingError: string | null;
   /** A `set_setting` was sent and not answered yet. */
   settingPending: boolean;
+  /** Latest context usage reported by the agent. */
+  usage: Usage | null;
 }
 
 export type ChatAction =
@@ -66,6 +69,7 @@ export const initialChatState: ChatState = {
   settings: [],
   settingError: null,
   settingPending: false,
+  usage: null,
 };
 
 const STOP_NOTICES: Record<StopReason, string | null> = {
@@ -166,6 +170,7 @@ function reduceServer(state: ChatState, message: ServerMessage): ChatState {
         fatalError: null,
         settingError: null,
         settingPending: false,
+        usage: null,
         session: { agent: message.agent, cwd: message.cwd },
         settings: message.settings,
       };
@@ -203,6 +208,8 @@ function reduceServer(state: ChatState, message: ServerMessage): ChatState {
             settingError: null,
             settingPending: false,
           };
+        case 'usage_update':
+          return { ...state, usage: event.usage };
       }
       return state;
     }

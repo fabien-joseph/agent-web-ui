@@ -46,6 +46,28 @@ describe('Composer', () => {
     expect(onSend).toHaveBeenCalledWith('yo');
   });
 
+  it('disables Send while the input is empty', async () => {
+    const { input } = setup();
+    expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled();
+    await userEvent.type(input, 'x');
+    expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled();
+  });
+
+  it('renders the toolbar and the usage indicator', () => {
+    render(
+      <Composer
+        onSend={vi.fn()}
+        onStop={vi.fn()}
+        busy={false}
+        disabled={false}
+        usage={{ usedTokens: 15_360, contextSize: 128_000 }}
+        toolbar={<span>tools</span>}
+      />,
+    );
+    expect(screen.getByText('tools')).toBeInTheDocument();
+    expect(screen.getByTestId('usage')).toHaveTextContent('12% · 15k/128k');
+  });
+
   it('is disabled when disabled', () => {
     const { input } = setup({ disabled: true });
     expect(input).toBeDisabled();

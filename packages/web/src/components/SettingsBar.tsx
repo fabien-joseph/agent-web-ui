@@ -1,4 +1,5 @@
 import type { SessionSetting } from '@agent-web-ui/shared';
+import { ChevronIcon } from './icons.tsx';
 
 interface SettingsBarProps {
   settings: SessionSetting[];
@@ -7,20 +8,23 @@ interface SettingsBarProps {
   onChange: (settingId: string, value: string) => void;
 }
 
-export function SettingsBar({ settings, error, disabled, onChange }: SettingsBarProps) {
-  if (settings.length === 0 && error === null) return null;
+/** Compact pill selects for the session settings (model, mode, effort). */
+export function SettingsBar({ settings, disabled, onChange }: Omit<SettingsBarProps, 'error'>) {
+  if (settings.length === 0) return null;
   return (
     <div className="settings-bar">
       {settings.map((setting) => {
         const current = setting.options.find((o) => o.value === setting.currentValue);
-        const selectId = `setting-${setting.id}`;
         return (
-          <div className="setting" key={setting.id}>
-            <label htmlFor={selectId}>{setting.name}</label>
+          <span
+            className={`pill${current?.unsafe === true ? ' pill-unsafe' : ''}`}
+            key={setting.id}
+          >
             <select
-              id={selectId}
-              data-testid={selectId}
+              id={`setting-${setting.id}`}
+              data-testid={`setting-${setting.id}`}
               aria-label={setting.name}
+              title={setting.name}
               value={setting.currentValue}
               disabled={disabled}
               onChange={(e) => {
@@ -41,14 +45,27 @@ export function SettingsBar({ settings, error, disabled, onChange }: SettingsBar
                 </option>
               ))}
             </select>
-            {current?.unsafe === true ? (
-              <span className="setting-warning" role="alert">
-                ⚠ {current.name}: the agent may act without asking
-              </span>
-            ) : null}
-          </div>
+            <ChevronIcon className="pill-chevron" size={12} />
+          </span>
         );
       })}
+    </div>
+  );
+}
+
+/** Unsafe-mode warning and the last setting error; shown above the composer. */
+export function SettingsNotices({ settings, error }: Pick<SettingsBarProps, 'settings' | 'error'>) {
+  const unsafe = settings
+    .map((s) => s.options.find((o) => o.value === s.currentValue))
+    .filter((o) => o?.unsafe === true);
+  if (unsafe.length === 0 && error === null) return null;
+  return (
+    <div className="settings-notices">
+      {unsafe.map((option) => (
+        <span className="setting-warning" role="alert" key={option?.value}>
+          ⚠ {option?.name}: the agent may act without asking
+        </span>
+      ))}
       {error === null ? null : (
         <span className="setting-error" data-testid="setting-error">
           {error}

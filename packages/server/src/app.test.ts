@@ -143,7 +143,12 @@ describe('server (with the mock agent)', () => {
       text: 'hello',
     });
     await second.next('turn_end');
-    const chunks = second.messages.filter((m) => m.type === 'agent_event');
+    const chunks = second.messages.filter(
+      (m) => m.type === 'agent_event' && m.event.type === 'message_chunk',
+    );
+    expect(
+      second.messages.filter((m) => m.type === 'agent_event' && m.event.type === 'usage_update'),
+    ).toHaveLength(1);
     // Chunks of one message are merged in the history.
     expect(chunks).toHaveLength(1);
     expect(chunks[0]).toMatchObject({

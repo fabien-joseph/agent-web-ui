@@ -466,3 +466,25 @@ test.describe('folder picker', () => {
     await expect(page.getByTestId('folder-picker')).toHaveCount(0);
   });
 });
+
+test('resumes a past session from the history', async ({ page }) => {
+  await openChat(page);
+  await send(page, 'hello');
+  await expect(page.getByTestId('status')).toHaveText('Ready');
+  await expect(page.getByTestId('agent-message').locator('strong')).toHaveText('hello');
+
+  // Closing the only conversation makes the server start another one.
+  await page.getByTestId('conversation-item').first().hover();
+  await page.getByTestId('close-conversation').first().click();
+  await expect(page.getByTestId('user-message')).toHaveCount(0);
+
+  await page.getByTestId('history-toggle').click();
+  const row = page.getByTestId('past-session').filter({ hasText: 'hello' });
+  await expect(row).toHaveCount(1);
+  await row.click();
+
+  await expect(page.getByTestId('user-message')).toHaveText(/hello/);
+  await expect(page.getByTestId('agent-message').locator('strong')).toHaveText('hello');
+  await expect(page.getByTestId('conversation-item').filter({ hasText: 'hello' })).toHaveCount(1);
+  await expect(page.getByTestId('past-session')).toHaveCount(0);
+});

@@ -25,6 +25,12 @@ The scenario is chosen by the **first word** of the prompt:
 | `plan`       | Switches itself to Plan mode, like a `/plan` command                                    |
 | `todo`       | Works through a three-step plan, sending a `plan` update after each step                |
 
+## Past sessions
+
+The mock supports `session/list` and `session/load`: sessions live in the
+process memory, and loading one replays its messages as `user_message_chunk`
+and `agent_message_chunk` updates.
+
 ## Configuration
 
 | Variable              | Default | Description                                                      |

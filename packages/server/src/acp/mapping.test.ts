@@ -10,6 +10,27 @@ import {
 } from './mapping.js';
 
 describe('toAgentEvent', () => {
+  it('maps replayed user message chunks (text and images)', () => {
+    expect(
+      toAgentEvent({
+        sessionUpdate: 'user_message_chunk',
+        content: { type: 'text', text: 'hi' },
+      }),
+    ).toEqual({ type: 'user_message_chunk', text: 'hi' });
+    expect(
+      toAgentEvent({
+        sessionUpdate: 'user_message_chunk',
+        content: { type: 'image', mimeType: 'image/png', data: 'AAAA' },
+      }),
+    ).toEqual({ type: 'user_message_chunk', image: { mimeType: 'image/png', data: 'AAAA' } });
+    expect(
+      toAgentEvent({
+        sessionUpdate: 'user_message_chunk',
+        content: { type: 'image', mimeType: 'image/tiff', data: 'AAAA' },
+      }),
+    ).toBeNull();
+  });
+
   it('maps command lists', () => {
     expect(
       toAgentEvent({

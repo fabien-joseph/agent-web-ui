@@ -39,6 +39,8 @@ const clientMessageSchema = z.discriminatedUnion('type', [
   promptSchema,
   z.object({ type: z.literal('cancel') }),
   z.object({ type: z.literal('new_conversation'), cwd: z.string().min(1).max(4096).optional() }),
+  z.object({ type: z.literal('list_past_sessions') }),
+  z.object({ type: z.literal('resume_session'), sessionId: z.string().min(1).max(200) }),
   z.object({
     type: z.literal('list_directories'),
     path: z.string().max(4096),

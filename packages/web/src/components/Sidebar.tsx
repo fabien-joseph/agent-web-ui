@@ -1,10 +1,12 @@
 import type { ConversationSummary } from '@agent-web-ui/shared';
+import type { PastSessions } from '../chat/state.ts';
 import { useEffect, useState } from 'react';
 import { formatRelativeTime, MINUTE } from '../format.ts';
-import { CloseIcon, FolderIcon, PenIcon, SidebarIcon } from './icons.tsx';
+import { ChevronIcon, CloseIcon, FolderIcon, PenIcon, SidebarIcon } from './icons.tsx';
 import { Tooltip } from './Tooltip.tsx';
 
 const SIDEBAR_STORAGE_KEY = 'agent-web-ui.sidebar';
+const HISTORY_STORAGE_KEY = 'agent-web-ui.history-open';
 const WIDE_QUERY = '(min-width: 900px)';
 
 function isWide(): boolean {
@@ -30,6 +32,22 @@ function storeOpen(open: boolean): void {
   }
 }
 
+function readHistoryOpen(): boolean {
+  try {
+    return localStorage.getItem(HISTORY_STORAGE_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+function storeHistoryOpen(value: boolean): void {
+  try {
+    localStorage.setItem(HISTORY_STORAGE_KEY, String(value));
+  } catch {
+    // the choice just won't be remembered
+  }
+}
+
 function folderName(cwd: string): string {
   const trimmed = cwd.replace(/\/+$/, '');
   return trimmed.slice(trimmed.lastIndexOf('/') + 1) || '/';
@@ -43,6 +61,12 @@ interface SidebarProps {
   onNewInFolder: () => void;
   onOpen: (id: string) => void;
   onClose: (id: string) => void;
+  /** Latest answer to `list_past_sessions`; null before the first one. */
+  pastSessions: PastSessions | null;
+  /** Counts `turn_error`s: a resume that fails ends its spinner. */
+  turnErrorCount: number;
+  onListPast: () => void;
+  onResume: (sessionId: string) => void;
 }
 
 export function Sidebar({
@@ -53,9 +77,32 @@ export function Sidebar({
   onNewInFolder,
   onOpen,
   onClose,
+  pastSessions,
+  turnErrorCount,
+  onListPast,
+  onResume,
 }: SidebarProps) {
   const [open, setOpenState] = useState(readInitialOpen);
   const [now, setNow] = useState(() => Date.now());
+  const [historyOpen, setHistoryOpenState] = useState(readHistoryOpen);
+  const [filter, setFilter] = useState('');
+  // The row being resumed shows a spinner until the next conversation (or error) shows up.
+  const [resuming, setResuming] = useState<{
+    id: string;
+    shown: string | null;
+    errors: number;
+  } | null>(null);
+  const setHistoryOpen = (value: boolean) => {
+    setHistoryOpenState(value);
+    storeHistoryOpen(value);
+  };
+  if (resuming && (resuming.shown !== currentId || resuming.errors !== turnErrorCount)) {
+    setResuming(null);
+  }
+  // Refresh when expanded and whenever the open conversations change.
+  useEffect(() => {
+    if (historyOpen) onListPast();
+  }, [historyOpen, conversations, onListPast]);
   const setOpen = (value: boolean) => {
     setOpenState(value);
     storeOpen(value);
@@ -161,75 +208,194 @@ export function Sidebar({
               </button>
             </Tooltip>
           </div>
-          <ul className="conv-list">
-            {conversations.map((conversation) => {
-              const current = conversation.id === currentId;
-              return (
-                <li key={conversation.id} className="conv-row" data-current={current}>
-                  <button
-                    type="button"
-                    className="conv-item"
-                    data-testid="conversation-item"
-                    aria-current={current ? 'true' : undefined}
-                    onClick={() => {
-                      if (current) return;
-                      onOpen(conversation.id);
+          <div className="sidebar-scroll">
+            <ul className="conv-list">
+              {conversations.map((conversation) => {
+                const current = conversation.id === currentId;
+                return (
+                  <li key={conversation.id} className="conv-row" data-current={current}>
+                    <button
+                      type="button"
+                      className="conv-item"
+                      data-testid="conversation-item"
+                      aria-current={current ? 'true' : undefined}
+                      onClick={() => {
+                        if (current) return;
+                        onOpen(conversation.id);
+                        closeIfOverlay();
+                      }}
+                    >
+                      <span className="conv-text">
+                        <span
+                          className={
+                            conversation.title === null ? 'conv-title untitled' : 'conv-title'
+                          }
+                        >
+                          {conversation.title ?? 'New conversation'}
+                        </span>
+                        <span className="conv-time">
+                          <Tooltip content={conversation.cwd}>
+                            <span className="conv-folder" data-testid="conversation-folder">
+                              {folderName(conversation.cwd)}
+                            </span>
+                          </Tooltip>
+                          {' · '}
+                          {formatRelativeTime(conversation.lastActivity, now)}
+                        </span>
+                      </span>
+                      {conversation.state === 'working' ? (
+                        <span
+                          className="conv-spinner"
+                          data-testid="conversation-working"
+                          role="img"
+                          aria-label="Working"
+                        />
+                      ) : conversation.state === 'waiting_permission' ? (
+                        <Tooltip content="Waiting for your permission">
+                          <span
+                            className="conv-waiting"
+                            data-testid="conversation-waiting"
+                            role="img"
+                            aria-label="Waiting for your permission"
+                          />
+                        </Tooltip>
+                      ) : null}
+                    </button>
+                    <button
+                      type="button"
+                      className="icon-btn conv-close"
+                      aria-label="Close conversation"
+                      data-testid="close-conversation"
+                      onClick={() => {
+                        requestClose(conversation);
+                      }}
+                    >
+                      <CloseIcon size={14} />
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+            {pastSessions?.supported === false ? null : (
+              <section className="history" aria-label="History">
+                <button
+                  type="button"
+                  className="history-toggle"
+                  data-testid="history-toggle"
+                  aria-expanded={historyOpen}
+                  onClick={() => {
+                    setHistoryOpen(!historyOpen);
+                  }}
+                >
+                  <ChevronIcon size={12} />
+                  <span>History</span>
+                </button>
+                {historyOpen ? (
+                  <HistoryList
+                    pastSessions={pastSessions}
+                    filter={filter}
+                    onFilter={setFilter}
+                    now={now}
+                    resumingId={resuming?.id ?? null}
+                    onResume={(id) => {
+                      setResuming({ id, shown: currentId, errors: turnErrorCount });
+                      onResume(id);
                       closeIfOverlay();
                     }}
-                  >
-                    <span className="conv-text">
-                      <span
-                        className={
-                          conversation.title === null ? 'conv-title untitled' : 'conv-title'
-                        }
-                      >
-                        {conversation.title ?? 'New conversation'}
-                      </span>
-                      <span className="conv-time">
-                        <Tooltip content={conversation.cwd}>
-                          <span className="conv-folder" data-testid="conversation-folder">
-                            {folderName(conversation.cwd)}
-                          </span>
-                        </Tooltip>
-                        {' · '}
-                        {formatRelativeTime(conversation.lastActivity, now)}
-                      </span>
-                    </span>
-                    {conversation.state === 'working' ? (
-                      <span
-                        className="conv-spinner"
-                        data-testid="conversation-working"
-                        role="img"
-                        aria-label="Working"
-                      />
-                    ) : conversation.state === 'waiting_permission' ? (
-                      <Tooltip content="Waiting for your permission">
-                        <span
-                          className="conv-waiting"
-                          data-testid="conversation-waiting"
-                          role="img"
-                          aria-label="Waiting for your permission"
-                        />
-                      </Tooltip>
-                    ) : null}
-                  </button>
-                  <button
-                    type="button"
-                    className="icon-btn conv-close"
-                    aria-label="Close conversation"
-                    data-testid="close-conversation"
-                    onClick={() => {
-                      requestClose(conversation);
-                    }}
-                  >
-                    <CloseIcon size={14} />
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
+                  />
+                ) : null}
+              </section>
+            )}
+          </div>
         </div>
       </nav>
+    </>
+  );
+}
+
+interface HistoryListProps {
+  pastSessions: PastSessions | null;
+  filter: string;
+  onFilter: (value: string) => void;
+  now: number;
+  resumingId: string | null;
+  onResume: (sessionId: string) => void;
+}
+
+function HistoryList({
+  pastSessions,
+  filter,
+  onFilter,
+  now,
+  resumingId,
+  onResume,
+}: HistoryListProps) {
+  if (pastSessions === null) return <p className="history-empty">Loading…</p>;
+  const needle = filter.trim().toLowerCase();
+  const items = pastSessions.items.filter(
+    (s) =>
+      needle === '' ||
+      (s.title ?? '').toLowerCase().includes(needle) ||
+      s.cwd.toLowerCase().includes(needle),
+  );
+  return (
+    <>
+      {pastSessions.items.length > 0 ? (
+        <input
+          type="search"
+          className="history-filter"
+          placeholder="Search history"
+          aria-label="Search history"
+          data-testid="history-filter"
+          value={filter}
+          onChange={(e) => {
+            onFilter(e.target.value);
+          }}
+        />
+      ) : null}
+      {items.length === 0 ? (
+        <p className="history-empty">
+          {pastSessions.items.length === 0 ? 'No past sessions' : 'No matching sessions'}
+        </p>
+      ) : (
+        <ul className="conv-list history-list">
+          {items.map((s) => (
+            <li key={s.sessionId} className="conv-row">
+              <button
+                type="button"
+                className="conv-item past-item"
+                data-testid="past-session"
+                disabled={resumingId !== null}
+                onClick={() => {
+                  onResume(s.sessionId);
+                }}
+              >
+                <span className="conv-text">
+                  <span className={s.title === null ? 'conv-title untitled' : 'conv-title'}>
+                    {s.title ?? 'Untitled session'}
+                  </span>
+                  <span className="conv-time">
+                    <Tooltip content={s.cwd}>
+                      <span className="conv-folder">{folderName(s.cwd)}</span>
+                    </Tooltip>
+                    {s.updatedAt === null || Number.isNaN(Date.parse(s.updatedAt))
+                      ? null
+                      : ` · ${formatRelativeTime(Date.parse(s.updatedAt), now)}`}
+                  </span>
+                </span>
+                {resumingId === s.sessionId ? (
+                  <span
+                    className="conv-spinner"
+                    data-testid="past-session-loading"
+                    role="img"
+                    aria-label="Loading"
+                  />
+                ) : null}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
     </>
   );
 }

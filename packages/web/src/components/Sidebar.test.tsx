@@ -1,8 +1,9 @@
-import type { ConversationSummary } from '@agent-web-ui/shared';
+import type { ConversationSummary, PastSession } from '@agent-web-ui/shared';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { formatRelativeTime } from '../format.ts';
+import type { PastSessions } from '../chat/state.ts';
 import { Sidebar } from './Sidebar.tsx';
 
 const SIDEBAR_STORAGE_KEY = 'agent-web-ui.sidebar';
@@ -16,11 +17,38 @@ const conv = (
   cwd = '/home/me/project',
 ): ConversationSummary => ({ id, title, cwd, createdAt: 0, lastActivity: NOW - ago, state });
 
-function setup(items: ConversationSummary[], currentId: string | null = 'a') {
-  const handlers = { onNew: vi.fn(), onNewInFolder: vi.fn(), onOpen: vi.fn(), onClose: vi.fn() };
-  render(<Sidebar conversations={items} currentId={currentId} {...handlers} />);
+function setup(
+  items: ConversationSummary[],
+  currentId: string | null = 'a',
+  pastSessions: PastSessions | null = null,
+) {
+  const handlers = {
+    onNew: vi.fn(),
+    onNewInFolder: vi.fn(),
+    onOpen: vi.fn(),
+    onClose: vi.fn(),
+    onListPast: vi.fn(),
+    onResume: vi.fn(),
+  };
+  render(
+    <Sidebar
+      conversations={items}
+      currentId={currentId}
+      pastSessions={pastSessions}
+      turnErrorCount={0}
+      {...handlers}
+    />,
+  );
   return handlers;
 }
+
+const past = (id: string, title: string | null, cwd = '/home/me/project'): PastSession => ({
+  sessionId: id,
+  cwd,
+  title,
+  updatedAt: new Date(NOW - 5 * 60_000).toISOString(),
+});
+const HISTORY_KEY = 'agent-web-ui.history-open';
 
 beforeEach(() => {
   localStorage.clear();
@@ -125,5 +153,76 @@ describe('Sidebar', () => {
     localStorage.setItem(SIDEBAR_STORAGE_KEY, 'closed');
     setup([]);
     expect(screen.getByTestId('sidebar')).toHaveAttribute('data-open', 'false');
+  });
+
+  describe('history', () => {
+    const sessions: PastSessions = {
+      supported: true,
+      items: [past('s1', 'Fix login', '/home/me/api'), past('s2', null, '/work/web')],
+    };
+
+    it('is collapsed by default and does not list anything', () => {
+      const { onListPast } = setup([conv('a', 'x')], 'a', sessions);
+      expect(screen.getByTestId('history-toggle')).toHaveAttribute('aria-expanded', 'false');
+      expect(screen.queryAllByTestId('past-session')).toHaveLength(0);
+      expect(onListPast).not.toHaveBeenCalled();
+    });
+
+    it('expands, asks for the list and remembers the choice', async () => {
+      const { onListPast } = setup([conv('a', 'x')], 'a', sessions);
+      await userEvent.click(screen.getByTestId('history-toggle'));
+      expect(screen.getByTestId('history-toggle')).toHaveAttribute('aria-expanded', 'true');
+      expect(onListPast).toHaveBeenCalled();
+      expect(localStorage.getItem(HISTORY_KEY)).toBe('true');
+      const rows = screen.getAllByTestId('past-session');
+      expect(rows).toHaveLength(2);
+      expect(rows[0]).toHaveTextContent('Fix login');
+      expect(rows[0]).toHaveTextContent('api · 5 min ago');
+      expect(rows[1]).toHaveTextContent('Untitled session');
+    });
+
+    it('starts expanded when stored, and lists right away', () => {
+      localStorage.setItem(HISTORY_KEY, 'true');
+      const { onListPast } = setup([conv('a', 'x')], 'a', sessions);
+      expect(onListPast).toHaveBeenCalled();
+      expect(screen.getAllByTestId('past-session')).toHaveLength(2);
+    });
+
+    it('filters by title and folder', async () => {
+      localStorage.setItem(HISTORY_KEY, 'true');
+      setup([conv('a', 'x')], 'a', sessions);
+      await userEvent.type(screen.getByLabelText('Search history'), 'LOGIN');
+      expect(screen.getAllByTestId('past-session')).toHaveLength(1);
+      await userEvent.clear(screen.getByLabelText('Search history'));
+      await userEvent.type(screen.getByLabelText('Search history'), 'work');
+      expect(screen.getAllByTestId('past-session')).toHaveLength(1);
+      expect(screen.getByTestId('past-session')).toHaveTextContent('Untitled session');
+    });
+
+    it('resumes a session on click and shows a spinner on its row', async () => {
+      localStorage.setItem(HISTORY_KEY, 'true');
+      const { onResume } = setup([conv('a', 'x')], 'a', sessions);
+      await userEvent.click(nth(screen.getAllByTestId('past-session'), 1));
+      expect(onResume).toHaveBeenCalledWith('s2');
+      expect(screen.getByTestId('past-session-loading')).toBeInTheDocument();
+    });
+
+    it('is hidden when the agent does not support it', () => {
+      localStorage.setItem(HISTORY_KEY, 'true');
+      setup([conv('a', 'x')], 'a', { supported: false, items: [] });
+      expect(screen.queryByTestId('history-toggle')).not.toBeInTheDocument();
+    });
+
+    it('shows a loading state before the first answer', () => {
+      localStorage.setItem(HISTORY_KEY, 'true');
+      setup([conv('a', 'x')], 'a', null);
+      expect(screen.getByText('Loading…')).toBeInTheDocument();
+    });
+
+    it('shows an empty state', () => {
+      localStorage.setItem(HISTORY_KEY, 'true');
+      setup([conv('a', 'x')], 'a', { supported: true, items: [] });
+      expect(screen.getByText('No past sessions')).toBeInTheDocument();
+    });
   });
 });

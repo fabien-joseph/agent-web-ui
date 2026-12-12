@@ -90,6 +90,12 @@ const MOCK_CONTEXT_SIZE = 128_000;
 
 interface SessionState {
   turn: AbortController | null;
+  cwd: string;
+  /** First prompt, for `session/list`. */
+  title: string | null;
+  updatedAt: string;
+  /** Messages, replayed by `session/load`. */
+  history: { role: 'user' | 'agent'; text: string }[];
   /** Grows with each prompt, for `usage_update`. */
   usedTokens: number;
   settings: Settings;
@@ -145,16 +151,52 @@ export function createMockAgent(options: MockAgentOptions = {}): AgentApp {
     .onRequest(methods.agent.initialize, () => ({
       protocolVersion: PROTOCOL_VERSION,
       agentCapabilities: {
-        loadSession: false,
+        loadSession: true,
         promptCapabilities: { image: options.images ?? true },
+        sessionCapabilities: { list: {} },
       },
       agentInfo: { name: 'mock-agent', version: '0.0.0' },
       authMethods: [],
     }))
-    .onRequest(methods.agent.session.new, ({ client }) => {
+    .onRequest(methods.agent.session.list, ({ params }) => ({
+      sessions: [...sessions.entries()]
+        .filter(([, s]) => s.title !== null && (params.cwd == null || s.cwd === params.cwd))
+        .map(([sessionId, s]) => ({
+          sessionId,
+          cwd: s.cwd,
+          title: s.title,
+          updatedAt: s.updatedAt,
+        })),
+    }))
+    .onRequest(methods.agent.session.load, async ({ params, client }) => {
+      const session = sessions.get(params.sessionId);
+      if (!session) {
+        throw RequestError.invalidParams(undefined, `Unknown session: ${params.sessionId}`);
+      }
+      // Like Copilot: the history is replayed before the answer.
+      for (const message of session.history) {
+        await client.notify(methods.client.session.update, {
+          sessionId: params.sessionId,
+          update: {
+            sessionUpdate: message.role === 'user' ? 'user_message_chunk' : 'agent_message_chunk',
+            content: { type: 'text', text: message.text },
+          },
+        });
+      }
+      return { configOptions: configOptions(session.settings) };
+    })
+    .onRequest(methods.agent.session.new, ({ params, client }) => {
       const sessionId = `mock-session-${String(nextSessionId++)}`;
       const settings: Settings = { mode: 'mock-mode#agent', model: 'mock-fast', allow_all: 'off' };
-      sessions.set(sessionId, { turn: null, settings, usedTokens: 0 });
+      sessions.set(sessionId, {
+        turn: null,
+        settings,
+        usedTokens: 0,
+        cwd: params.cwd,
+        title: null,
+        updatedAt: new Date().toISOString(),
+        history: [],
+      });
       // Like Copilot: the command list follows the session creation.
       setTimeout(() => {
         void client
@@ -211,6 +253,10 @@ export function createMockAgent(options: MockAgentOptions = {}): AgentApp {
             cost: { amount: session.usedTokens / 1_000_000, currency: 'USD' },
           },
         });
+        const asked = promptText(params);
+        session.title ??= asked.slice(0, 80);
+        session.updatedAt = new Date().toISOString();
+        session.history.push({ role: 'user', text: asked });
         const stopReason = await runTurn({
           client,
           params,
@@ -218,6 +264,9 @@ export function createMockAgent(options: MockAgentOptions = {}): AgentApp {
           signal: turn.signal,
           chunkDelayMs,
           onCrash,
+          onText: (text) => {
+            session.history.push({ role: 'agent', text });
+          },
         });
         return { stopReason };
       } catch (error) {
@@ -238,6 +287,8 @@ interface TurnContext {
   signal: AbortSignal;
   chunkDelayMs: number;
   onCrash: () => void;
+  /** A whole agent message, for the history. */
+  onText: (text: string) => void;
 }
 
 async function runTurn(turn: TurnContext): Promise<StopReason> {
@@ -385,6 +436,7 @@ let nextMessageId = 1;
 /** Streams one message: all its chunks share a messageId, like Copilot CLI. */
 async function streamText(turn: TurnContext, text: string, delayMs = turn.chunkDelayMs) {
   const messageId = `mock-message-${String(nextMessageId++)}`;
+  turn.onText(text);
   for (const chunk of chunkText(text)) {
     throwIfCancelled(turn.signal);
     await turn.client.notify(methods.client.session.update, {

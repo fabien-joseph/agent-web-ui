@@ -1,6 +1,7 @@
 import type {
   ConversationSummary,
   ImageAttachment,
+  PastSession,
   PermissionRequest,
   PlanEntry,
   SessionSetting,
@@ -51,6 +52,12 @@ export interface DirectoryListing {
   error?: string;
 }
 
+export interface PastSessions {
+  /** False when the agent cannot list or load sessions. */
+  supported: boolean;
+  items: PastSession[];
+}
+
 export interface ChatState {
   items: ChatItem[];
   nextId: number;
@@ -74,6 +81,8 @@ export interface ChatState {
   currentConversationId: string | null;
   /** Why the shown conversation went away; null while one is open. */
   closedReason: string | null;
+  /** Latest `past_sessions` answer; null until the first one. */
+  pastSessions: PastSessions | null;
   /** Latest `list_directories` answers, keyed by the path that was requested. */
   directories: Record<string, DirectoryListing>;
   /** The latest `turn_error` (n counts them); cleared when a conversation is shown. */
@@ -103,6 +112,7 @@ export const initialChatState: ChatState = {
   conversations: [],
   currentConversationId: null,
   closedReason: null,
+  pastSessions: null,
   directories: {},
   lastTurnError: null,
   turnErrorCount: 0,
@@ -266,6 +276,9 @@ function reduceServer(state: ChatState, message: ServerMessage): ChatState {
           return { ...state, usage: event.usage };
         case 'plan':
           return { ...state, plan: event.entries.length > 0 ? event.entries : null };
+        case 'user_message_chunk':
+          // The server turns these into `user_prompt`; nothing to do here.
+          return state;
       }
       return state;
     }
@@ -316,6 +329,8 @@ function reduceServer(state: ChatState, message: ServerMessage): ChatState {
     }
     case 'conversations':
       return { ...state, conversations: message.items };
+    case 'past_sessions':
+      return { ...state, pastSessions: { supported: message.supported, items: message.items } };
     case 'conversation_closed':
       return {
         ...state,
@@ -330,6 +345,7 @@ function reduceServer(state: ChatState, message: ServerMessage): ChatState {
         settingError: null,
         settingPending: false,
         closedReason: message.reason,
+        lastTurnError: null,
       };
   }
 }

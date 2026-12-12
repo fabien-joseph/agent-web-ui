@@ -147,4 +147,15 @@ export type AgentEvent =
   /** The agent's plan; each update replaces the whole list. */
   | { type: 'plan'; entries: PlanEntry[] }
   /** The commands the agent offers; each update replaces the whole list. */
-  | { type: 'commands_update'; commands: SlashCommand[] };
+  | { type: 'commands_update'; commands: SlashCommand[] }
+  /** Part of a past user message, replayed when a past session is loaded. */
+  | { type: 'user_message_chunk'; text?: string; image?: ImageAttachment };
+
+/** A session the agent kept, which can be resumed. */
+export interface PastSession {
+  sessionId: string;
+  cwd: string;
+  title: string | null;
+  /** ISO 8601, or null if the agent does not say. */
+  updatedAt: string | null;
+}

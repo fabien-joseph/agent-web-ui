@@ -426,6 +426,45 @@ describe('server (with the mock agent)', () => {
     client.ws.close();
   });
 
+  it('lists past sessions and resumes one with its history', async () => {
+    const { port } = await startApp();
+    const client = connect(port);
+    const first = await client.next('session_ready');
+    client.send({ type: 'prompt', text: 'hello' });
+    await client.next('turn_end');
+
+    // An open session is not listed.
+    client.send({ type: 'list_past_sessions' });
+    await expect(client.next('past_sessions')).resolves.toEqual({
+      type: 'past_sessions',
+      supported: true,
+      items: [],
+    });
+
+    client.send({ type: 'close_conversation', conversationId: first.conversationId });
+    await client.next('session_ready');
+    client.send({ type: 'list_past_sessions' });
+    const past = await client.next('past_sessions');
+    expect(past.items).toEqual([
+      expect.objectContaining({ sessionId: first.sessionId, title: 'hello' }),
+    ]);
+
+    client.messages.length = 0;
+    client.send({ type: 'resume_session', sessionId: first.sessionId });
+    const resumed = await client.next('session_ready');
+    expect(resumed.sessionId).toBe(first.sessionId);
+    expect(resumed.conversationId).not.toBe(first.conversationId);
+    await expect(client.next('user_prompt')).resolves.toMatchObject({ text: 'hello' });
+    const list = await client.nextList((items) => items.some((c) => c.title === 'hello'));
+    expect(list.find((c) => c.title === 'hello')?.id).toBe(resumed.conversationId);
+
+    client.send({ type: 'resume_session', sessionId: 'unknown' });
+    await expect(client.next('turn_error')).resolves.toMatchObject({
+      message: 'This session no longer exists',
+    });
+    client.ws.close();
+  });
+
   it('reuses an empty conversation instead of piling them up', async () => {
     const { port } = await startApp();
     const a = connect(port);

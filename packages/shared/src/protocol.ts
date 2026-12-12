@@ -11,6 +11,7 @@ import type {
   AgentEvent,
   ConversationSummary,
   ImageAttachment,
+  PastSession,
   PermissionRequest,
   SessionSetting,
   StopReason,
@@ -38,6 +39,10 @@ export type ClientMessage =
    * server's).
    */
   | { type: 'new_conversation'; cwd?: string }
+  /** Asks for the agent's past sessions (answer: `past_sessions`). */
+  | { type: 'list_past_sessions' }
+  /** Loads a past session into a new conversation and shows it. */
+  | { type: 'resume_session'; sessionId: string }
   /** Lists the subdirectories of `path` (absolute or `~/…`), for the folder picker. */
   | { type: 'list_directories'; path: string; hidden?: boolean }
   /** Shows another conversation; the current one goes on in the background. */
@@ -77,6 +82,11 @@ export type ServerMessage =
   | { type: 'turn_error'; message: string }
   /** The session is unusable (agent failed to start). */
   | { type: 'fatal_error'; message: string }
+  /**
+   * Answer to `list_past_sessions`: the sessions not open in a conversation,
+   * most recent first. `supported` is false if the agent cannot list them.
+   */
+  | { type: 'past_sessions'; supported: boolean; items: PastSession[] }
   /** Answer to `list_directories`: `path` resolved, or `error`. */
   | { type: 'directories'; request: string; path: string; entries: string[]; error?: string }
   /** Every conversation, most recent activity first; sent on connection and on every change. */

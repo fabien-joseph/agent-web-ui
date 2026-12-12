@@ -564,3 +564,22 @@ describe('conversations', () => {
     expect(reopened.currentConversationId).toBe('b');
   });
 });
+
+describe('past sessions', () => {
+  it('stores the latest past_sessions answer', () => {
+    const items = [{ sessionId: 's1', cwd: '/p', title: 'Hi', updatedAt: null }];
+    const state = chatReducer(initialChatState, {
+      type: 'server',
+      message: { type: 'past_sessions', supported: true, items },
+    });
+    expect(state.pastSessions).toEqual({ supported: true, items });
+  });
+
+  it('ignores user_message_chunk events', () => {
+    const state = chatReducer(initialChatState, {
+      type: 'server',
+      message: { type: 'agent_event', event: { type: 'user_message_chunk', text: 'x' } },
+    });
+    expect(state).toBe(initialChatState);
+  });
+});

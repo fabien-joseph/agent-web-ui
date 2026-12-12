@@ -62,11 +62,17 @@ export class Conversation {
   private turnRunning = false;
   private ended = false;
   private nextPermissionId = 1;
+  /** True while a past session's history is being replayed. */
+  private replaying = false;
   private readonly pendingPermissions = new Map<string, (decision: PermissionDecision) => void>();
 
   readonly handlers: SessionHandlers = {
     onEvent: (event) => {
-      this.emit({ type: 'agent_event', event });
+      if (event.type === 'user_message_chunk') {
+        this.replayUserMessage(event.text ?? '', event.image);
+      } else {
+        this.emit({ type: 'agent_event', event });
+      }
     },
     onPermissionRequest: (request, signal) => this.askPermission(request, signal),
   };
@@ -90,6 +96,29 @@ export class Conversation {
   start(session: AgentSession, ready: Omit<ReadyMessage, 'type' | 'conversationId'>): void {
     this.session = session;
     this.ready = { type: 'session_ready', conversationId: this.id, ...ready };
+    this.replaying = false;
+  }
+
+  /**
+   * Call before loading a past session: its replayed history is recorded
+   * without counting as activity, and it keeps the agent's title.
+   */
+  prepareResume(past: { title: string | null; updatedAt: string | null }): void {
+    this.replaying = true;
+    if (past.title) this.title = titleOf(past.title, 0);
+    const updatedAt = past.updatedAt ? Date.parse(past.updatedAt) : NaN;
+    if (!Number.isNaN(updatedAt)) this.lastActivity = updatedAt;
+  }
+
+  /** A replayed user message arrives in chunks: consecutive ones form one prompt. */
+  private replayUserMessage(text: string, image: ImageAttachment | undefined): void {
+    const last = this.history.at(-1);
+    if (last?.type === 'user_prompt') {
+      last.text += text;
+      if (image) last.images = [...(last.images ?? []), image];
+      return;
+    }
+    this.emit({ type: 'user_prompt', text, ...(image ? { images: [image] } : {}) });
   }
 
   get summary(): ConversationSummary {
@@ -105,6 +134,11 @@ export class Conversation {
           ? 'waiting_permission'
           : 'working',
     };
+  }
+
+  /** The agent's session id, once started. */
+  get sessionId(): string | null {
+    return this.ready?.sessionId ?? null;
   }
 
   get attached(): boolean {
@@ -192,7 +226,7 @@ export class Conversation {
   private emit(message: ServerMessage): void {
     if (this.ended) return;
     if (SUMMARY_CHANGES.has(message.type)) {
-      if (message.type === 'user_prompt') {
+      if (message.type === 'user_prompt' && !this.replaying) {
         this.lastActivity = Date.now();
         this.title ??= titleOf(message.text, message.images?.length ?? 0);
       }

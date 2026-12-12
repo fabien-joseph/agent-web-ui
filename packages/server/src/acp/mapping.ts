@@ -1,17 +1,19 @@
 // ACP -> domain mapping. Pure functions, no I/O.
 import type * as acp from '@agentclientprotocol/sdk';
-import type {
-  AgentEvent,
-  PermissionOption,
-  PermissionRequest,
-  SessionSetting,
-  SettingCategory,
-  SettingOption,
-  StopReason,
-  ToolCall,
-  ToolCallContent,
-  ToolCallPatch,
-  ToolKind,
+import {
+  IMAGE_MIME_TYPES,
+  type AgentEvent,
+  type ImageMimeType,
+  type PermissionOption,
+  type PermissionRequest,
+  type SessionSetting,
+  type SettingCategory,
+  type SettingOption,
+  type StopReason,
+  type ToolCall,
+  type ToolCallContent,
+  type ToolCallPatch,
+  type ToolKind,
 } from '@agent-web-ui/shared';
 
 const TOOL_KINDS: ReadonlySet<string> = new Set<ToolKind>([
@@ -76,6 +78,16 @@ export function toAgentEvent(update: acp.SessionUpdate): AgentEvent | null {
       return update.content.type === 'text'
         ? { type: 'message_chunk', text: update.content.text, ...messageIdOf(update) }
         : null;
+    case 'user_message_chunk':
+      if (update.content.type === 'text') {
+        return { type: 'user_message_chunk', text: update.content.text };
+      }
+      return update.content.type === 'image' && isImageMimeType(update.content.mimeType)
+        ? {
+            type: 'user_message_chunk',
+            image: { mimeType: update.content.mimeType, data: update.content.data },
+          }
+        : null;
     case 'agent_thought_chunk':
       return update.content.type === 'text'
         ? { type: 'thought_chunk', text: update.content.text, ...messageIdOf(update) }
@@ -116,6 +128,10 @@ export function toAgentEvent(update: acp.SessionUpdate): AgentEvent | null {
     default:
       return null;
   }
+}
+
+function isImageMimeType(value: string): value is ImageMimeType {
+  return (IMAGE_MIME_TYPES as readonly string[]).includes(value);
 }
 
 function messageIdOf(chunk: acp.ContentChunk): { messageId?: string } {

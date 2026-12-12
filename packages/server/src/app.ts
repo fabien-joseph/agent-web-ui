@@ -4,9 +4,11 @@ import {
   CONVERSATION_PARAM,
   PROTOCOL_VERSION,
   WS_PATH,
+  type PastSession,
   type ServerMessage,
 } from '@agent-web-ui/shared';
 import { WebSocketServer, type WebSocket } from 'ws';
+import type { AgentSession } from './acp/index.js';
 import { AgentManager } from './agent-manager.js';
 import type { Config } from './config.js';
 import { Conversation, type ConversationView } from './conversation.js';
@@ -122,10 +124,16 @@ export function createApp(config: Config, options: AppOptions = {}): App {
     withPrices(settings, modelPrices);
 
   /** Starts a new agent session; the agent process is started if needed. */
-  async function startConversation(cwd: string): Promise<Conversation> {
+  async function startConversation(cwd: string, past?: PastSession): Promise<Conversation> {
     const agent = await agents.get();
     const conversation = new Conversation(decorateSettings);
-    const session = await agent.newSession(cwd, conversation.handlers);
+    let session: AgentSession;
+    if (past) {
+      conversation.prepareResume(past);
+      session = await agent.loadSession(past.sessionId, cwd, conversation.handlers);
+    } else {
+      session = await agent.newSession(cwd, conversation.handlers);
+    }
     conversation.start(session, {
       protocolVersion: PROTOCOL_VERSION,
       sessionId: session.id,
@@ -208,7 +216,11 @@ export function createApp(config: Config, options: AppOptions = {}): App {
       },
     };
 
-    const show = async (start: () => Promise<Conversation>) => {
+    /** `failure`: the message for a failed start (default: a fatal agent error). */
+    const show = async (
+      start: () => Promise<Conversation>,
+      failure?: (message: string) => ServerMessage,
+    ) => {
       switching = true;
       conversation?.detach(view);
       conversation = null;
@@ -219,15 +231,19 @@ export function createApp(config: Config, options: AppOptions = {}): App {
         next.attach(view);
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
-        log(`agent start failed: ${message}`);
-        send({ type: 'fatal_error', message });
+        if (failure) {
+          send(failure(message));
+        } else {
+          log(`agent start failed: ${message}`);
+          send({ type: 'fatal_error', message });
+        }
       } finally {
         switching = false;
       }
     };
 
-    const startAndRegister = async (cwd = config.cwd) => {
-      const next = await startConversation(cwd);
+    const startAndRegister = async (cwd = config.cwd, past?: PastSession) => {
+      const next = await startConversation(cwd, past);
       register(next);
       return next;
     };
@@ -273,6 +289,43 @@ export function createApp(config: Config, options: AppOptions = {}): App {
       await openEmpty(cwd);
     };
 
+    /** Past sessions not open in a conversation. */
+    const pastSessions = async (): Promise<PastSession[]> => {
+      const agent = await agents.get();
+      const open = new Set([...conversations.values()].map((c) => c.sessionId));
+      return (await agent.listSessions()).filter((p) => !open.has(p.sessionId));
+    };
+
+    const sendPastSessions = async () => {
+      try {
+        const agent = await agents.get();
+        const supported = agent.pastSessions.list && agent.pastSessions.load;
+        send({ type: 'past_sessions', supported, items: supported ? await pastSessions() : [] });
+      } catch (error) {
+        send({
+          type: 'turn_error',
+          message: `Cannot list past sessions: ${error instanceof Error ? error.message : String(error)}`,
+        });
+      }
+    };
+
+    const resumeSession = async (sessionId: string) => {
+      const open = [...conversations.values()].find((c) => c.sessionId === sessionId);
+      if (open) {
+        await show(() => Promise.resolve(open));
+        return;
+      }
+      const past = (await pastSessions()).find((p) => p.sessionId === sessionId);
+      if (!past) {
+        send({ type: 'turn_error', message: 'This session no longer exists' });
+        return;
+      }
+      await show(
+        () => startAndRegister(past.cwd, past),
+        (message) => ({ type: 'turn_error', message: `Cannot resume the session: ${message}` }),
+      );
+    };
+
     const sendDirectories = async (request: string, hidden: boolean) => {
       try {
         const dir = await resolveDirectory(request === '' ? '~' : request, config.cwd);
@@ -304,8 +357,16 @@ export function createApp(config: Config, options: AppOptions = {}): App {
       const message = isBinary ? null : parseClientMessage(rawDataToString(data));
       if (!message) {
         send({ type: 'turn_error', message: 'Invalid message' });
-      } else if (switching && message.type !== 'list_directories') {
+      } else if (
+        switching &&
+        message.type !== 'list_directories' &&
+        message.type !== 'list_past_sessions'
+      ) {
         send({ type: 'turn_error', message: 'The session is not ready yet' });
+      } else if (message.type === 'list_past_sessions') {
+        void sendPastSessions();
+      } else if (message.type === 'resume_session') {
+        void resumeSession(message.sessionId);
       } else if (message.type === 'list_directories') {
         void sendDirectories(message.path, message.hidden === true);
       } else if (message.type === 'new_conversation') {

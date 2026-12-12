@@ -23,6 +23,8 @@ export function App() {
     listDirectories,
     openConversation,
     closeConversation,
+    listPastSessions,
+    resumeSession,
   } = useChat();
   const { connection, session, turnActive, fatalError, settings, settingError, settingPending } =
     state;
@@ -92,6 +94,10 @@ export function App() {
         onNewInFolder={openPicker}
         onOpen={openConversation}
         onClose={closeConversation}
+        pastSessions={state.pastSessions}
+        turnErrorCount={state.turnErrorCount}
+        onListPast={listPastSessions}
+        onResume={resumeSession}
       />
       <main className="app">
         {/* No visible top bar: the state shows through the composer; kept for screen readers and tests. */}
@@ -103,6 +109,11 @@ export function App() {
             {closedReason !== null && connection === 'open' ? (
               <div className="empty-state closed-notice" data-testid="conversation-closed">
                 <div className="empty-title">{closedReason}</div>
+                {state.lastTurnError ? (
+                  <div className="banner banner-error" data-testid="resume-error" role="alert">
+                    {state.lastTurnError.text}
+                  </div>
+                ) : null}
                 <div className="closed-actions">
                   <button
                     type="button"

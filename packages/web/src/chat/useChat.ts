@@ -15,6 +15,8 @@ export interface UseChat {
   listDirectories: (path: string, hidden: boolean) => void;
   openConversation: (conversationId: string) => void;
   closeConversation: (conversationId: string) => void;
+  listPastSessions: () => void;
+  resumeSession: (sessionId: string) => void;
 }
 
 export const CONVERSATION_STORAGE_KEY = 'agent-web-ui.conversation';
@@ -123,6 +125,15 @@ export function useChat(): UseChat {
     },
     [send],
   );
+  const listPastSessions = useCallback(() => {
+    send({ type: 'list_past_sessions' });
+  }, [send]);
+  const resumeSession = useCallback(
+    (sessionId: string) => {
+      send({ type: 'resume_session', sessionId });
+    },
+    [send],
+  );
   const cancel = useCallback(() => {
     send({ type: 'cancel' });
   }, [send]);
@@ -152,5 +163,7 @@ export function useChat(): UseChat {
     listDirectories,
     openConversation,
     closeConversation,
+    listPastSessions,
+    resumeSession,
   };
 }

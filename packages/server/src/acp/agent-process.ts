@@ -9,11 +9,13 @@ import {
   type ContentBlock,
   type RequestPermissionResponse,
   type SessionConfigOption,
+  type SessionInfo,
   type SessionUpdate,
 } from '@agentclientprotocol/sdk';
 import type {
   AgentEvent,
   ImageAttachment,
+  PastSession,
   PermissionDecision,
   PermissionRequest,
   SessionSetting,
@@ -78,7 +80,16 @@ export interface AgentProcess {
   readonly info: { name: string; version: string } | null;
   /** What the agent accepts in a prompt besides text. */
   readonly capabilities: { images: boolean };
+  /** Which past-session methods the agent supports. */
+  readonly pastSessions: { list: boolean; load: boolean };
   newSession(cwd: string, handlers: SessionHandlers): Promise<AgentSession>;
+  /** The sessions the agent kept (most recent first); [] if it cannot list them. */
+  listSessions(): Promise<PastSession[]>;
+  /**
+   * Loads a past session: its history is replayed through `handlers` (with
+   * `user_message_chunk` events) before this resolves.
+   */
+  loadSession(sessionId: string, cwd: string, handlers: SessionHandlers): Promise<AgentSession>;
   /** Resolves when the agent process has exited. */
   readonly exited: Promise<AgentExit>;
   /** Stops the agent (closes stdin, then kills it if it does not exit). */
@@ -96,6 +107,8 @@ interface SessionEntry {
 }
 
 const STOP_TIMEOUT_MS = 3000;
+/** Most past sessions listed (pages are followed up to this). */
+const MAX_PAST_SESSIONS = 200;
 const DEFAULT_INIT_TIMEOUT_MS = 60_000;
 
 /** Spawns an ACP agent over stdio and runs the `initialize` handshake. */
@@ -205,6 +218,7 @@ export async function startAgent(options: AgentLaunchOptions): Promise<AgentProc
 
   let info: AgentProcess['info'];
   let capabilities: AgentProcess['capabilities'];
+  let pastSessions: AgentProcess['pastSessions'];
   try {
     const timeoutMs = options.initTimeoutMs ?? DEFAULT_INIT_TIMEOUT_MS;
     const timeout = AbortSignal.timeout(timeoutMs);
@@ -230,6 +244,10 @@ export async function startAgent(options: AgentLaunchOptions): Promise<AgentProc
     }
     info = init.agentInfo ? { name: init.agentInfo.name, version: init.agentInfo.version } : null;
     capabilities = { images: init.agentCapabilities?.promptCapabilities?.image === true };
+    pastSessions = {
+      list: init.agentCapabilities?.sessionCapabilities?.list != null,
+      load: init.agentCapabilities?.loadSession === true,
+    };
   } catch (error) {
     await stop();
     throw error instanceof AgentStartError
@@ -237,9 +255,68 @@ export async function startAgent(options: AgentLaunchOptions): Promise<AgentProc
       : new AgentStartError(`Agent initialization failed: ${errorMessage(error)}`);
   }
 
+  const sessionOf = (sessionId: string, entry: SessionEntry): AgentSession => {
+    return {
+      id: sessionId,
+      async prompt(text, images = []) {
+        const started = Date.now();
+        debug(
+          `-> session/prompt (${String(text.length)} chars, ${String(images.length)} image(s))`,
+        );
+        const prompt: ContentBlock[] = [
+          ...(text === '' ? [] : [{ type: 'text' as const, text }]),
+          ...images.map((image) => ({
+            type: 'image' as const,
+            mimeType: image.mimeType,
+            data: image.data,
+          })),
+        ];
+        try {
+          const response = await connection.agent.request(methods.agent.session.prompt, {
+            sessionId,
+            prompt,
+          });
+          debug(
+            `<- session/prompt stopReason=${response.stopReason} after ${String(Date.now() - started)} ms`,
+          );
+          return toStopReason(response.stopReason);
+        } catch (error) {
+          debug(
+            `<- session/prompt error after ${String(Date.now() - started)} ms: ${errorMessage(error)}`,
+          );
+          throw error;
+        }
+      },
+      async cancel() {
+        // ACP: the client answers pending permission requests with `cancelled`.
+        for (const pending of entry.pendingPermissions) pending.abort();
+        debug('-> session/cancel');
+        await connection.agent.notify(methods.agent.session.cancel, { sessionId });
+      },
+      get settings() {
+        return entry.settings;
+      },
+      async setSetting(settingId, value) {
+        // Checked here, not only in the UI: the browser is not trusted.
+        if (!isSettingChoiceAllowed(entry.settings, settingId, value)) {
+          throw new SettingNotAllowedError(`Setting "${settingId}" cannot be set to "${value}"`);
+        }
+        debug(`-> session/set_config_option ${settingId}=${value}`);
+        const response = await connection.agent.request(methods.agent.session.setConfigOption, {
+          sessionId,
+          configId: settingId,
+          value,
+        });
+        entry.settings = toSessionSettings(response.configOptions);
+        return entry.settings;
+      },
+    };
+  };
+
   return {
     info,
     capabilities,
+    pastSessions,
     exited,
     stop,
     async newSession(cwd, handlers) {
@@ -254,62 +331,51 @@ export async function startAgent(options: AgentLaunchOptions): Promise<AgentProc
         settings: toSessionSettings(configOptions),
       };
       sessions.set(sessionId, entry);
-      return {
-        id: sessionId,
-        async prompt(text, images = []) {
-          const started = Date.now();
-          debug(
-            `-> session/prompt (${String(text.length)} chars, ${String(images.length)} image(s))`,
-          );
-          const prompt: ContentBlock[] = [
-            ...(text === '' ? [] : [{ type: 'text' as const, text }]),
-            ...images.map((image) => ({
-              type: 'image' as const,
-              mimeType: image.mimeType,
-              data: image.data,
-            })),
-          ];
-          try {
-            const response = await connection.agent.request(methods.agent.session.prompt, {
-              sessionId,
-              prompt,
-            });
-            debug(
-              `<- session/prompt stopReason=${response.stopReason} after ${String(Date.now() - started)} ms`,
-            );
-            return toStopReason(response.stopReason);
-          } catch (error) {
-            debug(
-              `<- session/prompt error after ${String(Date.now() - started)} ms: ${errorMessage(error)}`,
-            );
-            throw error;
-          }
-        },
-        async cancel() {
-          // ACP: the client answers pending permission requests with `cancelled`.
-          for (const pending of entry.pendingPermissions) pending.abort();
-          debug('-> session/cancel');
-          await connection.agent.notify(methods.agent.session.cancel, { sessionId });
-        },
-        get settings() {
-          return entry.settings;
-        },
-        async setSetting(settingId, value) {
-          // Checked here, not only in the UI: the browser is not trusted.
-          if (!isSettingChoiceAllowed(entry.settings, settingId, value)) {
-            throw new SettingNotAllowedError(`Setting "${settingId}" cannot be set to "${value}"`);
-          }
-          debug(`-> session/set_config_option ${settingId}=${value}`);
-          const response = await connection.agent.request(methods.agent.session.setConfigOption, {
-            sessionId,
-            configId: settingId,
-            value,
-          });
-          entry.settings = toSessionSettings(response.configOptions);
-          return entry.settings;
-        },
-      };
+      return sessionOf(sessionId, entry);
     },
+    async listSessions() {
+      if (!pastSessions.list) return [];
+      const found: PastSession[] = [];
+      let cursor: string | undefined;
+      do {
+        debug(`-> session/list${cursor ? ` cursor=${cursor}` : ''}`);
+        const page = await connection.agent.request(methods.agent.session.list, {
+          ...(cursor ? { cursor } : {}),
+        });
+        found.push(...page.sessions.map(toPastSession));
+        cursor = page.nextCursor ?? undefined;
+      } while (cursor && found.length < MAX_PAST_SESSIONS);
+      return found
+        .sort((a, b) => (b.updatedAt ?? '').localeCompare(a.updatedAt ?? ''))
+        .slice(0, MAX_PAST_SESSIONS);
+    },
+    async loadSession(sessionId, cwd, handlers) {
+      // Registered first: the history is replayed before the answer.
+      const entry: SessionEntry = { handlers, pendingPermissions: new Set(), settings: [] };
+      sessions.set(sessionId, entry);
+      debug(`-> session/load ${sessionId}`);
+      try {
+        const { configOptions } = await connection.agent.request(methods.agent.session.load, {
+          sessionId,
+          cwd,
+          mcpServers: [],
+        });
+        entry.settings = toSessionSettings(configOptions);
+      } catch (error) {
+        sessions.delete(sessionId);
+        throw error;
+      }
+      return sessionOf(sessionId, entry);
+    },
+  };
+}
+
+function toPastSession(info: SessionInfo): PastSession {
+  return {
+    sessionId: info.sessionId,
+    cwd: info.cwd,
+    title: info.title ?? null,
+    updatedAt: info.updatedAt ?? null,
   };
 }
 

@@ -53,6 +53,30 @@ describe('startAgent (with the mock agent)', () => {
     expect(agent.info).toEqual({ name: 'mock-agent', version: '0.0.0' });
   });
 
+  it('lists past sessions and loads one, replaying its history', async () => {
+    const agent = await start();
+    expect(agent.pastSessions).toEqual({ list: true, load: true });
+    const first = await agent.newSession(process.cwd(), recorder().handlers);
+    await expect(agent.listSessions()).resolves.toEqual([]);
+    await first.prompt('hello');
+    const listed = await agent.listSessions();
+    expect(listed).toEqual([
+      {
+        sessionId: first.id,
+        cwd: process.cwd(),
+        title: 'hello',
+        updatedAt: expect.any(String) as unknown,
+      },
+    ]);
+
+    const replay = recorder();
+    const loaded = await agent.loadSession(first.id, process.cwd(), replay.handlers);
+    expect(loaded.id).toBe(first.id);
+    expect(loaded.settings.length).toBeGreaterThan(0);
+    expect(replay.events[0]).toEqual({ type: 'user_message_chunk', text: 'hello' });
+    expect(replay.text()).toContain('You said: **hello**');
+  });
+
   it('streams message chunks and ends the turn', async () => {
     const agent = await start();
     const { handlers, events, text } = recorder();

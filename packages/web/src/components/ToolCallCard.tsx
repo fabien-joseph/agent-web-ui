@@ -1,6 +1,6 @@
 import type { ToolCallContent } from '@agent-web-ui/shared';
 import type { ReactNode } from 'react';
-import { useId, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { Collapsible } from './Collapsible.tsx';
 import { Tooltip } from './Tooltip.tsx';
 import {
@@ -157,6 +157,9 @@ function CommandOutput({ text }: { text: string }) {
   );
 }
 
+/** A command running longer than this opens to show its output live. */
+export const LIVE_OUTPUT_DELAY_MS = 1000;
+
 export function ToolCallCard({
   toolCall,
   interrupted,
@@ -177,11 +180,22 @@ export function ToolCallCard({
   const hasOutput = isExecute && output.trim() !== '';
   const running =
     !interrupted && (toolCall.status === 'pending' || toolCall.status === 'in_progress');
-  // Other calls start collapsed: they often complete within a second, and opening
-  // then closing them made the list flicker. A running command with output opens
-  // by itself and a failed one stays open; the user's own toggle always wins.
+  // Calls start collapsed: most complete within a second, and opening then
+  // closing them made the list flicker. A command still running after
+  // LIVE_OUTPUT_DELAY_MS opens to show its output live, and a failed one stays
+  // open; the user's own toggle always wins.
   const [manual, setManual] = useState<boolean | null>(null);
-  const auto = hasOutput && (running || toolCall.status === 'failed');
+  const [long, setLong] = useState(false);
+  useEffect(() => {
+    if (!running || !isExecute) return;
+    const timer = setTimeout(() => {
+      setLong(true);
+    }, LIVE_OUTPUT_DELAY_MS);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [running, isExecute]);
+  const auto = hasOutput && ((running && long) || toolCall.status === 'failed');
   const open = manual ?? auto;
   const bodyId = useId();
   const expandable = isExecute ? hasOutput : content.length > 0;

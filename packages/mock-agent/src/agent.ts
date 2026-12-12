@@ -431,7 +431,8 @@ async function runCommand(turn: TurnContext, fail: boolean): Promise<StopReason>
   await update({ status: 'in_progress' });
   let output = '';
   for (let i = 1; i <= RUN_LINES; i++) {
-    await sleep(Math.max(turn.chunkDelayMs * 10, 250), turn.signal);
+    // Slow enough (2.4 s) for the live output to show in the browser.
+    await sleep(Math.max(turn.chunkDelayMs * 10, 400), turn.signal);
     output += `test ${String(i)} of ${String(RUN_LINES)} ${fail && i === RUN_LINES ? 'FAILED' : 'passed'}\n`;
     await update({ content: text(output) });
   }

@@ -1,6 +1,20 @@
-import { fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
-import { ToolCallCard, type ToolCallView } from './ToolCallCard.tsx';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { LIVE_OUTPUT_DELAY_MS, ToolCallCard, type ToolCallView } from './ToolCallCard.tsx';
+
+beforeEach(() => {
+  vi.useFakeTimers();
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+/** A command still running after the delay. */
+const later = () => {
+  act(() => {
+    vi.advanceTimersByTime(LIVE_OUTPUT_DELAY_MS);
+  });
+};
 
 function call(status: string, text: string, extra: Partial<ToolCallView> = {}): ToolCallView {
   return {
@@ -15,12 +29,14 @@ function call(status: string, text: string, extra: Partial<ToolCallView> = {}): 
 const header = () => screen.getByRole('button', { expanded: undefined });
 
 describe('ToolCallCard (execute)', () => {
-  it('shows the command and expands a running call with output', () => {
+  it('shows the command and expands a call still running after a second', () => {
     render(
       <ToolCallCard toolCall={call('in_progress', 'line 1\nline 2', { command: 'npm test' })} />,
     );
     expect(screen.getByText('npm test')).toBeTruthy();
     expect(screen.queryByText('Run tests')).toBeNull();
+    expect(header().getAttribute('aria-expanded')).toBe('false');
+    later();
     expect(header().getAttribute('aria-expanded')).toBe('true');
     expect(screen.getByTestId('command-output').textContent).toBe('line 1\nline 2');
   });
@@ -35,8 +51,17 @@ describe('ToolCallCard (execute)', () => {
     expect(screen.queryByTestId('command-output')).toBeNull();
   });
 
+  it('never opens a quick command (no flicker)', () => {
+    const { rerender } = render(<ToolCallCard toolCall={call('in_progress', 'ok')} />);
+    expect(header().getAttribute('aria-expanded')).toBe('false');
+    rerender(<ToolCallCard toolCall={call('completed', 'ok\n<exited with code 0>')} />);
+    later();
+    expect(header().getAttribute('aria-expanded')).toBe('false');
+  });
+
   it('collapses on completion and shows the exit code, marker stripped', () => {
     const { rerender } = render(<ToolCallCard toolCall={call('in_progress', 'ok')} />);
+    later();
     expect(header().getAttribute('aria-expanded')).toBe('true');
     rerender(<ToolCallCard toolCall={call('completed', 'ok\n<exited with code 0>')} />);
     expect(header().getAttribute('aria-expanded')).toBe('false');
@@ -64,6 +89,7 @@ describe('ToolCallCard (execute)', () => {
 
   it('lets a manual toggle win over the automatic state', () => {
     const { rerender } = render(<ToolCallCard toolCall={call('in_progress', 'ok')} />);
+    later();
     fireEvent.click(header());
     expect(header().getAttribute('aria-expanded')).toBe('false');
     rerender(<ToolCallCard toolCall={call('in_progress', 'ok more')} />);
@@ -76,6 +102,7 @@ describe('ToolCallCard (execute)', () => {
     render(
       <ToolCallCard toolCall={call('in_progress', '\u001b[32mgreen\u001b[0m text\u001b[2K')} />,
     );
+    later();
     expect(screen.getByTestId('command-output').textContent).toBe('green text');
   });
 });

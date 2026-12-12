@@ -510,13 +510,35 @@ describe('conversations', () => {
     capabilities: { images: false },
   });
   const items = [
-    { id: 'a', title: 'first', createdAt: 1, lastActivity: 2, state: 'idle' as const },
+    { id: 'a', title: 'first', cwd: '/w', createdAt: 1, lastActivity: 2, state: 'idle' as const },
   ];
 
   it('stores the list and the shown conversation', () => {
     const state = run([server({ type: 'conversations', items }), server(ready('a'))]);
     expect(state.conversations).toEqual(items);
     expect(state.currentConversationId).toBe('a');
+  });
+
+  it('keeps the latest directory listing per requested path', () => {
+    const state = run([
+      server({ type: 'directories', request: '~/', path: '/home/me/', entries: ['a', 'b'] }),
+      server({
+        type: 'directories',
+        request: '/nope/',
+        path: '/nope',
+        entries: [],
+        error: 'No such directory',
+      }),
+      server({ type: 'directories', request: '~/', path: '/home/me/', entries: ['c'] }),
+    ]);
+    expect(state.directories['~/']).toEqual({ path: '/home/me/', entries: ['c'] });
+    expect(state.directories['/nope/']).toMatchObject({ error: 'No such directory' });
+  });
+
+  it('remembers the latest turn error until a conversation is shown', () => {
+    const failed = run([server({ type: 'turn_error', message: 'No such directory: /x' })]);
+    expect(failed.lastTurnError).toEqual({ n: 1, text: 'No such directory: /x' });
+    expect(run([server(ready('a'))], failed).lastTurnError).toBeNull();
   });
 
   it('clears the view when the shown conversation is closed, until the next session_ready', () => {

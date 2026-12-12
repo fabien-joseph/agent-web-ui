@@ -111,6 +111,8 @@ export interface ConversationSummary {
   id: string;
   /** Start of the first message, or null before any. */
   title: string | null;
+  /** Working directory of the conversation. */
+  cwd: string;
   /** Epoch milliseconds. */
   createdAt: number;
   lastActivity: number;

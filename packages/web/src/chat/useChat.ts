@@ -1,6 +1,7 @@
 import { CONVERSATION_PARAM, WS_PATH } from '@agent-web-ui/shared';
 import type { ClientMessage, ImageAttachment, ServerMessage } from '@agent-web-ui/shared';
 import { useCallback, useEffect, useReducer, useRef } from 'react';
+import { addRecentFolder } from './recentFolders.ts';
 import { chatReducer, initialChatState } from './state.ts';
 import type { ChatState } from './state.ts';
 
@@ -10,7 +11,8 @@ export interface UseChat {
   cancel: () => void;
   answerPermission: (requestId: string, optionId: string) => void;
   setSetting: (settingId: string, value: string) => void;
-  newConversation: () => void;
+  newConversation: (cwd?: string) => void;
+  listDirectories: (path: string, hidden: boolean) => void;
   openConversation: (conversationId: string) => void;
   closeConversation: (conversationId: string) => void;
 }
@@ -70,6 +72,7 @@ export function useChat(): UseChat {
       if (!message) return;
       if (message.type === 'session_ready' && typeof message.conversationId === 'string') {
         storeConversation(message.conversationId);
+        if (message.cwd) addRecentFolder(message.cwd);
       }
       dispatch({ type: 'server', message });
     };
@@ -94,9 +97,20 @@ export function useChat(): UseChat {
     },
     [send],
   );
-  const newConversation = useCallback(() => {
-    send({ type: 'new_conversation' });
-  }, [send]);
+  const newConversation = useCallback(
+    (cwd?: string) => {
+      send(cwd ? { type: 'new_conversation', cwd } : { type: 'new_conversation' });
+    },
+    [send],
+  );
+  const listDirectories = useCallback(
+    (path: string, hidden: boolean) => {
+      send(
+        hidden ? { type: 'list_directories', path, hidden } : { type: 'list_directories', path },
+      );
+    },
+    [send],
+  );
   const openConversation = useCallback(
     (conversationId: string) => {
       send({ type: 'open_conversation', conversationId });
@@ -135,6 +149,7 @@ export function useChat(): UseChat {
     answerPermission,
     setSetting,
     newConversation,
+    listDirectories,
     openConversation,
     closeConversation,
   };

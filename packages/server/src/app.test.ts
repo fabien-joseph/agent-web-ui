@@ -1,5 +1,5 @@
 import http from 'node:http';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -386,6 +386,42 @@ describe('server (with the mock agent)', () => {
     client.send({ type: 'open_conversation', conversationId: second.conversationId });
     await expect(client.next('turn_error')).resolves.toMatchObject({
       message: 'This conversation no longer exists',
+    });
+    client.ws.close();
+  });
+
+  it('starts a conversation in another directory, and lists directories', async () => {
+    const dir = realpathSync(mkdtempSync(path.join(tmpdir(), 'agent-web-ui-cwd-')));
+    mkdirSync(path.join(dir, 'sub'));
+    const { port } = await startApp();
+    const client = connect(port);
+    const first = await client.next('session_ready');
+
+    client.send({ type: 'list_directories', path: dir });
+    await expect(client.next('directories')).resolves.toEqual({
+      type: 'directories',
+      request: dir,
+      path: dir,
+      entries: ['sub'],
+    });
+    client.send({ type: 'list_directories', path: path.join(dir, 'missing') });
+    await expect(client.next('directories')).resolves.toMatchObject({
+      entries: [],
+      error: expect.stringContaining('No such directory') as unknown,
+    });
+
+    client.send({ type: 'new_conversation', cwd: path.join(dir, 'sub') });
+    const second = await client.next('session_ready');
+    expect(second.cwd).toBe(path.join(dir, 'sub'));
+    expect(second.conversationId).not.toBe(first.conversationId);
+    // The first conversation was empty: it is not kept.
+    const sub = path.join(dir, 'sub');
+    const list = await client.nextList((items) => items.some((c) => c.cwd === sub));
+    expect(list.map((c) => c.cwd)).toEqual([sub]);
+
+    client.send({ type: 'new_conversation', cwd: path.join(dir, 'missing') });
+    await expect(client.next('turn_error')).resolves.toMatchObject({
+      message: expect.stringContaining('No such directory') as unknown,
     });
     client.ws.close();
   });

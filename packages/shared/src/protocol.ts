@@ -32,8 +32,14 @@ export type ClientMessage =
   | { type: 'permission_response'; requestId: string; optionId: string | null }
   /** Changes a session setting; answered with a `settings_update` event or `setting_error`. */
   | { type: 'set_setting'; settingId: string; value: string }
-  /** Starts a new conversation and shows it; the current one goes on in the background. */
-  | { type: 'new_conversation' }
+  /**
+   * Starts a new conversation and shows it; the current one goes on in the
+   * background. `cwd`: its working directory (absolute or `~/…`; default: the
+   * server's).
+   */
+  | { type: 'new_conversation'; cwd?: string }
+  /** Lists the subdirectories of `path` (absolute or `~/…`), for the folder picker. */
+  | { type: 'list_directories'; path: string; hidden?: boolean }
   /** Shows another conversation; the current one goes on in the background. */
   | { type: 'open_conversation'; conversationId: string }
   /**
@@ -71,6 +77,8 @@ export type ServerMessage =
   | { type: 'turn_error'; message: string }
   /** The session is unusable (agent failed to start). */
   | { type: 'fatal_error'; message: string }
+  /** Answer to `list_directories`: `path` resolved, or `error`. */
+  | { type: 'directories'; request: string; path: string; entries: string[]; error?: string }
   /** Every conversation, most recent activity first; sent on connection and on every change. */
   | { type: 'conversations'; items: ConversationSummary[] }
   /**

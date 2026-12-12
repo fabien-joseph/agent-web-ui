@@ -38,7 +38,12 @@ const promptSchema = z
 const clientMessageSchema = z.discriminatedUnion('type', [
   promptSchema,
   z.object({ type: z.literal('cancel') }),
-  z.object({ type: z.literal('new_conversation') }),
+  z.object({ type: z.literal('new_conversation'), cwd: z.string().min(1).max(4096).optional() }),
+  z.object({
+    type: z.literal('list_directories'),
+    path: z.string().max(4096),
+    hidden: z.boolean().optional(),
+  }),
   z.object({ type: z.literal('open_conversation'), conversationId: z.string().min(1).max(100) }),
   z.object({ type: z.literal('close_conversation'), conversationId: z.string().min(1).max(100) }),
   z.object({

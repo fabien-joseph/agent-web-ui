@@ -1,3 +1,4 @@
+import path from 'node:path';
 import { expect, test } from './fixtures.js';
 import type { Page } from '@playwright/test';
 
@@ -417,4 +418,51 @@ test('autocompletes slash commands and runs them', async ({ page }) => {
   await expect(input).toBeEnabled();
   await send(page, '/allow-all on');
   await expect(page.getByText('/allow-all is disabled here')).toBeVisible();
+});
+
+test.describe('folder picker', () => {
+  const packages = path.resolve('packages');
+
+  test('starts a conversation in another folder and keeps it for the next one', async ({
+    page,
+  }) => {
+    await openChat(page);
+    await page.getByTestId('change-folder').click();
+    const input = page.getByTestId('folder-input');
+    await expect(input).toBeFocused();
+    await input.fill(`${packages}/`);
+    const options = page.getByTestId('folder-option');
+    await expect(options.filter({ hasText: /^web$/ })).toBeVisible();
+    await expect(options.filter({ hasText: /^server$/ })).toBeVisible();
+
+    await input.pressSequentially('w');
+    await expect(options).toHaveText(['web']);
+    await input.press('Tab');
+    await expect(input).toHaveValue(`${packages}/web/`);
+    await input.press('Enter');
+
+    await expect(page.getByTestId('folder-picker')).toHaveCount(0);
+    await expect(page.getByTestId('change-folder')).toContainText(`${packages}/web`);
+    await expect(page.getByTestId('conversation-folder').first()).toHaveText('web');
+
+    await page.getByTestId('new-conversation').click();
+    await expect(page.getByTestId('conversation-item')).toHaveCount(1);
+    await expect(page.getByTestId('change-folder')).toContainText(`${packages}/web`);
+    await page.getByTestId('sidebar-new-conversation').click();
+    await expect(page.getByTestId('change-folder')).toContainText(`${packages}/web`);
+  });
+
+  test('opens from the sidebar and reports a missing folder', async ({ page }) => {
+    await openChat(page);
+    await page.getByTestId('new-in-folder').click();
+    const input = page.getByTestId('folder-input');
+    await input.fill(`${packages}/missing-folder/x`);
+    await expect(page.getByTestId('folder-error')).toContainText('No such directory');
+    await input.fill(`${packages}/missing-folder`);
+    await input.press('Enter');
+    await expect(page.getByTestId('folder-error')).toContainText('No such directory');
+    await expect(page.getByTestId('folder-picker')).toBeVisible();
+    await input.press('Escape');
+    await expect(page.getByTestId('folder-picker')).toHaveCount(0);
+  });
 });

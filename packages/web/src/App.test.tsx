@@ -229,7 +229,9 @@ describe('App', () => {
     const confirm = vi.spyOn(window, 'confirm');
     await userEvent.click(button);
     expect(confirm).not.toHaveBeenCalled();
-    expect(ws?.sent.map((s) => JSON.parse(s) as unknown)).toEqual([{ type: 'new_conversation' }]);
+    expect(ws?.sent.map((s) => JSON.parse(s) as unknown)).toEqual([
+      { type: 'new_conversation', cwd: '/work' },
+    ]);
 
     act(() => {
       ws?.receive(ready('c2'));
@@ -246,8 +248,22 @@ describe('App', () => {
       ws?.receive({
         type: 'conversations',
         items: [
-          { id: 'c1', title: 'hi', createdAt: 1, lastActivity: Date.now(), state: 'idle' },
-          { id: 'c2', title: null, createdAt: 1, lastActivity: Date.now(), state: 'idle' },
+          {
+            id: 'c1',
+            title: 'hi',
+            cwd: '/work',
+            createdAt: 1,
+            lastActivity: Date.now(),
+            state: 'idle',
+          },
+          {
+            id: 'c2',
+            title: null,
+            cwd: '/work',
+            createdAt: 1,
+            lastActivity: Date.now(),
+            state: 'idle',
+          },
         ],
       });
       ws?.receive(ready('c1'));

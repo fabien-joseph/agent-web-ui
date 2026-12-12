@@ -1,10 +1,11 @@
 import type { ImageAttachment } from '@agent-web-ui/shared';
-import { useRef } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { requestNotificationPermission, useAttention } from './chat/useAttention.ts';
 import { useAutoScroll } from './chat/useAutoScroll.ts';
 import { useChat } from './chat/useChat.ts';
 import { Composer } from './components/Composer.tsx';
-import { ArrowDownIcon, PenIcon } from './components/icons.tsx';
+import { FolderPicker } from './components/FolderPicker.tsx';
+import { ArrowDownIcon, FolderIcon, PenIcon } from './components/icons.tsx';
 import { MessageList } from './components/MessageList.tsx';
 import { PlanPanel } from './components/PlanPanel.tsx';
 import { SettingsBar, SettingsNotices } from './components/SettingsBar.tsx';
@@ -19,6 +20,7 @@ export function App() {
     answerPermission,
     setSetting,
     newConversation,
+    listDirectories,
     openConversation,
     closeConversation,
   } = useChat();
@@ -49,6 +51,24 @@ export function App() {
           : 'ready'
         : 'wait';
   const agent = session?.agent;
+  const [picker, setPicker] = useState(false);
+  // The dialog ends when the new conversation shows up (or never starts, see onStart).
+  const [shownWhenOpened, setShownWhenOpened] = useState<string | null>(null);
+  const pickerOpen = picker && state.currentConversationId === shownWhenOpened;
+  if (picker && !pickerOpen) setPicker(false);
+  const cwd = session?.cwd;
+  const newHere = useCallback(() => {
+    newConversation(cwd);
+  }, [newConversation, cwd]);
+  const openPicker = () => {
+    setShownWhenOpened(state.currentConversationId);
+    setPicker(true);
+  };
+  const startInFolder = (path: string) => {
+    // The server does nothing for an empty conversation already in that folder.
+    if (state.items.length === 0 && path === cwd) setPicker(false);
+    else newConversation(path);
+  };
   useAttention(state);
   const onSend = (text: string, images: ImageAttachment[]) => {
     requestNotificationPermission();
@@ -68,7 +88,8 @@ export function App() {
         conversations={state.conversations}
         currentId={state.currentConversationId}
         disabled={connection !== 'open'}
-        onNew={newConversation}
+        onNew={newHere}
+        onNewInFolder={openPicker}
         onOpen={openConversation}
         onClose={closeConversation}
       />
@@ -94,7 +115,13 @@ export function App() {
                   >
                     Open the latest conversation
                   </button>
-                  <button type="button" className="btn btn-allow" onClick={newConversation}>
+                  <button
+                    type="button"
+                    className="btn btn-allow"
+                    onClick={() => {
+                      newConversation();
+                    }}
+                  >
                     New conversation
                   </button>
                 </div>
@@ -105,8 +132,17 @@ export function App() {
                 <div className="empty-agent">
                   {agent ? `${agent.name} ${agent.version}` : 'Unknown agent'}
                 </div>
-                <Tooltip content={session.cwd}>
-                  <div className="empty-cwd">{session.cwd}</div>
+                <Tooltip content="Change folder">
+                  <button
+                    type="button"
+                    className="empty-cwd-btn"
+                    data-testid="change-folder"
+                    aria-label={`Change folder (${session.cwd})`}
+                    onClick={openPicker}
+                  >
+                    <FolderIcon size={14} />
+                    <span className="empty-cwd">{session.cwd}</span>
+                  </button>
                 </Tooltip>
               </div>
             ) : (
@@ -156,7 +192,7 @@ export function App() {
                         data-testid="new-conversation"
                         aria-label="New conversation"
                         disabled={connection !== 'open' || session === null}
-                        onClick={newConversation}
+                        onClick={newHere}
                       >
                         <PenIcon size={14} />
                       </button>
@@ -173,6 +209,18 @@ export function App() {
           </div>
         </div>
       </main>
+      {pickerOpen ? (
+        <FolderPicker
+          initialPath={session?.cwd ?? ''}
+          directories={state.directories}
+          error={state.lastTurnError}
+          onList={listDirectories}
+          onStart={startInFolder}
+          onCancel={() => {
+            setPicker(false);
+          }}
+        />
+      ) : null}
     </div>
   );
 }

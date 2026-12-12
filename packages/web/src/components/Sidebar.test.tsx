@@ -13,10 +13,11 @@ const conv = (
   title: string | null,
   state: ConversationSummary['state'] = 'idle',
   ago = 0,
-): ConversationSummary => ({ id, title, createdAt: 0, lastActivity: NOW - ago, state });
+  cwd = '/home/me/project',
+): ConversationSummary => ({ id, title, cwd, createdAt: 0, lastActivity: NOW - ago, state });
 
 function setup(items: ConversationSummary[], currentId: string | null = 'a') {
-  const handlers = { onNew: vi.fn(), onOpen: vi.fn(), onClose: vi.fn() };
+  const handlers = { onNew: vi.fn(), onNewInFolder: vi.fn(), onOpen: vi.fn(), onClose: vi.fn() };
   render(<Sidebar conversations={items} currentId={currentId} {...handlers} />);
   return handlers;
 }
@@ -54,6 +55,20 @@ describe('Sidebar', () => {
     expect(items[0]).toHaveTextContent('5 min ago');
     expect(items[1]).not.toHaveAttribute('aria-current');
     expect(items[1]).toHaveTextContent('New conversation');
+  });
+
+  it('shows the folder of each conversation and opens the folder picker', async () => {
+    const handlers = setup([
+      conv('a', 'Fix bug', 'idle', 5 * 60_000),
+      conv('b', 'Other', 'idle', 0, '/srv/www/'),
+    ]);
+    const folders = screen.getAllByTestId('conversation-folder');
+    expect(folders.map((f) => f.textContent)).toEqual(['project', 'www']);
+    expect(nth(screen.getAllByTestId('conversation-item'), 0)).toHaveTextContent(
+      'project · 5 min ago',
+    );
+    await userEvent.click(screen.getByTestId('new-in-folder'));
+    expect(handlers.onNewInFolder).toHaveBeenCalledOnce();
   });
 
   it('shows the state of a conversation', () => {

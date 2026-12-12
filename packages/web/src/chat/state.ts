@@ -44,6 +44,13 @@ export interface SessionInfo {
   imagesSupported: boolean;
 }
 
+export interface DirectoryListing {
+  /** The path as resolved by the server. */
+  path: string;
+  entries: string[];
+  error?: string;
+}
+
 export interface ChatState {
   items: ChatItem[];
   nextId: number;
@@ -67,6 +74,11 @@ export interface ChatState {
   currentConversationId: string | null;
   /** Why the shown conversation went away; null while one is open. */
   closedReason: string | null;
+  /** Latest `list_directories` answers, keyed by the path that was requested. */
+  directories: Record<string, DirectoryListing>;
+  /** The latest `turn_error` (n counts them); cleared when a conversation is shown. */
+  lastTurnError: { n: number; text: string } | null;
+  turnErrorCount: number;
 }
 
 export type ChatAction =
@@ -91,6 +103,9 @@ export const initialChatState: ChatState = {
   conversations: [],
   currentConversationId: null,
   closedReason: null,
+  directories: {},
+  lastTurnError: null,
+  turnErrorCount: 0,
 };
 
 const STOP_NOTICES: Record<StopReason, string | null> = {
@@ -196,6 +211,7 @@ function reduceServer(state: ChatState, message: ServerMessage): ChatState {
         commands: [],
         currentConversationId: message.conversationId,
         closedReason: null,
+        lastTurnError: null,
         session: {
           agent: message.agent,
           cwd: message.cwd,
@@ -275,16 +291,29 @@ function reduceServer(state: ChatState, message: ServerMessage): ChatState {
         : push(next, (id) => ({ kind: 'notice', id, level: 'info', text }));
     }
     case 'turn_error':
-      return push(interruptTools({ ...state, turnActive: false }, 'error'), (id) => ({
-        kind: 'notice',
-        id,
-        level: 'error',
-        text: message.message,
-      }));
+      return push(
+        {
+          ...interruptTools({ ...state, turnActive: false }, 'error'),
+          turnErrorCount: state.turnErrorCount + 1,
+          lastTurnError: { n: state.turnErrorCount + 1, text: message.message },
+        },
+        (id) => ({
+          kind: 'notice',
+          id,
+          level: 'error',
+          text: message.message,
+        }),
+      );
     case 'setting_error':
       return { ...state, settingError: message.message, settingPending: false };
     case 'fatal_error':
       return { ...state, turnActive: false, fatalError: message.message };
+    case 'directories': {
+      const { request, path, entries, error } = message;
+      const listing: DirectoryListing =
+        error === undefined ? { path, entries } : { path, entries, error };
+      return { ...state, directories: { ...state.directories, [request]: listing } };
+    }
     case 'conversations':
       return { ...state, conversations: message.items };
     case 'conversation_closed':

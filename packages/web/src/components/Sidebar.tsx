@@ -1,7 +1,7 @@
 import type { ConversationSummary } from '@agent-web-ui/shared';
 import { useEffect, useState } from 'react';
 import { formatRelativeTime, MINUTE } from '../format.ts';
-import { CloseIcon, PenIcon, SidebarIcon } from './icons.tsx';
+import { CloseIcon, FolderIcon, PenIcon, SidebarIcon } from './icons.tsx';
 import { Tooltip } from './Tooltip.tsx';
 
 const SIDEBAR_STORAGE_KEY = 'agent-web-ui.sidebar';
@@ -30,11 +30,17 @@ function storeOpen(open: boolean): void {
   }
 }
 
+function folderName(cwd: string): string {
+  const trimmed = cwd.replace(/\/+$/, '');
+  return trimmed.slice(trimmed.lastIndexOf('/') + 1) || '/';
+}
+
 interface SidebarProps {
   conversations: ConversationSummary[];
   currentId: string | null;
   disabled?: boolean;
   onNew: () => void;
+  onNewInFolder: () => void;
   onOpen: (id: string) => void;
   onClose: (id: string) => void;
 }
@@ -44,6 +50,7 @@ export function Sidebar({
   currentId,
   disabled = false,
   onNew,
+  onNewInFolder,
   onOpen,
   onClose,
 }: SidebarProps) {
@@ -125,6 +132,21 @@ export function Sidebar({
               <PenIcon size={14} />
               <span>New conversation</span>
             </button>
+            <Tooltip content="New conversation in a folder…">
+              <button
+                type="button"
+                className="icon-btn"
+                aria-label="New conversation in a folder…"
+                data-testid="new-in-folder"
+                disabled={disabled}
+                onClick={() => {
+                  onNewInFolder();
+                  closeIfOverlay();
+                }}
+              >
+                <FolderIcon size={16} />
+              </button>
+            </Tooltip>
             <Tooltip content="Hide sidebar">
               <button
                 type="button"
@@ -164,6 +186,12 @@ export function Sidebar({
                         {conversation.title ?? 'New conversation'}
                       </span>
                       <span className="conv-time">
+                        <Tooltip content={conversation.cwd}>
+                          <span className="conv-folder" data-testid="conversation-folder">
+                            {folderName(conversation.cwd)}
+                          </span>
+                        </Tooltip>
+                        {' · '}
                         {formatRelativeTime(conversation.lastActivity, now)}
                       </span>
                     </span>

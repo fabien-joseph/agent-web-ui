@@ -16,6 +16,7 @@ import {
   withPrices,
   type ModelPrices,
 } from './model-prices/index.js';
+import { expandPath, listDirectories, resolveDirectory } from './directories.js';
 import { createStaticHandler } from './static-files.js';
 import { MAX_CLIENT_MESSAGE_BYTES, parseClientMessage } from './ws/client-message.js';
 import { isAllowedHost, isAllowedOrigin } from './ws/request-guard.js';
@@ -121,15 +122,15 @@ export function createApp(config: Config, options: AppOptions = {}): App {
     withPrices(settings, modelPrices);
 
   /** Starts a new agent session; the agent process is started if needed. */
-  async function startConversation(): Promise<Conversation> {
+  async function startConversation(cwd: string): Promise<Conversation> {
     const agent = await agents.get();
     const conversation = new Conversation(decorateSettings);
-    const session = await agent.newSession(config.cwd, conversation.handlers);
+    const session = await agent.newSession(cwd, conversation.handlers);
     conversation.start(session, {
       protocolVersion: PROTOCOL_VERSION,
       sessionId: session.id,
       agent: agent.info,
-      cwd: config.cwd,
+      cwd,
       settings: session.settings,
       capabilities: agent.capabilities,
     });
@@ -225,8 +226,8 @@ export function createApp(config: Config, options: AppOptions = {}): App {
       }
     };
 
-    const startAndRegister = async () => {
-      const next = await startConversation();
+    const startAndRegister = async (cwd = config.cwd) => {
+      const next = await startConversation(cwd);
       register(next);
       return next;
     };
@@ -239,20 +240,57 @@ export function createApp(config: Config, options: AppOptions = {}): App {
       const latest = [...conversations.values()]
         .filter((c) => c !== except && !c.attached)
         .sort((a, b) => b.summary.lastActivity - a.summary.lastActivity)[0];
-      return show(latest ? () => Promise.resolve(latest) : startAndRegister);
+      return show(latest ? () => Promise.resolve(latest) : () => startAndRegister());
     };
 
     /**
      * Shows an empty conversation (no message yet) that no other tab shows,
      * or starts one: empty conversations do not pile up in the list.
      */
-    const openEmpty = () => {
-      // Already on an empty conversation: nothing to do.
-      if (conversation?.summary.title === null) return Promise.resolve();
-      const empty = [...conversations.values()].find(
-        (c) => c.summary.title === null && !c.attached,
-      );
-      return show(empty ? () => Promise.resolve(empty) : startAndRegister);
+    const openEmpty = async (cwd = config.cwd) => {
+      const isEmptyIn = (c: Conversation) => c.summary.title === null && c.summary.cwd === cwd;
+      // Already on an empty conversation in that directory: nothing to do.
+      if (conversation && isEmptyIn(conversation)) return;
+      // Leaving an empty conversation for another directory: it is not kept.
+      const left = conversation?.summary.title === null ? conversation : null;
+      const empty = [...conversations.values()].find((c) => isEmptyIn(c) && !c.attached);
+      await show(empty ? () => Promise.resolve(empty) : () => startAndRegister(cwd));
+      if (left && left !== conversation && !left.attached) endConversation(left);
+    };
+
+    const newConversation = async (requested: string | undefined) => {
+      if (requested === undefined) return openEmpty();
+      let cwd: string;
+      try {
+        cwd = await resolveDirectory(requested, config.cwd);
+      } catch (error) {
+        send({
+          type: 'turn_error',
+          message: error instanceof Error ? error.message : String(error),
+        });
+        return;
+      }
+      await openEmpty(cwd);
+    };
+
+    const sendDirectories = async (request: string, hidden: boolean) => {
+      try {
+        const dir = await resolveDirectory(request === '' ? '~' : request, config.cwd);
+        send({
+          type: 'directories',
+          request,
+          path: dir,
+          entries: await listDirectories(dir, hidden),
+        });
+      } catch (error) {
+        send({
+          type: 'directories',
+          request,
+          path: expandPath(request, config.cwd),
+          entries: [],
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
     };
 
     listeners.add(send);
@@ -266,10 +304,12 @@ export function createApp(config: Config, options: AppOptions = {}): App {
       const message = isBinary ? null : parseClientMessage(rawDataToString(data));
       if (!message) {
         send({ type: 'turn_error', message: 'Invalid message' });
-      } else if (switching) {
+      } else if (switching && message.type !== 'list_directories') {
         send({ type: 'turn_error', message: 'The session is not ready yet' });
+      } else if (message.type === 'list_directories') {
+        void sendDirectories(message.path, message.hidden === true);
       } else if (message.type === 'new_conversation') {
-        void openEmpty();
+        void newConversation(message.cwd);
       } else if (message.type === 'open_conversation') {
         const target = conversations.get(message.conversationId);
         if (!target) {

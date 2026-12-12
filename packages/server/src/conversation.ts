@@ -96,6 +96,7 @@ export class Conversation {
     return {
       id: this.id,
       title: this.title,
+      cwd: this.ready?.cwd ?? '',
       createdAt: this.createdAt,
       lastActivity: this.lastActivity,
       state: !this.turnRunning
@@ -136,7 +137,9 @@ export class Conversation {
   handle(
     message: Exclude<
       ClientMessage,
-      { type: 'new_conversation' | 'open_conversation' | 'close_conversation' }
+      {
+        type: 'new_conversation' | 'open_conversation' | 'close_conversation' | 'list_directories';
+      }
     >,
   ): void {
     switch (message.type) {

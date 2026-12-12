@@ -121,6 +121,7 @@ describe('useAttention, other conversations', () => {
   const summary = (id: string, state: ConversationSummary['state']): ConversationSummary => ({
     id,
     title: `Title ${id}`,
+    cwd: '/w',
     createdAt: 1,
     lastActivity: 1,
     state,

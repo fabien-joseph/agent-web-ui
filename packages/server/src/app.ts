@@ -282,11 +282,11 @@ export function createApp(config: Config, options: AppOptions = {}): App {
      * or starts one: empty conversations do not pile up in the list.
      */
     const openEmpty = async (cwd = config.cwd) => {
-      const isEmptyIn = (c: Conversation) => c.summary.title === null && c.summary.cwd === cwd;
+      const isEmptyIn = (c: Conversation) => c.isEmpty && c.summary.cwd === cwd;
       // Already on an empty conversation in that directory: nothing to do.
       if (conversation && isEmptyIn(conversation)) return;
       // Leaving an empty conversation for another directory: it is not kept.
-      const left = conversation?.summary.title === null ? conversation : null;
+      const left = conversation?.isEmpty === true ? conversation : null;
       const empty = [...conversations.values()].find((c) => isEmptyIn(c) && !c.attached);
       await show(empty ? () => Promise.resolve(empty) : () => startAndRegister(cwd));
       if (left && left !== conversation && !left.attached) endConversation(left);
@@ -299,7 +299,7 @@ export function createApp(config: Config, options: AppOptions = {}): App {
         cwd = await resolveDirectory(requested, config.cwd);
       } catch (error) {
         send({
-          type: 'turn_error',
+          type: 'request_error',
           message: error instanceof Error ? error.message : String(error),
         });
         return;
@@ -321,7 +321,7 @@ export function createApp(config: Config, options: AppOptions = {}): App {
         send({ type: 'past_sessions', supported, items: supported ? await pastSessions() : [] });
       } catch (error) {
         send({
-          type: 'turn_error',
+          type: 'request_error',
           message: `Cannot list past sessions: ${error instanceof Error ? error.message : String(error)}`,
         });
       }
@@ -349,7 +349,7 @@ export function createApp(config: Config, options: AppOptions = {}): App {
       await show(
         () => load,
         (message) => ({
-          type: 'turn_error',
+          type: 'request_error',
           message: message === SESSION_GONE ? message : `Cannot resume the session: ${message}`,
         }),
       );
@@ -391,7 +391,7 @@ export function createApp(config: Config, options: AppOptions = {}): App {
     ws.on('message', (data, isBinary) => {
       const message = isBinary ? null : parseClientMessage(rawDataToString(data));
       if (!message) {
-        send({ type: 'turn_error', message: 'Invalid message' });
+        send({ type: 'request_error', message: 'Invalid message' });
       } else if (
         switching &&
         message.type !== 'list_directories' &&
@@ -399,7 +399,7 @@ export function createApp(config: Config, options: AppOptions = {}): App {
         message.type !== 'rename_conversation' &&
         message.type !== 'search_files'
       ) {
-        send({ type: 'turn_error', message: 'The session is not ready yet' });
+        send({ type: 'request_error', message: 'The session is not ready yet' });
       } else if (message.type === 'search_files') {
         void sendFiles(message.query);
       } else if (message.type === 'list_past_sessions') {
@@ -413,7 +413,7 @@ export function createApp(config: Config, options: AppOptions = {}): App {
       } else if (message.type === 'open_conversation') {
         const target = conversations.get(message.conversationId);
         if (!target) {
-          send({ type: 'turn_error', message: 'This conversation no longer exists' });
+          send({ type: 'request_error', message: 'This conversation no longer exists' });
         } else if (target !== conversation) {
           void show(() => Promise.resolve(target));
         }
@@ -430,7 +430,7 @@ export function createApp(config: Config, options: AppOptions = {}): App {
         endConversation(target);
         if (wasShown) void openLatest(target);
       } else if (!conversation) {
-        send({ type: 'turn_error', message: 'No conversation is open' });
+        send({ type: 'request_error', message: 'No conversation is open' });
       } else {
         conversation.handle(message);
       }

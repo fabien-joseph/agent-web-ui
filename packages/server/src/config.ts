@@ -105,7 +105,8 @@ export function parseCli(argv: readonly string[], env: NodeJS.ProcessEnv): Cli {
       webRoot: env.WEB_ROOT ?? defaultWebRoot,
       extraOrigins: (env.EXTRA_ALLOWED_ORIGINS ?? '')
         .split(',')
-        .map((origin) => origin.trim())
+        // Compared with the browser's Origin header: lowercase, no trailing slash.
+        .map((origin) => origin.trim().toLowerCase().replace(/\/+$/, ''))
         .filter((origin) => origin !== ''),
       debug: values.debug === true || env.AGENT_WEB_UI_DEBUG === '1',
     },

@@ -294,6 +294,10 @@ export function Sidebar({
                           <ConversationTitle
                             title={conversation.title}
                             onEdit={() => {
+                              // Narrow screens: the first click already opened the
+                              // conversation and closed the overlay; renaming there
+                              // goes through the pencil action or F2.
+                              if (!current && !isWide()) return;
                               setEditingId(conversation.id);
                             }}
                           />

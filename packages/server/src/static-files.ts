@@ -1,4 +1,5 @@
 import { createReadStream } from 'node:fs';
+import { pipeline } from 'node:stream';
 import { stat } from 'node:fs/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import path from 'node:path';
@@ -77,7 +78,9 @@ export function createStaticHandler(root: string) {
       res.end();
       return;
     }
-    createReadStream(target).pipe(res);
+    // A read error (e.g. the file removed by a rebuild meanwhile) must not
+    // crash the server: pipeline destroys both streams instead.
+    pipeline(createReadStream(target), res, () => undefined);
   };
 }
 

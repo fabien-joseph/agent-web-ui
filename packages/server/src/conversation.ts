@@ -68,15 +68,31 @@ export class Conversation {
   private ready: ReadyMessage | null = null;
   private view: ConversationView | null = null;
   private readonly history: ServerMessage[] = [];
-  private turnRunning = false;
+  /** A prompt was sent and the agent has not answered the last one yet. */
+  private turnActive = false;
+  /** Prompts received and not yet sent (checks pending, queued). */
+  private preparing = 0;
+  /** Prompts are checked then sent one at a time, in the order received. */
+  private promptQueue: Promise<void> = Promise.resolve();
+  /** Stop was clicked: prompts numbered up to this one are not sent. */
+  private cancelledUpTo = 0;
   /** Number of the last prompt sent: only its end ends the turn (ADR 0011). */
   private lastPrompt = 0;
   /** Prompts received, including those still being checked. */
   private promptCount = 0;
+
+  /** Busy: a turn runs or a prompt is about to be sent (settings are locked). */
+  private get turnRunning(): boolean {
+    return this.turnActive || this.preparing > 0;
+  }
   private ended = false;
   private nextPermissionId = 1;
   /** True while a past session's history is being replayed. */
   private replaying = false;
+  /** The last replayed event was part of a user message (its chunks are merged). */
+  private inUserMessage = false;
+  /** The title the agent gave a resumed session. */
+  private agentTitle: string | null = null;
   private readonly pendingPermissions = new Map<string, (decision: PermissionDecision) => void>();
   /** The requests behind `pendingPermissions`, to know what an answer grants. */
   private readonly permissionRequests = new Map<string, PermissionRequest>();
@@ -87,6 +103,7 @@ export class Conversation {
       if (event.type === 'user_message_chunk') {
         this.replayUserMessage(event.text ?? '', event.image);
       } else {
+        this.inUserMessage = false;
         this.emit({ type: 'agent_event', event });
       }
     },
@@ -112,7 +129,25 @@ export class Conversation {
   start(session: AgentSession, ready: Omit<ReadyMessage, 'type' | 'conversationId'>): void {
     this.session = session;
     this.ready = { type: 'session_ready', conversationId: this.id, ...ready };
+    if (this.replaying && this.history.some((m) => m.type === 'user_prompt')) {
+      // The replayed history has no turn ends: the last turn is over.
+      this.history.push({ type: 'turn_end', stopReason: 'end_turn' });
+      if (!this.named) this.title ??= this.automaticTitle();
+    }
     this.replaying = false;
+    this.inUserMessage = false;
+  }
+
+  /** No message yet (a fresh conversation, not a resumed one with history). */
+  get isEmpty(): boolean {
+    return !this.history.some((m) => m.type === 'user_prompt');
+  }
+
+  /** The agent's title for a resumed session, else the start of the first message. */
+  private automaticTitle(): string | null {
+    if (this.agentTitle) return this.agentTitle;
+    const first = this.history.find((m) => m.type === 'user_prompt');
+    return first ? titleOf(first.text, first.images?.length ?? 0) : null;
   }
 
   /**
@@ -121,19 +156,25 @@ export class Conversation {
    */
   prepareResume(past: { title: string | null; updatedAt: string | null }): void {
     this.replaying = true;
-    if (past.title) this.title = titleOf(past.title, 0);
+    if (past.title) {
+      this.agentTitle = titleOf(past.title, 0);
+      this.title = this.agentTitle;
+    }
     const updatedAt = past.updatedAt ? Date.parse(past.updatedAt) : NaN;
     if (!Number.isNaN(updatedAt)) this.lastActivity = updatedAt;
   }
 
   /** A replayed user message arrives in chunks: consecutive ones form one prompt. */
   private replayUserMessage(text: string, image: ImageAttachment | undefined): void {
+    // Only replayed history is expected; an echo of a live prompt is ignored.
+    if (!this.replaying) return;
     const last = this.history.at(-1);
-    if (last?.type === 'user_prompt') {
+    if (this.inUserMessage && last?.type === 'user_prompt') {
       last.text += text;
       if (image) last.images = [...(last.images ?? []), image];
       return;
     }
+    this.inUserMessage = true;
     this.emit({ type: 'user_prompt', text, ...(image ? { images: [image] } : {}) });
   }
 
@@ -160,8 +201,8 @@ export class Conversation {
     const name = title.replace(/\s+/g, ' ').trim().slice(0, MAX_TITLE_LENGTH);
     if (name === '') {
       this.named = false;
-      const first = this.history.find((m) => m.type === 'user_prompt');
-      this.title = first ? titleOf(first.text, first.images?.length ?? 0) : null;
+      this.title = this.automaticTitle();
+      if (this.title !== null) void this.session?.setTitle(this.title).catch(() => undefined);
     } else {
       this.named = true;
       this.title = name;
@@ -202,11 +243,25 @@ export class Conversation {
 
   handle(message: ConversationMessage): void {
     switch (message.type) {
-      case 'prompt':
-        void this.prompt(message.text, message.images ?? [], message.files ?? []);
+      case 'prompt': {
+        const number = ++this.promptCount;
+        this.preparing++;
+        const { text, images = [], files = [] } = message;
+        this.promptQueue = this.promptQueue
+          .then(() => this.prompt(number, text, images, files))
+          .catch(() => undefined)
+          .finally(() => {
+            this.preparing--;
+            queueMicrotask(() => {
+              this.onChange();
+            });
+          });
         break;
+      }
       case 'cancel':
-        if (this.turnRunning) {
+        // Prompts not sent yet are dropped; the running turn is cancelled.
+        this.cancelledUpTo = this.promptCount;
+        if (this.turnActive) {
           void this.session?.cancel().catch(() => undefined);
         }
         break;
@@ -326,41 +381,41 @@ export class Conversation {
     this.history.push(message);
   }
 
-  private async prompt(text: string, images: ImageAttachment[], files: string[]): Promise<void> {
+  private async prompt(
+    number: number,
+    text: string,
+    images: ImageAttachment[],
+    files: string[],
+  ): Promise<void> {
     const session = this.session;
     if (!session || this.ended) {
-      this.sendNow({ type: 'turn_error', message: 'The session is not ready yet' });
+      this.sendNow({ type: 'request_error', message: 'The session is not ready yet' });
       return;
     }
     const refused = refusedCommand(text);
     if (refused !== null) {
-      this.sendNow({ type: 'turn_error', message: refused });
+      this.sendNow({ type: 'request_error', message: refused });
       return;
     }
     if (images.length > 0 && this.ready?.capabilities.images !== true) {
-      this.sendNow({ type: 'turn_error', message: 'This agent does not accept images' });
+      this.sendNow({ type: 'request_error', message: 'This agent does not accept images' });
       return;
     }
-    const number = ++this.promptCount;
-    // Busy from now on (settings cannot change while the files are checked).
-    const wasRunning = this.turnRunning;
-    this.turnRunning = true;
     const cwd = this.ready?.cwd ?? '';
     const resolved = await Promise.all(files.map((file) => resolveFileInside(cwd, file)));
     const missing = files.filter((_, i) => resolved[i] === null);
     if (missing.length > 0) {
-      // Unless another prompt started meanwhile.
-      if (this.promptCount === number) this.turnRunning = wasRunning;
-      this.sendNow({ type: 'turn_error', message: `File not found: ${missing.join(', ')}` });
+      this.sendNow({ type: 'request_error', message: `File not found: ${missing.join(', ')}` });
       return;
     }
-    // The conversation may have ended while the files were checked.
+    // Ended, or stopped by the user, while the files were checked.
     // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
-    if (this.ended) return;
+    if (this.ended || number <= this.cancelledUpTo) return;
     // Sent during a turn, it redirects the agent: the running turn is
     // cancelled by the agent, and its pending permission requests refused.
-    if (wasRunning) this.dismissPermissions();
+    if (this.turnActive) this.dismissPermissions();
     this.lastPrompt = number;
+    this.turnActive = true;
     this.emit({
       type: 'user_prompt',
       text,
@@ -371,12 +426,12 @@ export class Conversation {
     session.prompt(text, images, links).then(
       (stopReason) => {
         if (number !== this.lastPrompt) return;
-        this.turnRunning = false;
+        this.turnActive = false;
         this.emit({ type: 'turn_end', stopReason });
       },
       (error: unknown) => {
         if (number !== this.lastPrompt) return;
-        this.turnRunning = false;
+        this.turnActive = false;
         this.emit({
           type: 'turn_error',
           message: error instanceof Error ? error.message : String(error),

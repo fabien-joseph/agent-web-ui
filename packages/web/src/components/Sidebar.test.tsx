@@ -287,6 +287,23 @@ describe('renaming a conversation', () => {
     expect(screen.getByTestId('rename-input')).toBeInTheDocument();
   });
 
+  it('does not rename on double-click of another row on a narrow screen', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: false,
+      media: query,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
+    try {
+      setup([conv('a', 'Current'), conv('b', 'Other')], 'a');
+      const other = screen.getByText('Other');
+      await userEvent.dblClick(other);
+      expect(screen.queryByTestId('rename-input')).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('sends an empty title to go back to the automatic one', async () => {
     const h = setup([conv('a', 'Old')]);
     await userEvent.click(screen.getByTestId('rename-conversation'));

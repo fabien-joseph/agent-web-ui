@@ -87,6 +87,11 @@ export type ServerMessage =
    * known.
    */
   | { type: 'grants'; items: SessionGrant[] }
+  /**
+   * A request could not be done (invalid message, missing file, unknown
+   * conversation…). Unlike `turn_error`, a running turn goes on.
+   */
+  | { type: 'request_error'; message: string }
   /** Answer to `search_files`: relative paths, best match first. */
   | { type: 'files'; query: string; entries: string[] }
   | { type: 'agent_event'; event: AgentEvent }

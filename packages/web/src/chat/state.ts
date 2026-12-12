@@ -329,6 +329,16 @@ function reduceServer(state: ChatState, message: ServerMessage): ChatState {
           text: message.message,
         }),
       );
+    case 'request_error':
+      // A refused request: shown like an error, but a running turn goes on.
+      return push(
+        {
+          ...state,
+          turnErrorCount: state.turnErrorCount + 1,
+          lastTurnError: { n: state.turnErrorCount + 1, text: message.message },
+        },
+        (id) => ({ kind: 'notice', id, level: 'error', text: message.message }),
+      );
     case 'setting_error':
       return { ...state, settingError: message.message, settingPending: false };
     case 'fatal_error':

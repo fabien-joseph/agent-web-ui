@@ -48,7 +48,7 @@ describe('parseCli', () => {
 
   it('reads extra allowed origins', () => {
     const config = run([], {
-      EXTRA_ALLOWED_ORIGINS: 'http://127.0.0.1:5173, http://localhost:5173,',
+      EXTRA_ALLOWED_ORIGINS: 'http://127.0.0.1:5173, http://LocalHost:5173/,',
     });
     expect(config.extraOrigins).toEqual(['http://127.0.0.1:5173', 'http://localhost:5173']);
   });

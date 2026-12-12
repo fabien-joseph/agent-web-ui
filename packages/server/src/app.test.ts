@@ -212,7 +212,7 @@ describe('server (with the mock agent)', () => {
         text: 'look',
         images: [{ mimeType: 'image/png', data: 'iVBORw0KGgo=' }],
       });
-      await expect(client.next('turn_error')).resolves.toMatchObject({
+      await expect(client.next('request_error')).resolves.toMatchObject({
         message: 'This agent does not accept images',
       });
       client.ws.close();
@@ -229,7 +229,7 @@ describe('server (with the mock agent)', () => {
     expect(update.commands.map((c) => c.name)).toEqual(['usage', 'review', 'compact']);
 
     client.send({ type: 'prompt', text: '/allow-all on' });
-    await expect(client.next('turn_error')).resolves.toMatchObject({
+    await expect(client.next('request_error')).resolves.toMatchObject({
       message: '/allow-all is disabled here: it would let the agent act without asking.',
     });
     expect(client.messages.some((m) => m.type === 'user_prompt')).toBe(false);
@@ -384,7 +384,7 @@ describe('server (with the mock agent)', () => {
 
     // A closed conversation cannot be resumed.
     client.send({ type: 'open_conversation', conversationId: second.conversationId });
-    await expect(client.next('turn_error')).resolves.toMatchObject({
+    await expect(client.next('request_error')).resolves.toMatchObject({
       message: 'This conversation no longer exists',
     });
     client.ws.close();
@@ -420,7 +420,7 @@ describe('server (with the mock agent)', () => {
     expect(list.map((c) => c.cwd)).toEqual([sub]);
 
     client.send({ type: 'new_conversation', cwd: path.join(dir, 'missing') });
-    await expect(client.next('turn_error')).resolves.toMatchObject({
+    await expect(client.next('request_error')).resolves.toMatchObject({
       message: expect.stringContaining('No such directory') as unknown,
     });
     client.ws.close();
@@ -459,7 +459,7 @@ describe('server (with the mock agent)', () => {
     expect(list.find((c) => c.title === 'hello')?.id).toBe(resumed.conversationId);
 
     client.send({ type: 'resume_session', sessionId: 'unknown' });
-    await expect(client.next('turn_error')).resolves.toMatchObject({
+    await expect(client.next('request_error')).resolves.toMatchObject({
       message: 'This session no longer exists',
     });
     client.ws.close();
@@ -483,7 +483,7 @@ describe('server (with the mock agent)', () => {
     });
 
     client.send({ type: 'prompt', text: 'look at @src/main.ts', files: ['../outside.ts'] });
-    await expect(client.next('turn_error')).resolves.toMatchObject({
+    await expect(client.next('request_error')).resolves.toMatchObject({
       message: 'File not found: ../outside.ts',
     });
 
@@ -584,7 +584,7 @@ describe('server (with the mock agent)', () => {
     const other = await client.next('session_ready');
 
     client.send({ type: 'resume_session', sessionId: 'unknown' });
-    await expect(client.next('turn_error')).resolves.toMatchObject({
+    await expect(client.next('request_error')).resolves.toMatchObject({
       message: 'This session no longer exists',
     });
     // Still on the same conversation.
@@ -633,6 +633,51 @@ describe('server (with the mock agent)', () => {
     client.ws.close();
   });
 
+  it('sends prompts in the order received, and drops those stopped before sending', async () => {
+    const dir = realpathSync(mkdtempSync(path.join(tmpdir(), 'agent-web-ui-order-')));
+    writeFileSync(path.join(dir, 'a.ts'), '');
+    const { port } = await startApp();
+    const client = connect(port);
+    await client.next('session_ready');
+    client.send({ type: 'new_conversation', cwd: dir });
+    await client.next('session_ready');
+
+    // The first one waits for its file check: it must still go first.
+    client.send({ type: 'prompt', text: 'first @a.ts', files: ['a.ts'] });
+    client.send({ type: 'prompt', text: 'second' });
+    await expect(client.next('user_prompt')).resolves.toMatchObject({ text: 'first @a.ts' });
+    await expect(client.next('user_prompt')).resolves.toMatchObject({ text: 'second' });
+    await client.next('turn_end');
+
+    // Stop right after sending: the prompt is not sent at all.
+    client.send({ type: 'prompt', text: 'third @a.ts', files: ['a.ts'] });
+    client.send({ type: 'cancel' });
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(client.messages.some((m) => m.type === 'user_prompt')).toBe(false);
+    // Not left busy either.
+    await client.nextList((items) => items.length > 0 && items.every((c) => c.state === 'idle'));
+    client.ws.close();
+  });
+
+  it('ends the replayed turn of a resumed session, which is not taken for an empty one', async () => {
+    const { port } = await startApp();
+    const client = connect(port);
+    const first = await client.next('session_ready');
+    client.send({ type: 'prompt', text: 'hello' });
+    await client.next('turn_end');
+    client.send({ type: 'close_conversation', conversationId: first.conversationId });
+    await client.next('session_ready');
+    client.send({ type: 'resume_session', sessionId: first.sessionId });
+    const resumed = await client.next('session_ready');
+    await client.next('user_prompt');
+    // The browser must not stay on "Agent is working".
+    await expect(client.next('turn_end')).resolves.toMatchObject({ stopReason: 'end_turn' });
+    client.send({ type: 'new_conversation' });
+    const fresh = await client.next('session_ready');
+    expect(fresh.conversationId).not.toBe(resumed.conversationId);
+    client.ws.close();
+  });
+
   it('reuses an empty conversation instead of piling them up', async () => {
     const { port } = await startApp();
     const a = connect(port);
@@ -678,7 +723,7 @@ describe('server (with the mock agent)', () => {
       reason: 'This conversation was closed.',
     });
     a.send({ type: 'prompt', text: 'hello' });
-    await expect(a.next('turn_error')).resolves.toMatchObject({
+    await expect(a.next('request_error')).resolves.toMatchObject({
       message: 'No conversation is open',
     });
     a.ws.close();
@@ -758,8 +803,8 @@ describe('server (with the mock agent)', () => {
     const client = connect(port);
     await client.next('session_ready');
     client.send({ type: 'shutdown' });
-    await expect(client.next('turn_error')).resolves.toEqual({
-      type: 'turn_error',
+    await expect(client.next('request_error')).resolves.toEqual({
+      type: 'request_error',
       message: 'Invalid message',
     });
     client.ws.close();

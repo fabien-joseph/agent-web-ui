@@ -4,8 +4,8 @@ A local web chat UI for coding agents that speak the
 [Agent Client Protocol (ACP)](https://agentclientprotocol.com), starting with
 [GitHub Copilot CLI](https://docs.github.com/en/copilot/reference/copilot-cli-reference/acp-server).
 
-> **Status: early work in progress.** Chat streaming and action approval work against the bundled
-> mock agent; not yet tested with a real agent.
+> **Status: early version.** Streaming chat and action approval work with GitHub Copilot CLI
+> (tested with version 1.0.124 in WSL). Expect rough edges.
 
 ## How it works
 
@@ -26,15 +26,53 @@ Browser  ──WebSocket──▶  agent-web-ui server  ──stdio (ACP)──�
 It is designed to run inside WSL and be opened from a browser on Windows through WSL2's localhost forwarding,
 but it works on any Linux or macOS machine.
 
-### Planned for v1
+### Features
 
 - Chat with streamed responses and Markdown rendering (code blocks, diffs)
-- Approve or reject each action the agent requests
+- Tool calls and the agent's reasoning shown as they happen
+- Approve or reject each action the agent asks permission for; stop a turn at any time
 
 ## Requirements
 
 - Node.js 22.12 or later
-- An ACP agent, for example GitHub Copilot CLI, installed and signed in
+- An ACP agent, for example GitHub Copilot CLI, installed and signed in (`copilot` must be on your `PATH`)
+
+## Installation
+
+There is no npm package yet: install from a clone. In WSL (or any Linux/macOS shell):
+
+```sh
+git clone https://github.com/fabien-joseph/agent-web-ui.git
+cd agent-web-ui
+npm ci
+npm run build
+npm link -w packages/server   # puts the `agent-web-ui` command on your PATH
+```
+
+To update: `git pull && npm ci && npm run build`. To uninstall: `npm rm -g agent-web-ui`.
+
+## Usage
+
+```sh
+cd ~/dev/my-project
+agent-web-ui
+```
+
+Then open <http://localhost:7420> (from Windows too, when running in WSL). The agent works in the
+current directory, and starts when the page opens. Stop the server with Ctrl+C.
+
+```
+agent-web-ui [options] [-- <agent command>...]
+
+  -C, --cwd <dir>    Working directory of the agent (default: current directory)
+  -p, --port <port>  HTTP port, always bound to 127.0.0.1 (default: 7420)
+      --debug        Log a summary of every ACP message
+  -h, --help         Show this help
+  -v, --version      Show the version
+```
+
+The agent command defaults to `copilot --acp --stdio`. Anything after `--` replaces it, for example
+`agent-web-ui -- copilot --acp --stdio --model gpt-5`. Each browser tab is a separate agent session.
 
 ## Development
 
@@ -58,6 +96,8 @@ real agent account is needed for development or tests.
 
 ### Configuration
 
+Environment variables (command-line options take precedence):
+
 | Variable                | Default                 | Description                                                            |
 | ----------------------- | ----------------------- | ---------------------------------------------------------------------- |
 | `PORT`                  | `7420`                  | HTTP port (always bound to `127.0.0.1`)                                |
@@ -67,8 +107,7 @@ real agent account is needed for development or tests.
 | `EXTRA_ALLOWED_ORIGINS` | _(none)_                | Comma-separated extra origins allowed to open the WebSocket (dev only) |
 | `AGENT_WEB_UI_DEBUG`    | _(unset)_               | Set to `1` to log a summary of every ACP message (prefix `[acp]`)      |
 
-The agent command can also be given as arguments, which take precedence over `AGENT_COMMAND`:
-`npm start -- node path/to/agent.js` or `agent-web-ui -- node path/to/agent.js`.
+With `npm start`, options go after an extra `--`: `npm start -- --cwd ~/dev -- node path/to/agent.js`.
 
 ## Repository layout
 

@@ -27,6 +27,7 @@ async function startApp(agentArgs: string[] = [MOCK_AGENT]) {
     cwd: process.cwd(),
     webRoot,
     extraOrigins: [],
+    debug: false,
   };
   process.env.MOCK_AGENT_DELAY_MS = '0';
   const app = createApp(config, { log: () => undefined });

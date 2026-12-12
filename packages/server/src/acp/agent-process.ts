@@ -1,0 +1,258 @@
+import { spawn } from 'node:child_process';
+import { Readable, Writable } from 'node:stream';
+import {
+  client,
+  methods,
+  ndJsonStream,
+  PROTOCOL_VERSION,
+  type ClientConnection,
+  type RequestPermissionResponse,
+} from '@agentclientprotocol/sdk';
+import type {
+  AgentEvent,
+  PermissionDecision,
+  PermissionRequest,
+  StopReason,
+} from '@agent-web-ui/shared';
+import { toAgentEvent, toPermissionRequest, toStopReason } from './mapping.js';
+
+export interface AgentLaunchOptions {
+  command: string;
+  args: readonly string[];
+  /** Working directory of the agent process. */
+  cwd: string;
+  env?: NodeJS.ProcessEnv;
+  /** Receives the agent's stderr, line by line. */
+  onLog?: (line: string) => void;
+  /** Maximum time to wait for the `initialize` response. Default: 60 s. */
+  initTimeoutMs?: number;
+}
+
+export interface SessionHandlers {
+  onEvent: (event: AgentEvent) => void;
+  /**
+   * Must resolve with the user's decision. `signal` aborts when the turn is
+   * cancelled or the agent goes away: the UI should then dismiss the request.
+   */
+  onPermissionRequest: (
+    request: PermissionRequest,
+    signal: AbortSignal,
+  ) => Promise<PermissionDecision>;
+}
+
+export interface AgentSession {
+  readonly id: string;
+  /** Sends a user message; resolves when the turn ends. */
+  prompt(text: string): Promise<StopReason>;
+  /** Cancels the running turn. Pending permission requests are dismissed. */
+  cancel(): Promise<void>;
+}
+
+export interface AgentExit {
+  code: number | null;
+  signal: NodeJS.Signals | null;
+}
+
+export interface AgentProcess {
+  readonly info: { name: string; version: string } | null;
+  newSession(cwd: string, handlers: SessionHandlers): Promise<AgentSession>;
+  /** Resolves when the agent process has exited. */
+  readonly exited: Promise<AgentExit>;
+  /** Stops the agent (closes stdin, then kills it if it does not exit). */
+  stop(): Promise<AgentExit>;
+}
+
+export class AgentStartError extends Error {}
+
+interface SessionEntry {
+  handlers: SessionHandlers;
+  pendingPermissions: Set<AbortController>;
+}
+
+const STOP_TIMEOUT_MS = 3000;
+const DEFAULT_INIT_TIMEOUT_MS = 60_000;
+
+/** Spawns an ACP agent over stdio and runs the `initialize` handshake. */
+export async function startAgent(options: AgentLaunchOptions): Promise<AgentProcess> {
+  const child = spawn(options.command, [...options.args], {
+    cwd: options.cwd,
+    env: options.env ?? process.env,
+    stdio: ['pipe', 'pipe', 'pipe'],
+  });
+
+  const spawned = new Promise<void>((resolve, reject) => {
+    child.once('spawn', resolve);
+    child.once('error', (error) => {
+      reject(new AgentStartError(`Cannot start agent "${options.command}": ${error.message}`));
+    });
+  });
+  const exited = new Promise<AgentExit>((resolve) => {
+    child.once('exit', (code, signal) => {
+      resolve({ code, signal });
+    });
+  });
+
+  await spawned;
+
+  if (options.onLog) {
+    forwardLines(child.stderr, options.onLog);
+  } else {
+    child.stderr.resume();
+  }
+
+  const sessions = new Map<string, SessionEntry>();
+
+  const connection: ClientConnection = client({ name: 'agent-web-ui' })
+    .onNotification(methods.client.session.update, ({ params }) => {
+      const event = toAgentEvent(params.update);
+      if (event) {
+        sessions.get(params.sessionId)?.handlers.onEvent(event);
+      }
+    })
+    .onRequest(
+      methods.client.session.requestPermission,
+      async ({ params, signal }): Promise<RequestPermissionResponse> => {
+        const session = sessions.get(params.sessionId);
+        if (!session) {
+          return { outcome: { outcome: 'cancelled' } };
+        }
+        const controller = new AbortController();
+        const abort = () => {
+          controller.abort();
+        };
+        signal.addEventListener('abort', abort, { once: true });
+        session.pendingPermissions.add(controller);
+        try {
+          const decision = await Promise.race([
+            session.handlers.onPermissionRequest(toPermissionRequest(params), controller.signal),
+            aborted(controller.signal),
+          ]);
+          return decision === null || controller.signal.aborted
+            ? { outcome: { outcome: 'cancelled' } }
+            : { outcome: { outcome: 'selected', optionId: decision.optionId } };
+        } finally {
+          signal.removeEventListener('abort', abort);
+          session.pendingPermissions.delete(controller);
+        }
+      },
+    )
+    .connect(
+      ndJsonStream(
+        Writable.toWeb(child.stdin) as WritableStream<Uint8Array>,
+        Readable.toWeb(child.stdout) as ReadableStream<Uint8Array>,
+      ),
+    );
+
+  void exited.then(({ code, signal }) => {
+    for (const session of sessions.values()) {
+      for (const pending of session.pendingPermissions) pending.abort();
+    }
+    connection.close(new Error(`Agent exited (code ${String(code)}, signal ${String(signal)})`));
+  });
+
+  const stop = async (): Promise<AgentExit> => {
+    if (child.exitCode === null && child.signalCode === null) {
+      child.stdin.end();
+      const timer = setTimeout(() => child.kill('SIGTERM'), STOP_TIMEOUT_MS);
+      const exit = await exited;
+      clearTimeout(timer);
+      return exit;
+    }
+    return exited;
+  };
+
+  let info: AgentProcess['info'];
+  try {
+    const timeoutMs = options.initTimeoutMs ?? DEFAULT_INIT_TIMEOUT_MS;
+    const timeout = AbortSignal.timeout(timeoutMs);
+    const init = await connection.agent
+      .request(
+        methods.agent.initialize,
+        {
+          protocolVersion: PROTOCOL_VERSION,
+          clientCapabilities: {},
+          clientInfo: { name: 'agent-web-ui', version: '0.0.0' },
+        },
+        { cancellationSignal: timeout, stopWaitingOnCancel: true },
+      )
+      .catch((error: unknown) => {
+        throw timeout.aborted
+          ? new AgentStartError(`Agent did not answer "initialize" within ${String(timeoutMs)} ms`)
+          : error;
+      });
+    if (init.protocolVersion !== PROTOCOL_VERSION) {
+      throw new AgentStartError(
+        `Unsupported ACP protocol version ${String(init.protocolVersion)} (expected ${String(PROTOCOL_VERSION)})`,
+      );
+    }
+    info = init.agentInfo ? { name: init.agentInfo.name, version: init.agentInfo.version } : null;
+  } catch (error) {
+    await stop();
+    throw error instanceof AgentStartError
+      ? error
+      : new AgentStartError(`Agent initialization failed: ${errorMessage(error)}`);
+  }
+
+  return {
+    info,
+    exited,
+    stop,
+    async newSession(cwd, handlers) {
+      const { sessionId } = await connection.agent.request(methods.agent.session.new, {
+        cwd,
+        mcpServers: [],
+      });
+      const entry: SessionEntry = { handlers, pendingPermissions: new Set() };
+      sessions.set(sessionId, entry);
+      return {
+        id: sessionId,
+        async prompt(text) {
+          const response = await connection.agent.request(methods.agent.session.prompt, {
+            sessionId,
+            prompt: [{ type: 'text', text }],
+          });
+          return toStopReason(response.stopReason);
+        },
+        async cancel() {
+          // ACP: the client answers pending permission requests with `cancelled`.
+          for (const pending of entry.pendingPermissions) pending.abort();
+          await connection.agent.notify(methods.agent.session.cancel, { sessionId });
+        },
+      };
+    },
+  };
+}
+
+function aborted(signal: AbortSignal): Promise<null> {
+  return new Promise((resolve) => {
+    if (signal.aborted) {
+      resolve(null);
+      return;
+    }
+    signal.addEventListener(
+      'abort',
+      () => {
+        resolve(null);
+      },
+      { once: true },
+    );
+  });
+}
+
+function forwardLines(stream: NodeJS.ReadableStream, onLine: (line: string) => void): void {
+  let buffer = '';
+  stream.setEncoding('utf8');
+  stream.on('data', (chunk: string) => {
+    buffer += chunk;
+    const lines = buffer.split('\n');
+    buffer = lines.pop() ?? '';
+    for (const line of lines) onLine(line);
+  });
+  stream.on('end', () => {
+    if (buffer) onLine(buffer);
+  });
+}
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}

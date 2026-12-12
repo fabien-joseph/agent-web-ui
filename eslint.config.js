@@ -37,6 +37,24 @@ export default tseslint.config(
     },
   },
   {
+    // ACP is in preview: only the server's adapter and the mock agent may use the SDK.
+    files: ['**/*.{ts,tsx}'],
+    ignores: ['packages/server/src/acp/**', 'packages/mock-agent/**'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['@agentclientprotocol/*', '@agentclientprotocol/*/**'],
+              message: 'Only packages/server/src/acp/ may import the ACP SDK.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     files: ['**/*.js'],
     extends: [tseslint.configs.disableTypeChecked],
   },

@@ -1,0 +1,50 @@
+/**
+ * Agent vocabulary shared by the server and the web UI.
+ * Independent from ACP: the server's ACP adapter maps protocol types to these.
+ */
+
+export type StopReason = 'end_turn' | 'max_tokens' | 'max_turn_requests' | 'refusal' | 'cancelled';
+
+export type ToolKind =
+  'read' | 'edit' | 'delete' | 'move' | 'search' | 'execute' | 'think' | 'fetch' | 'other';
+
+export type ToolCallStatus = 'pending' | 'in_progress' | 'completed' | 'failed';
+
+export type ToolCallContent =
+  | { type: 'text'; text: string }
+  | { type: 'diff'; path: string; oldText: string | null; newText: string };
+
+export interface ToolCall {
+  id: string;
+  title: string;
+  kind: ToolKind;
+  status: ToolCallStatus;
+  content: ToolCallContent[];
+  locations: string[];
+}
+
+/** Partial update of a tool call: only `id` is guaranteed. */
+export type ToolCallPatch = Partial<Omit<ToolCall, 'id'>> & { id: string };
+
+export type PermissionOptionKind = 'allow_once' | 'allow_always' | 'reject_once' | 'reject_always';
+
+export interface PermissionOption {
+  id: string;
+  label: string;
+  kind: PermissionOptionKind;
+}
+
+export interface PermissionRequest {
+  /** The tool call needing approval; fields not sent by the agent are absent. */
+  toolCall: ToolCallPatch;
+  options: PermissionOption[];
+}
+
+/** `null` means the request was dismissed without choosing an option. */
+export type PermissionDecision = { optionId: string } | null;
+
+export type AgentEvent =
+  | { type: 'message_chunk'; text: string }
+  | { type: 'thought_chunk'; text: string }
+  | { type: 'tool_call'; toolCall: ToolCall }
+  | { type: 'tool_call_update'; toolCall: ToolCallPatch };

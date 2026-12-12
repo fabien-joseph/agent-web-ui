@@ -1,0 +1,167 @@
+import type * as acp from '@agentclientprotocol/sdk';
+import { describe, expect, it } from 'vitest';
+import { toAgentEvent, toPermissionRequest, toToolCallContent, toToolKind } from './mapping.js';
+
+describe('toAgentEvent', () => {
+  it('maps agent_message_chunk text to message_chunk', () => {
+    const update = {
+      sessionUpdate: 'agent_message_chunk',
+      content: { type: 'text', text: 'hello' },
+    } satisfies acp.SessionUpdate;
+    expect(toAgentEvent(update)).toEqual({ type: 'message_chunk', text: 'hello' });
+  });
+
+  it('returns null for non-text message content', () => {
+    const update = {
+      sessionUpdate: 'agent_message_chunk',
+      content: { type: 'image', data: 'AAAA', mimeType: 'image/png' },
+    } satisfies acp.SessionUpdate;
+    expect(toAgentEvent(update)).toBeNull();
+  });
+
+  it('maps agent_thought_chunk text to thought_chunk', () => {
+    const update = {
+      sessionUpdate: 'agent_thought_chunk',
+      content: { type: 'text', text: 'hmm' },
+    } satisfies acp.SessionUpdate;
+    expect(toAgentEvent(update)).toEqual({ type: 'thought_chunk', text: 'hmm' });
+  });
+
+  it('maps tool_call with content and locations', () => {
+    const update = {
+      sessionUpdate: 'tool_call',
+      toolCallId: 'tc1',
+      title: 'Edit file',
+      kind: 'edit',
+      status: 'in_progress',
+      content: [
+        { type: 'diff', path: '/a.ts', oldText: 'a', newText: 'b' },
+        { type: 'content', content: { type: 'text', text: 'done' } },
+      ],
+      locations: [{ path: '/a.ts', line: 3 }, { path: '/b.ts' }],
+    } satisfies acp.SessionUpdate;
+    expect(toAgentEvent(update)).toEqual({
+      type: 'tool_call',
+      toolCall: {
+        id: 'tc1',
+        title: 'Edit file',
+        kind: 'edit',
+        status: 'in_progress',
+        content: [
+          { type: 'diff', path: '/a.ts', oldText: 'a', newText: 'b' },
+          { type: 'text', text: 'done' },
+        ],
+        locations: ['/a.ts', '/b.ts'],
+      },
+    });
+  });
+
+  it('applies defaults to a minimal tool_call', () => {
+    const update = {
+      sessionUpdate: 'tool_call',
+      toolCallId: 'tc2',
+      title: 'Run',
+    } satisfies acp.SessionUpdate;
+    expect(toAgentEvent(update)).toEqual({
+      type: 'tool_call',
+      toolCall: {
+        id: 'tc2',
+        title: 'Run',
+        kind: 'other',
+        status: 'pending',
+        content: [],
+        locations: [],
+      },
+    });
+  });
+
+  it('builds a tool_call_update patch with only present fields', () => {
+    const update = {
+      sessionUpdate: 'tool_call_update',
+      toolCallId: 'tc1',
+      status: 'completed',
+      title: null,
+      kind: null,
+      content: undefined,
+      locations: null,
+    } satisfies acp.SessionUpdate;
+    expect(toAgentEvent(update)).toEqual({
+      type: 'tool_call_update',
+      toolCall: { id: 'tc1', status: 'completed' },
+    });
+  });
+
+  it('maps all present fields of a tool_call_update', () => {
+    const update = {
+      sessionUpdate: 'tool_call_update',
+      toolCallId: 'tc1',
+      title: 'New',
+      kind: 'read',
+      status: 'failed',
+      content: [{ type: 'content', content: { type: 'text', text: 'x' } }],
+      locations: [{ path: '/c.ts' }],
+    } satisfies acp.SessionUpdate;
+    expect(toAgentEvent(update)).toEqual({
+      type: 'tool_call_update',
+      toolCall: {
+        id: 'tc1',
+        title: 'New',
+        kind: 'read',
+        status: 'failed',
+        content: [{ type: 'text', text: 'x' }],
+        locations: ['/c.ts'],
+      },
+    });
+  });
+
+  it('returns null for unhandled updates', () => {
+    const plan = { sessionUpdate: 'plan', entries: [] } satisfies acp.SessionUpdate;
+    const commands = {
+      sessionUpdate: 'available_commands_update',
+      availableCommands: [],
+    } satisfies acp.SessionUpdate;
+    expect(toAgentEvent(plan)).toBeNull();
+    expect(toAgentEvent(commands)).toBeNull();
+  });
+});
+
+describe('toToolKind', () => {
+  it('maps known kinds and falls back to other', () => {
+    expect(toToolKind('edit')).toBe('edit');
+    expect(toToolKind('switch_mode')).toBe('other');
+    expect(toToolKind(null)).toBe('other');
+    expect(toToolKind(undefined)).toBe('other');
+  });
+});
+
+describe('toToolCallContent', () => {
+  it('maps a diff without oldText to oldText null', () => {
+    expect(toToolCallContent([{ type: 'diff', path: '/n.ts', newText: 'x' }])).toEqual([
+      { type: 'diff', path: '/n.ts', oldText: null, newText: 'x' },
+    ]);
+  });
+
+  it('ignores terminal content', () => {
+    expect(toToolCallContent([{ type: 'terminal', terminalId: 't1' }])).toEqual([]);
+  });
+});
+
+describe('toPermissionRequest', () => {
+  it('maps options and the tool call patch', () => {
+    const request = {
+      sessionId: 's1',
+      toolCall: { toolCallId: 'tc1', title: 'Delete', kind: 'delete' },
+      options: [
+        { optionId: 'o1', name: 'Allow', kind: 'allow_once' },
+        { optionId: 'o2', name: 'Reject', kind: 'reject_always' },
+      ],
+    } satisfies acp.RequestPermissionRequest;
+    expect(toPermissionRequest(request)).toEqual({
+      toolCall: { id: 'tc1', title: 'Delete', kind: 'delete' },
+      options: [
+        { id: 'o1', label: 'Allow', kind: 'allow_once' },
+        { id: 'o2', label: 'Reject', kind: 'reject_always' },
+      ],
+    });
+  });
+});

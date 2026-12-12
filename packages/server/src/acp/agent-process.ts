@@ -7,6 +7,7 @@ import {
   PROTOCOL_VERSION,
   type ClientConnection,
   type RequestPermissionResponse,
+  type SessionConfigOption,
   type SessionUpdate,
 } from '@agentclientprotocol/sdk';
 import type {
@@ -128,6 +129,7 @@ export async function startAgent(options: AgentLaunchOptions): Promise<AgentProc
       debug(`<- session/update ${describeUpdate(params.update)}`);
       const session = sessions.get(params.sessionId);
       if (params.update.sessionUpdate === 'config_option_update') {
+        debug(`   configOptions: ${describeConfigOptions(params.update.configOptions)}`);
         if (session) {
           session.settings = toSessionSettings(params.update.configOptions);
           session.handlers.onEvent({ type: 'settings_update', settings: session.settings });
@@ -237,6 +239,7 @@ export async function startAgent(options: AgentLaunchOptions): Promise<AgentProc
         methods.agent.session.new,
         { cwd, mcpServers: [] },
       );
+      debug(`<- session/new ${sessionId} configOptions: ${describeConfigOptions(configOptions)}`);
       const entry: SessionEntry = {
         handlers,
         pendingPermissions: new Set(),
@@ -305,6 +308,24 @@ function describeUpdate(update: SessionUpdate): string {
     parts.push(JSON.stringify(update.content.text.slice(0, 80)));
   }
   return parts.join(' ');
+}
+
+function describeConfigOptions(
+  configOptions: readonly SessionConfigOption[] | null | undefined,
+): string {
+  if (!configOptions?.length) return '(none)';
+  return configOptions
+    .map((option) => {
+      const head = `${option.id}[${option.type}, ${option.category ?? 'no category'}]=${JSON.stringify(option.currentValue)}`;
+      if (option.type !== 'select') return head;
+      const choices = option.options.map((item) =>
+        'group' in item
+          ? `group ${JSON.stringify(item.name)}{${item.options.map((o) => `${o.value}:"${o.name}"`).join(', ')}}`
+          : `${item.value}:"${item.name}"`,
+      );
+      return `${head} {${choices.join(', ')}}`;
+    })
+    .join(' | ');
 }
 
 function aborted(signal: AbortSignal): Promise<null> {

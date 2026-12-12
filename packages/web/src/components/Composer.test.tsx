@@ -305,7 +305,8 @@ describe('Composer slash commands', () => {
     expect(onSend).not.toHaveBeenCalled();
     expect(input).toHaveValue('/review ');
     expect(screen.queryByTestId('command-menu')).toBeNull();
-    await userEvent.type(input, 'now{Enter}');
+    // Continue typing at the caret the completion left (type() would move it).
+    await userEvent.keyboard('now{Enter}');
     expect(onSend).toHaveBeenCalledWith('/review now', []);
   });
 

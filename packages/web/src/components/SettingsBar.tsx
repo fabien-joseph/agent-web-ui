@@ -15,7 +15,11 @@ export function SettingsBar({ settings, disabled, onChange }: Omit<SettingsBarPr
     <div className="settings-bar">
       {settings.map((setting) => {
         const current = setting.options.find((o) => o.value === setting.currentValue);
-        const hint = [setting.name, current?.name ?? setting.currentValue, current?.cost]
+        const hint = [
+          setting.name,
+          current?.name ?? setting.currentValue,
+          current?.pricing ? undefined : current?.cost,
+        ]
           .filter((part) => part !== undefined)
           .join(' · ');
         return (
@@ -32,6 +36,7 @@ export function SettingsBar({ settings, disabled, onChange }: Omit<SettingsBarPr
               name: option.name,
               description: option.description,
               cost: option.cost,
+              pricing: option.pricing,
               disabled: option.unsafe === true && option.value !== setting.currentValue,
             }))}
             onChange={(value) => {

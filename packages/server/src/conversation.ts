@@ -4,6 +4,7 @@ import type {
   PermissionDecision,
   PermissionRequest,
   ServerMessage,
+  SessionSetting,
 } from '@agent-web-ui/shared';
 import { SettingNotAllowedError, type AgentSession, type SessionHandlers } from './acp/index.js';
 
@@ -44,6 +45,22 @@ export class Conversation {
     onPermissionRequest: (request, signal) => this.askPermission(request, signal),
   };
 
+  /** `decorate` adds information to the settings before they are sent (e.g. model prices). */
+  constructor(
+    private readonly decorate: (settings: SessionSetting[]) => SessionSetting[] = (settings) =>
+      settings,
+  ) {}
+
+  /** Sends the settings again, e.g. once model prices are known. */
+  refreshSettings(): void {
+    if (this.session) {
+      this.emit({
+        type: 'agent_event',
+        event: { type: 'settings_update', settings: this.session.settings },
+      });
+    }
+  }
+
   start(session: AgentSession, ready: Omit<ReadyMessage, 'type' | 'conversationId'>): void {
     this.session = session;
     this.ready = { type: 'session_ready', conversationId: this.id, ...ready };
@@ -61,7 +78,10 @@ export class Conversation {
     this.view = view;
     this.lastSeen = Date.now();
     if (this.ready) {
-      view.send({ ...this.ready, settings: this.session?.settings ?? this.ready.settings });
+      view.send({
+        ...this.ready,
+        settings: this.decorate(this.session?.settings ?? this.ready.settings),
+      });
     }
     for (const message of this.history) view.send(message);
   }
@@ -123,6 +143,12 @@ export class Conversation {
   /** Records a message in the history and sends it to the attached tab. */
   private emit(message: ServerMessage): void {
     if (this.ended) return;
+    if (message.type === 'agent_event' && message.event.type === 'settings_update') {
+      message = {
+        ...message,
+        event: { ...message.event, settings: this.decorate(message.event.settings) },
+      };
+    }
     this.record(message);
     this.sendNow(message);
   }

@@ -3,10 +3,10 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { ServerMessage } from '@agent-web-ui/shared';
+import type { ServerMessage, TokenPricing } from '@agent-web-ui/shared';
 import { afterEach, describe, expect, it } from 'vitest';
 import WebSocket from 'ws';
-import { createApp, type App } from './app.js';
+import { createApp, type App, type AppOptions } from './app.js';
 import type { Config } from './config.js';
 
 const MOCK_AGENT = fileURLToPath(new URL('../../mock-agent/dist/bin.js', import.meta.url));
@@ -17,7 +17,7 @@ afterEach(async () => {
   await Promise.all(apps.splice(0).map((app) => app.close()));
 });
 
-async function startApp(agentArgs: string[] = [MOCK_AGENT]) {
+async function startApp(agentArgs: string[] = [MOCK_AGENT], options: Partial<AppOptions> = {}) {
   const webRoot = mkdtempSync(path.join(tmpdir(), 'agent-web-ui-test-'));
   writeFileSync(path.join(webRoot, 'index.html'), '<h1>test</h1>');
   const config: Config = {
@@ -30,7 +30,7 @@ async function startApp(agentArgs: string[] = [MOCK_AGENT]) {
     debug: false,
   };
   process.env.MOCK_AGENT_DELAY_MS = '0';
-  const app = createApp(config, { log: () => undefined });
+  const app = createApp(config, { log: () => undefined, ...options });
   apps.push(app);
   const port = await app.listen();
   return { app, port };
@@ -126,6 +126,41 @@ describe('server (with the mock agent)', () => {
       message: 'Settings cannot change during a turn',
     });
     client.ws.close();
+  });
+
+  it('adds the model prices to the settings once they are loaded', async () => {
+    let loaded!: (prices: Map<string, TokenPricing>) => void;
+    const { port } = await startApp([MOCK_AGENT], {
+      loadModelPrices: () =>
+        new Promise((resolve) => {
+          loaded = resolve;
+        }),
+    });
+    const client = connect(port);
+    const ready = await client.next('session_ready');
+    expect(ready.settings.find((s) => s.id === 'model')?.options[1]).not.toHaveProperty('pricing');
+
+    loaded(new Map([['mock-smart', { input: 200, output: 1000 }]]));
+    const update = await client.next('agent_event');
+    expect(update.event).toMatchObject({ type: 'settings_update' });
+    const model =
+      update.event.type === 'settings_update'
+        ? update.event.settings.find((s) => s.id === 'model')
+        : undefined;
+    expect(model?.options.find((o) => o.value === 'mock-smart')?.pricing).toEqual({
+      input: 200,
+      output: 1000,
+    });
+
+    // A tab opened later gets the prices with the first message.
+    const second = connect(port);
+    const again = await second.next('session_ready');
+    expect(
+      again.settings.find((s) => s.id === 'model')?.options.find((o) => o.value === 'mock-smart')
+        ?.pricing,
+    ).toEqual({ input: 200, output: 1000 });
+    client.ws.close();
+    second.ws.close();
   });
 
   it('resumes a conversation with its history after a reconnection', async () => {

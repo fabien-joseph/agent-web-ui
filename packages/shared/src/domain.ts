@@ -46,6 +46,14 @@ export type PermissionDecision = { optionId: string } | null;
 /** What a session setting controls. Only these categories are exposed to the UI. */
 export type SettingCategory = 'mode' | 'model' | 'thought_level';
 
+/** Token prices in AI credits per million tokens. */
+export interface TokenPricing {
+  input?: number;
+  output?: number;
+  cacheRead?: number;
+  cacheWrite?: number;
+}
+
 export interface SettingOption {
   value: string;
   name: string;
@@ -55,6 +63,8 @@ export interface SettingOption {
    * request multiplier such as "1x" or "0.33x"). Absent when unknown.
    */
   cost?: string;
+  /** Token prices, when the agent publishes them (Copilot, outside ACP). */
+  pricing?: TokenPricing;
   /**
    * The option lets the agent act without asking (e.g. Copilot's Autopilot).
    * It is never offered; it only appears when the agent is already using it.

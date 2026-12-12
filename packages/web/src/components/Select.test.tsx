@@ -11,6 +11,13 @@ const options: SelectOption[] = [
   { value: 'plain', name: 'Plain' },
 ];
 
+const PRICED: SelectOption = {
+  value: 'priced',
+  name: 'Priced',
+  cost: '1x',
+  pricing: { input: 200, output: 1000, cacheRead: 10, cacheWrite: 1250.5 },
+};
+
 const setup = (props: { value?: string; disabled?: boolean } = {}) => {
   const onChange = vi.fn();
   render(
@@ -130,6 +137,27 @@ describe('Select', () => {
     expect(screen.getByText(/per-token prices are not exposed/)).toBeInTheDocument();
     await userEvent.hover(screen.getByRole('option', { name: 'Fast' }));
     expect(screen.getByText('Quick answers')).toBeInTheDocument();
+  });
+
+  it('shows token prices instead of the multiplier when they are known', async () => {
+    render(
+      <Select
+        label="Model"
+        testId="setting-model"
+        value="fast"
+        options={[...options, PRICED]}
+        onChange={vi.fn()}
+      />,
+    );
+    await userEvent.click(screen.getByTestId('setting-model'));
+    const priced = screen.getByRole('option', { name: 'Priced' });
+    expect(priced).not.toHaveTextContent('1x');
+    await userEvent.hover(priced);
+    expect(screen.getByText('Cost per 1M tokens')).toBeInTheDocument();
+    expect(screen.getByText('Input').nextSibling).toHaveTextContent('200 credits');
+    expect(screen.getByText('Output').nextSibling).toHaveTextContent('1,000 credits');
+    expect(screen.getByText('Cache write').nextSibling).toHaveTextContent('1,250.5 credits');
+    expect(screen.queryByText(/premium requests/)).not.toBeInTheDocument();
   });
 
   it('cannot be opened when disabled', async () => {

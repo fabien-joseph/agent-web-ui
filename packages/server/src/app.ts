@@ -10,6 +10,12 @@ import { WebSocketServer, type WebSocket } from 'ws';
 import { AgentManager } from './agent-manager.js';
 import type { Config } from './config.js';
 import { Conversation, type ConversationView } from './conversation.js';
+import {
+  fetchCopilotPrices,
+  isCopilotCommand,
+  withPrices,
+  type ModelPrices,
+} from './model-prices/index.js';
 import { createStaticHandler } from './static-files.js';
 import { parseClientMessage } from './ws/client-message.js';
 import { isAllowedHost, isAllowedOrigin } from './ws/request-guard.js';
@@ -30,6 +36,11 @@ export interface AppOptions {
   log?: (line: string) => void;
   /** Logs a summary of every ACP message. */
   debug?: boolean;
+  /**
+   * Loads the model token prices, once, when the server starts listening.
+   * Default: read from the Copilot CLI catalog when the agent is Copilot.
+   */
+  loadModelPrices?: (() => Promise<ModelPrices>) | null;
 }
 
 export function createApp(config: Config, options: AppOptions = {}): App {
@@ -89,11 +100,31 @@ export function createApp(config: Config, options: AppOptions = {}): App {
   });
 
   const conversations = new Map<string, Conversation>();
+  let modelPrices: ModelPrices = new Map();
+  const loadModelPrices =
+    options.loadModelPrices !== undefined
+      ? options.loadModelPrices
+      : isCopilotCommand(config.agent.command)
+        ? () =>
+            fetchCopilotPrices({
+              command: config.agent.command,
+              cwd: config.cwd,
+              ...(options.debug
+                ? {
+                    debug: (line: string) => {
+                      log(`[prices] ${line}`);
+                    },
+                  }
+                : {}),
+            })
+        : null;
+  const decorateSettings = (settings: Parameters<typeof withPrices>[0]) =>
+    withPrices(settings, modelPrices);
 
   /** Starts a new agent session; the agent process is started if needed. */
   async function startConversation(): Promise<Conversation> {
     const agent = await agents.get();
-    const conversation = new Conversation();
+    const conversation = new Conversation(decorateSettings);
     const session = await agent.newSession(config.cwd, conversation.handlers);
     conversation.start(session, {
       protocolVersion: PROTOCOL_VERSION,
@@ -195,6 +226,14 @@ export function createApp(config: Config, options: AppOptions = {}): App {
         server.listen(config.port, config.host, () => {
           server.off('error', reject);
           resolve(port());
+          loadModelPrices?.()
+            .then((prices) => {
+              modelPrices = prices;
+              if (prices.size > 0) {
+                for (const conversation of conversations.values()) conversation.refreshSettings();
+              }
+            })
+            .catch(() => undefined);
         });
       }),
     close: async () => {

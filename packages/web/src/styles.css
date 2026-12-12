@@ -1084,6 +1084,34 @@ pre.diff {
   color: var(--muted);
   font-size: 11.5px;
 }
+.select-detail-prices {
+  margin-top: 8px;
+  padding-top: 7px;
+  border-top: 1px solid var(--border);
+  min-width: 200px;
+}
+.select-detail-prices-title {
+  color: var(--muted);
+  font-size: 11.5px;
+  margin-bottom: 3px;
+}
+.select-detail-prices dl {
+  margin: 0;
+}
+.select-detail-prices dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 1px 0;
+}
+.select-detail-prices dt {
+  color: var(--muted);
+}
+.select-detail-prices dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+}
 .usage {
   display: inline-flex;
   align-items: center;

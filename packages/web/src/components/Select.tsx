@@ -1,4 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import type { TokenPricing } from '@agent-web-ui/shared';
 import type { KeyboardEvent, ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { CheckIcon, ChevronIcon } from './icons.tsx';
@@ -10,7 +11,20 @@ export interface SelectOption {
   description?: string | undefined;
   /** Relative cost as reported by the agent, e.g. "3x". */
   cost?: string | undefined;
+  /** Token prices in AI credits per million tokens; replaces `cost` when known. */
+  pricing?: TokenPricing | undefined;
   disabled?: boolean | undefined;
+}
+
+const PRICE_ROWS: [keyof TokenPricing, string][] = [
+  ['input', 'Input'],
+  ['output', 'Output'],
+  ['cacheRead', 'Cache read'],
+  ['cacheWrite', 'Cache write'],
+];
+
+function formatCredits(value: number): string {
+  return `${value.toLocaleString('en-US', { maximumFractionDigits: 3 })} credits`;
 }
 
 export interface SelectProps {
@@ -60,7 +74,9 @@ export function Select({
   const activeOption = open ? options[active] : undefined;
   const hasDetail =
     activeOption !== undefined &&
-    (activeOption.description !== undefined || activeOption.cost !== undefined);
+    (activeOption.description !== undefined ||
+      activeOption.cost !== undefined ||
+      activeOption.pricing !== undefined);
   const optionId = (i: number) => `${uid}-opt-${String(i)}`;
   const detailId = `${uid}-detail`;
 
@@ -276,7 +292,7 @@ export function Select({
                       {i === selected ? <CheckIcon size={13} /> : null}
                     </span>
                     <span className="select-name">{option.name}</span>
-                    {option.cost === undefined ? null : (
+                    {option.cost === undefined || option.pricing !== undefined ? null : (
                       <span className="select-cost" aria-hidden="true">
                         {option.cost}
                       </span>
@@ -295,7 +311,23 @@ export function Select({
                   {activeOption.description === undefined ? null : (
                     <p>{activeOption.description}</p>
                   )}
-                  {activeOption.cost === undefined ? null : (
+                  {activeOption.pricing === undefined ? null : (
+                    <div className="select-detail-prices">
+                      <div className="select-detail-prices-title">Cost per 1M tokens</div>
+                      <dl>
+                        {PRICE_ROWS.map(([key, name]) => {
+                          const value = activeOption.pricing?.[key];
+                          return value === undefined ? null : (
+                            <div key={key}>
+                              <dt>{name}</dt>
+                              <dd>{formatCredits(value)}</dd>
+                            </div>
+                          );
+                        })}
+                      </dl>
+                    </div>
+                  )}
+                  {activeOption.cost === undefined || activeOption.pricing !== undefined ? null : (
                     <>
                       <p className="select-detail-cost">
                         Cost: {activeOption.cost} premium requests per prompt

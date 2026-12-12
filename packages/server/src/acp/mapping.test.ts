@@ -1,6 +1,13 @@
 import type * as acp from '@agentclientprotocol/sdk';
 import { describe, expect, it } from 'vitest';
-import { toAgentEvent, toPermissionRequest, toToolCallContent, toToolKind } from './mapping.js';
+import {
+  isSettingChoiceAllowed,
+  toAgentEvent,
+  toPermissionRequest,
+  toSessionSettings,
+  toToolCallContent,
+  toToolKind,
+} from './mapping.js';
 
 describe('toAgentEvent', () => {
   it('maps agent_message_chunk text to message_chunk', () => {
@@ -178,5 +185,96 @@ describe('toPermissionRequest', () => {
         { id: 'o2', label: 'Reject', kind: 'reject_always' },
       ],
     });
+  });
+});
+
+// Shaped like GitHub Copilot CLI's `session/new` response.
+const copilotOptions = (mode = 'acp#agent'): acp.SessionConfigOption[] => [
+  {
+    type: 'select',
+    id: 'mode',
+    name: 'Mode',
+    category: 'mode',
+    currentValue: mode,
+    options: [
+      { value: 'acp#agent', name: 'Agent', description: 'Default agent mode' },
+      { value: 'acp#plan', name: 'Plan' },
+      {
+        value: 'acp#autopilot',
+        name: 'Autopilot',
+        description: 'Autonomous mode that enables allow-all',
+      },
+    ],
+  },
+  {
+    type: 'select',
+    id: 'model',
+    name: 'Model',
+    category: 'model',
+    currentValue: 'gpt',
+    options: [
+      { group: 'fast', name: 'Fast', options: [{ value: 'gpt', name: 'GPT' }] },
+      { group: 'smart', name: 'Smart', options: [{ value: 'claude', name: 'Claude' }] },
+    ],
+  },
+  {
+    type: 'select',
+    id: 'allow_all',
+    name: 'Permissions',
+    category: 'permissions',
+    currentValue: 'off',
+    options: [
+      { value: 'off', name: 'Manual' },
+      { value: 'on', name: 'Allow All' },
+    ],
+  },
+  { type: 'boolean', id: 'fast', name: 'Fast', category: 'model', currentValue: false },
+];
+
+describe('toSessionSettings', () => {
+  it('exposes only mode and model choices, without unsafe options', () => {
+    expect(toSessionSettings(copilotOptions())).toEqual([
+      {
+        id: 'mode',
+        name: 'Mode',
+        category: 'mode',
+        currentValue: 'acp#agent',
+        options: [
+          { value: 'acp#agent', name: 'Agent', description: 'Default agent mode' },
+          { value: 'acp#plan', name: 'Plan' },
+        ],
+      },
+      {
+        id: 'model',
+        name: 'Model',
+        category: 'model',
+        currentValue: 'gpt',
+        options: [
+          { value: 'gpt', name: 'GPT' },
+          { value: 'claude', name: 'Claude' },
+        ],
+      },
+    ]);
+  });
+
+  it('keeps an unsafe option that is already selected, flagged', () => {
+    const [mode] = toSessionSettings(copilotOptions('acp#autopilot'));
+    expect(mode?.options.at(-1)).toMatchObject({ value: 'acp#autopilot', unsafe: true });
+  });
+
+  it('handles agents without config options', () => {
+    expect(toSessionSettings(undefined)).toEqual([]);
+    expect(toSessionSettings(null)).toEqual([]);
+  });
+});
+
+describe('isSettingChoiceAllowed', () => {
+  it('allows offered options only', () => {
+    const settings = toSessionSettings(copilotOptions('acp#autopilot'));
+    expect(isSettingChoiceAllowed(settings, 'model', 'claude')).toBe(true);
+    expect(isSettingChoiceAllowed(settings, 'mode', 'acp#plan')).toBe(true);
+    expect(isSettingChoiceAllowed(settings, 'mode', 'acp#autopilot')).toBe(false);
+    expect(isSettingChoiceAllowed(settings, 'allow_all', 'on')).toBe(false);
+    expect(isSettingChoiceAllowed(settings, 'model', 'unknown')).toBe(false);
   });
 });

@@ -9,6 +9,7 @@ export interface UseChat {
   sendPrompt: (text: string) => void;
   cancel: () => void;
   answerPermission: (requestId: string, optionId: string) => void;
+  setSetting: (settingId: string, value: string) => void;
 }
 
 function parseServerMessage(data: unknown): ServerMessage | null {
@@ -77,5 +78,12 @@ export function useChat(): UseChat {
     [send],
   );
 
-  return { state, sendPrompt, cancel, answerPermission };
+  const setSetting = useCallback(
+    (settingId: string, value: string) => {
+      if (send({ type: 'set_setting', settingId, value })) dispatch({ type: 'setting_requested' });
+    },
+    [send],
+  );
+
+  return { state, sendPrompt, cancel, answerPermission, setSetting };
 }

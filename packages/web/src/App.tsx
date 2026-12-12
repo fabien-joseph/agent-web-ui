@@ -1,10 +1,15 @@
 import { useChat } from './chat/useChat.ts';
 import { Composer } from './components/Composer.tsx';
+import { SettingsBar } from './components/SettingsBar.tsx';
 import { MessageList } from './components/MessageList.tsx';
 
 export function App() {
-  const { state, sendPrompt, cancel, answerPermission } = useChat();
-  const { connection, session, turnActive, fatalError } = state;
+  const { state, sendPrompt, cancel, answerPermission, setSetting } = useChat();
+  const { connection, session, turnActive, fatalError, settings, settingError, settingPending } =
+    state;
+  const permissionPending = state.items.some(
+    (i) => i.kind === 'permission' && i.status === 'pending',
+  );
   const status =
     connection === 'connecting'
       ? 'Connecting…'
@@ -29,6 +34,18 @@ export function App() {
           {status}
         </div>
       </header>
+      <SettingsBar
+        settings={settings}
+        error={settingError}
+        disabled={
+          connection !== 'open' ||
+          session === null ||
+          turnActive ||
+          permissionPending ||
+          settingPending
+        }
+        onChange={setSetting}
+      />
       {connection === 'closed' ? (
         <div className="banner">Disconnected — reload the page</div>
       ) : null}

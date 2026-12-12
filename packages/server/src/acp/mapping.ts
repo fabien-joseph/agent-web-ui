@@ -4,6 +4,9 @@ import type {
   AgentEvent,
   PermissionOption,
   PermissionRequest,
+  SessionSetting,
+  SettingCategory,
+  SettingOption,
   StopReason,
   ToolCall,
   ToolCallContent,
@@ -103,4 +106,69 @@ export function toPermissionRequest(request: acp.RequestPermissionRequest): Perm
 
 export function toStopReason(stopReason: acp.StopReason): StopReason {
   return stopReason;
+}
+
+const SETTING_CATEGORIES: ReadonlySet<string> = new Set<SettingCategory>(['mode', 'model']);
+
+/**
+ * Options that let the agent act without asking for permission, such as
+ * Copilot's Autopilot mode ("enables allow-all"). agent-web-ui never offers them.
+ */
+const UNSAFE_OPTION = /autopilot|allow[-_ ]?all|yolo/i;
+
+function isUnsafeOption(option: acp.SessionConfigSelectOption): boolean {
+  return [option.value, option.name, option.description ?? ''].some((text) =>
+    UNSAFE_OPTION.test(text),
+  );
+}
+
+function flattenOptions(options: acp.SessionConfigSelectOptions): acp.SessionConfigSelectOption[] {
+  return options.flatMap((item) => ('group' in item ? item.options : [item]));
+}
+
+/**
+ * Maps the agent's config options to the settings shown in the UI: only
+ * single-choice mode and model settings. Other categories (e.g. Copilot's
+ * `permissions`) are never exposed, and unsafe options are left out unless
+ * currently selected, where they are flagged `unsafe`.
+ */
+export function toSessionSettings(
+  configOptions: readonly acp.SessionConfigOption[] | null | undefined,
+): SessionSetting[] {
+  const settings: SessionSetting[] = [];
+  for (const option of configOptions ?? []) {
+    if (option.type !== 'select' || !option.category || !SETTING_CATEGORIES.has(option.category)) {
+      continue;
+    }
+    const options: SettingOption[] = [];
+    for (const choice of flattenOptions(option.options)) {
+      const unsafe = isUnsafeOption(choice);
+      if (unsafe && choice.value !== option.currentValue) continue;
+      options.push({
+        value: choice.value,
+        name: choice.name,
+        ...(choice.description ? { description: choice.description } : {}),
+        ...(unsafe ? { unsafe: true as const } : {}),
+      });
+    }
+    settings.push({
+      id: option.id,
+      name: option.name,
+      category: option.category as SettingCategory,
+      currentValue: option.currentValue,
+      options,
+    });
+  }
+  return settings;
+}
+
+/** Whether the user may set `settingId` to `value`: offered and not unsafe. */
+export function isSettingChoiceAllowed(
+  settings: readonly SessionSetting[],
+  settingId: string,
+  value: string,
+): boolean {
+  const setting = settings.find((s) => s.id === settingId);
+  const option = setting?.options.find((o) => o.value === value);
+  return option !== undefined && option.unsafe !== true;
 }

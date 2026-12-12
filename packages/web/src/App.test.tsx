@@ -66,6 +66,7 @@ describe('App', () => {
         sessionId: 's',
         agent: { name: 'Copilot', version: '2' },
         cwd: '/work',
+        settings: [],
       });
     });
     expect(screen.getByTestId('status')).toHaveTextContent('Ready');

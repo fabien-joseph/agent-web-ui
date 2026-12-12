@@ -4,7 +4,7 @@ import type {
   PermissionRequest,
   ServerMessage,
 } from '@agent-web-ui/shared';
-import type { AgentSession, SessionHandlers } from './acp/index.js';
+import { SettingNotAllowedError, type AgentSession, type SessionHandlers } from './acp/index.js';
 
 /**
  * Bridges one browser connection and one agent session.
@@ -48,6 +48,9 @@ export class ChatSession {
         }
         break;
       }
+      case 'set_setting':
+        this.setSetting(message.settingId, message.value);
+        break;
     }
   }
 
@@ -86,6 +89,32 @@ export class ChatSession {
       })
       .finally(() => {
         this.turnRunning = false;
+      });
+  }
+
+  private setSetting(settingId: string, value: string): void {
+    const session = this.session;
+    if (!session) {
+      this.send({ type: 'setting_error', message: 'The session is not ready yet' });
+      return;
+    }
+    if (this.turnRunning) {
+      this.send({ type: 'setting_error', message: 'Settings cannot change during a turn' });
+      return;
+    }
+    session
+      .setSetting(settingId, value)
+      .then((settings) => {
+        this.send({ type: 'agent_event', event: { type: 'settings_update', settings } });
+      })
+      .catch((error: unknown) => {
+        this.send({
+          type: 'setting_error',
+          message:
+            error instanceof SettingNotAllowedError
+              ? error.message
+              : `The agent refused the change: ${error instanceof Error ? error.message : String(error)}`,
+        });
       });
   }
 

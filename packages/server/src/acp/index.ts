@@ -2,6 +2,7 @@
 // Everything exported here uses domain types from @agent-web-ui/shared.
 export {
   AgentStartError,
+  SettingNotAllowedError,
   startAgent,
   type AgentExit,
   type AgentLaunchOptions,

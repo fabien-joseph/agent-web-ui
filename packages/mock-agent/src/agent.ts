@@ -6,6 +6,7 @@ import {
   type AgentApp,
   type AgentContext,
   type PromptRequest,
+  type SessionConfigOption,
   type StopReason,
 } from '@agentclientprotocol/sdk';
 import {
@@ -24,8 +25,67 @@ export interface MockAgentOptions {
   onCrash?: () => void;
 }
 
+/** Mirrors the config options of GitHub Copilot CLI, including the unsafe ones. */
+const MODES = [
+  { value: 'mock-mode#agent', name: 'Agent', description: 'Default conversational mode' },
+  { value: 'mock-mode#plan', name: 'Plan', description: 'Plans multi-step work' },
+  {
+    value: 'mock-mode#autopilot',
+    name: 'Autopilot',
+    description: 'Autonomous mode that enables allow-all (never offered by agent-web-ui)',
+  },
+];
+const MODELS = [
+  { value: 'mock-fast', name: 'Mock Fast', description: 'A quick model' },
+  { value: 'mock-smart', name: 'Mock Smart', description: 'A careful model' },
+];
+const PERMISSIONS = [
+  { value: 'off', name: 'Manual', description: 'Require approval' },
+  { value: 'on', name: 'Allow All', description: 'Approve everything automatically' },
+];
+
+interface Settings {
+  mode: string;
+  model: string;
+  allow_all: string;
+}
+
 interface SessionState {
   turn: AbortController | null;
+  settings: Settings;
+}
+
+function configOptions(settings: Settings): SessionConfigOption[] {
+  return [
+    {
+      type: 'select',
+      id: 'mode',
+      name: 'Mode',
+      category: 'mode',
+      currentValue: settings.mode,
+      options: MODES,
+    },
+    {
+      type: 'select',
+      id: 'model',
+      name: 'Model',
+      category: 'model',
+      currentValue: settings.model,
+      options: MODELS,
+    },
+    {
+      type: 'select',
+      id: 'allow_all',
+      name: 'Permissions',
+      category: 'permissions',
+      currentValue: settings.allow_all,
+      options: PERMISSIONS,
+    },
+  ];
+}
+
+function nameOf(choices: readonly { value: string; name: string }[], value: string): string {
+  return choices.find((choice) => choice.value === value)?.name ?? value;
 }
 
 /** Thrown inside a turn when the client cancels it. */
@@ -50,8 +110,30 @@ export function createMockAgent(options: MockAgentOptions = {}): AgentApp {
     }))
     .onRequest(methods.agent.session.new, () => {
       const sessionId = `mock-session-${String(nextSessionId++)}`;
-      sessions.set(sessionId, { turn: null });
-      return { sessionId };
+      const settings: Settings = { mode: 'mock-mode#agent', model: 'mock-fast', allow_all: 'off' };
+      sessions.set(sessionId, { turn: null, settings });
+      return { sessionId, configOptions: configOptions(settings) };
+    })
+    .onRequest(methods.agent.session.setConfigOption, ({ params }) => {
+      const session = sessions.get(params.sessionId);
+      if (!session) {
+        throw RequestError.invalidParams(undefined, `Unknown session: ${params.sessionId}`);
+      }
+      const allChoices: Record<string, typeof MODES | undefined> = {
+        mode: MODES,
+        model: MODELS,
+        allow_all: PERMISSIONS,
+      };
+      const choices = allChoices[params.configId];
+      const value = 'type' in params ? undefined : params.value;
+      if (!choices || !choices.some((choice) => choice.value === value) || value === undefined) {
+        throw RequestError.invalidParams(undefined, `Invalid value for ${params.configId}`);
+      }
+      session.settings[params.configId as keyof Settings] = value;
+      if (params.configId === 'mode' && value === 'mock-mode#autopilot') {
+        session.settings.allow_all = 'on';
+      }
+      return { configOptions: configOptions(session.settings) };
     })
     .onNotification(methods.agent.session.cancel, ({ params }) => {
       sessions.get(params.sessionId)?.turn?.abort();
@@ -70,6 +152,7 @@ export function createMockAgent(options: MockAgentOptions = {}): AgentApp {
         const stopReason = await runTurn({
           client,
           params,
+          settings: session.settings,
           signal: turn.signal,
           chunkDelayMs,
           onCrash,
@@ -89,6 +172,7 @@ export function createMockAgent(options: MockAgentOptions = {}): AgentApp {
 interface TurnContext {
   client: AgentContext;
   params: PromptRequest;
+  settings: Settings;
   signal: AbortSignal;
   chunkDelayMs: number;
   onCrash: () => void;
@@ -113,6 +197,23 @@ async function runTurn(turn: TurnContext): Promise<StopReason> {
         Array.from({ length: 1000 }, (_, i) => `Slow chunk ${String(i + 1)}. `).join(''),
         Math.max(turn.chunkDelayMs, 50),
       );
+      return 'end_turn';
+    case 'settings':
+      await streamText(
+        turn,
+        `Mode: ${nameOf(MODES, turn.settings.mode)}. Model: ${nameOf(MODELS, turn.settings.model)}.`,
+      );
+      return 'end_turn';
+    case 'plan':
+      turn.settings.mode = 'mock-mode#plan';
+      await turn.client.notify(methods.client.session.update, {
+        sessionId: turn.params.sessionId,
+        update: {
+          sessionUpdate: 'config_option_update',
+          configOptions: configOptions(turn.settings),
+        },
+      });
+      await streamText(turn, 'Switched to Plan mode.');
       return 'end_turn';
   }
 }

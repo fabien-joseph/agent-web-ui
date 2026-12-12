@@ -43,9 +43,34 @@ export interface PermissionRequest {
 /** `null` means the request was dismissed without choosing an option. */
 export type PermissionDecision = { optionId: string } | null;
 
+/** What a session setting controls. Only these categories are exposed to the UI. */
+export type SettingCategory = 'mode' | 'model';
+
+export interface SettingOption {
+  value: string;
+  name: string;
+  description?: string;
+  /**
+   * The option lets the agent act without asking (e.g. Copilot's Autopilot).
+   * It is never offered; it only appears when the agent is already using it.
+   */
+  unsafe?: true;
+}
+
+/** A session setting the user can change, such as the model. */
+export interface SessionSetting {
+  id: string;
+  name: string;
+  category: SettingCategory;
+  currentValue: string;
+  options: SettingOption[];
+}
+
 export type AgentEvent =
   /** Chunks sharing a `messageId` belong to the same message; a new id starts a new one. */
   | { type: 'message_chunk'; text: string; messageId?: string }
   | { type: 'thought_chunk'; text: string; messageId?: string }
   | { type: 'tool_call'; toolCall: ToolCall }
-  | { type: 'tool_call_update'; toolCall: ToolCallPatch };
+  | { type: 'tool_call_update'; toolCall: ToolCallPatch }
+  /** The agent changed its settings (the full list replaces the previous one). */
+  | { type: 'settings_update'; settings: SessionSetting[] };

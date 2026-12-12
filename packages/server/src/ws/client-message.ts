@@ -11,6 +11,11 @@ const clientMessageSchema = z.discriminatedUnion('type', [
     requestId: z.string().min(1).max(100),
     optionId: z.string().min(1).max(200).nullable(),
   }),
+  z.object({
+    type: z.literal('set_setting'),
+    settingId: z.string().min(1).max(200),
+    value: z.string().min(1).max(500),
+  }),
 ]);
 
 /** Parses and validates a raw WebSocket message; returns null if invalid. */

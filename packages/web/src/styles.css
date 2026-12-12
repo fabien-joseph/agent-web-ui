@@ -264,3 +264,41 @@ pre {
   opacity: 0.7;
   padding: 0.25rem 0;
 }
+.settings-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
+}
+.setting {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  min-width: 0;
+}
+.setting label {
+  color: var(--muted);
+}
+.setting select {
+  max-width: 100%;
+  font: inherit;
+  padding: 2px 6px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--fg);
+}
+.setting select:disabled {
+  opacity: 0.6;
+}
+.setting-warning,
+.setting-error {
+  color: var(--red);
+}
+.setting-warning {
+  font-weight: 600;
+}

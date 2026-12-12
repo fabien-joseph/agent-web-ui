@@ -1,4 +1,4 @@
-import type { ServerMessage, ToolCall } from '@agent-web-ui/shared';
+import type { ServerMessage, SessionSetting, ToolCall } from '@agent-web-ui/shared';
 import { describe, expect, it } from 'vitest';
 import { chatReducer, initialChatState } from './state.ts';
 import type { ChatAction, ChatState } from './state.ts';
@@ -44,6 +44,7 @@ describe('chatReducer', () => {
         sessionId: 's',
         agent: { name: 'Copilot', version: '1.0' },
         cwd: '/work',
+        settings: [],
       }),
     ]);
     expect(s.session).toEqual({ agent: { name: 'Copilot', version: '1.0' }, cwd: '/work' });
@@ -243,6 +244,58 @@ describe('chatReducer', () => {
         event: { type: 'tool_call_update', toolCall: { id: 't1', status: 'completed' } },
       });
       expect(tools(run([toolCall(), done, end('cancelled')]))[0]).not.toHaveProperty('interrupted');
+    });
+  });
+
+  describe('settings', () => {
+    const setting = (value: string): SessionSetting => ({
+      id: 'mode',
+      name: 'Mode',
+      category: 'mode',
+      currentValue: value,
+      options: [
+        { value: 'agent', name: 'Agent' },
+        { value: 'plan', name: 'Plan' },
+      ],
+    });
+    const ready = (settings: SessionSetting[]): ChatAction =>
+      server({
+        type: 'session_ready',
+        protocolVersion: 1,
+        sessionId: 's',
+        agent: null,
+        cwd: '/w',
+        settings,
+      });
+    const update = (settings: SessionSetting[]): ChatAction =>
+      server({ type: 'agent_event', event: { type: 'settings_update', settings } });
+
+    it('takes the initial settings from session_ready', () => {
+      expect(run([ready([setting('agent')])]).settings).toEqual([setting('agent')]);
+    });
+
+    it('replaces settings on settings_update without adding an item', () => {
+      const s = run([ready([setting('agent')]), update([setting('plan')])]);
+      expect(s.settings).toEqual([setting('plan')]);
+      expect(s.items).toHaveLength(0);
+    });
+
+    it('tracks the pending change and clears it on update', () => {
+      const pending = run([ready([setting('agent')]), { type: 'setting_requested' }]);
+      expect(pending.settingPending).toBe(true);
+      const done = run([update([setting('plan')])], pending);
+      expect(done.settingPending).toBe(false);
+    });
+
+    it('keeps the error until the next attempt or update', () => {
+      const failed = run([
+        { type: 'setting_requested' },
+        server({ type: 'setting_error', message: 'nope' }),
+      ]);
+      expect(failed.settingError).toBe('nope');
+      expect(failed.settingPending).toBe(false);
+      expect(run([{ type: 'setting_requested' }], failed).settingError).toBeNull();
+      expect(run([update([])], failed).settingError).toBeNull();
     });
   });
 });

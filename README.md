@@ -31,6 +31,9 @@ but it works on any Linux or macOS machine.
 - Chat with streamed responses and Markdown rendering (code blocks, diffs)
 - Tool calls and the agent's reasoning shown as they happen
 - Approve or reject each action the agent asks permission for; stop a turn at any time
+- Choose the agent's model and mode (e.g. Agent or Plan) when the agent offers them. Settings that let the
+  agent act without asking (such as Copilot's Autopilot or "Allow All") are never offered, and the server
+  refuses them
 
 ## Requirements
 

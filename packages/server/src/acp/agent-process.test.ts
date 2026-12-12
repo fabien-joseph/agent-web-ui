@@ -1,7 +1,13 @@
 import { fileURLToPath } from 'node:url';
 import type { AgentEvent, PermissionDecision, PermissionRequest } from '@agent-web-ui/shared';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { AgentStartError, startAgent, type AgentProcess, type SessionHandlers } from './index.js';
+import {
+  AgentStartError,
+  SettingNotAllowedError,
+  startAgent,
+  type AgentProcess,
+  type SessionHandlers,
+} from './index.js';
 
 // Integration tests: the real mock agent, as a child process over stdio.
 const MOCK_AGENT = fileURLToPath(new URL('../../../mock-agent/dist/bin.js', import.meta.url));
@@ -167,5 +173,39 @@ describe('startAgent (with the mock agent)', () => {
       initTimeoutMs: 200,
     });
     await expect(attempt).rejects.toThrow('did not answer "initialize" within 200 ms');
+  });
+
+  it('exposes settings and changes them, refusing unsafe values', async () => {
+    const agent = await start();
+    const { handlers, text } = recorder();
+    const session = await agent.newSession(process.cwd(), handlers);
+
+    expect(session.settings.map((s) => [s.id, s.currentValue])).toEqual([
+      ['mode', 'mock-mode#agent'],
+      ['model', 'mock-fast'],
+    ]);
+    expect(session.settings[0]?.options.map((o) => o.name)).toEqual(['Agent', 'Plan']);
+
+    const updated = await session.setSetting('model', 'mock-smart');
+    expect(updated.find((s) => s.id === 'model')?.currentValue).toBe('mock-smart');
+    expect(session.settings).toBe(updated);
+    await session.prompt('settings');
+    expect(text()).toContain('Model: Mock Smart.');
+
+    await expect(session.setSetting('mode', 'mock-mode#autopilot')).rejects.toThrow(
+      SettingNotAllowedError,
+    );
+    await expect(session.setSetting('allow_all', 'on')).rejects.toThrow(SettingNotAllowedError);
+  });
+
+  it('reports settings changed by the agent itself', async () => {
+    const agent = await start();
+    const { handlers, events } = recorder();
+    const session = await agent.newSession(process.cwd(), handlers);
+
+    await session.prompt('plan');
+    const update = events.find((e) => e.type === 'settings_update');
+    expect(update?.settings.find((s) => s.id === 'mode')?.currentValue).toBe('mock-mode#plan');
+    expect(session.settings.find((s) => s.id === 'mode')?.currentValue).toBe('mock-mode#plan');
   });
 });

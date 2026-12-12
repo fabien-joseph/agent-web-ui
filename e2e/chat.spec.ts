@@ -92,3 +92,24 @@ test('shows an agent error and stays usable', async ({ page }) => {
   await send(page, 'still there?');
   await expect(page.getByTestId('agent-message')).toContainText('still there?');
 });
+
+test('picks the model and shows it to the agent', async ({ page }) => {
+  await openChat(page);
+  const model = page.getByTestId('setting-model');
+  const mode = page.getByTestId('setting-mode');
+  await expect(model.locator('option:checked')).toHaveText('Mock Fast');
+  await expect(mode.locator('option:checked')).toHaveText('Agent');
+  await expect(mode.locator('option', { hasText: 'Autopilot' })).toHaveCount(0);
+
+  await model.selectOption({ label: 'Mock Smart' });
+  await expect(model.locator('option:checked')).toHaveText('Mock Smart');
+  await send(page, 'settings');
+  await expect(page.getByTestId('agent-message')).toContainText('Model: Mock Smart.');
+});
+
+test('follows a mode change made by the agent', async ({ page }) => {
+  await openChat(page);
+  await send(page, 'plan');
+  await expect(page.getByTestId('agent-message')).toContainText('Switched to Plan mode.');
+  await expect(page.getByTestId('setting-mode').locator('option:checked')).toHaveText('Plan');
+});

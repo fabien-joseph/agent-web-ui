@@ -11,6 +11,11 @@ describe('parseClientMessage', () => {
     expect(
       parseClientMessage('{"type":"permission_response","requestId":"p1","optionId":null}'),
     ).toEqual({ type: 'permission_response', requestId: 'p1', optionId: null });
+    expect(parseClientMessage('{"type":"set_setting","settingId":"model","value":"m"}')).toEqual({
+      type: 'set_setting',
+      settingId: 'model',
+      value: 'm',
+    });
   });
 
   it('strips unknown fields', () => {
@@ -24,5 +29,6 @@ describe('parseClientMessage', () => {
     expect(parseClientMessage('{"type":"prompt","text":""}')).toBeNull();
     expect(parseClientMessage('{"type":"permission_response","requestId":"p1"}')).toBeNull();
     expect(parseClientMessage('[]')).toBeNull();
+    expect(parseClientMessage('{"type":"set_setting","settingId":"model"}')).toBeNull();
   });
 });

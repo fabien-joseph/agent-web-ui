@@ -13,9 +13,16 @@ import type {
   AgentEvent,
   PermissionDecision,
   PermissionRequest,
+  SessionSetting,
   StopReason,
 } from '@agent-web-ui/shared';
-import { toAgentEvent, toPermissionRequest, toStopReason } from './mapping.js';
+import {
+  isSettingChoiceAllowed,
+  toAgentEvent,
+  toPermissionRequest,
+  toSessionSettings,
+  toStopReason,
+} from './mapping.js';
 
 export interface AgentLaunchOptions {
   command: string;
@@ -49,6 +56,13 @@ export interface AgentSession {
   prompt(text: string): Promise<StopReason>;
   /** Cancels the running turn. Pending permission requests are dismissed. */
   cancel(): Promise<void>;
+  /** The settings the user can change, as last reported by the agent. */
+  readonly settings: SessionSetting[];
+  /**
+   * Changes a setting and resolves with the new settings. Rejects with
+   * `SettingNotAllowedError` for a setting or value that is not offered.
+   */
+  setSetting(settingId: string, value: string): Promise<SessionSetting[]>;
 }
 
 export interface AgentExit {
@@ -67,9 +81,12 @@ export interface AgentProcess {
 
 export class AgentStartError extends Error {}
 
+export class SettingNotAllowedError extends Error {}
+
 interface SessionEntry {
   handlers: SessionHandlers;
   pendingPermissions: Set<AbortController>;
+  settings: SessionSetting[];
 }
 
 const STOP_TIMEOUT_MS = 3000;
@@ -109,9 +126,17 @@ export async function startAgent(options: AgentLaunchOptions): Promise<AgentProc
   const connection: ClientConnection = client({ name: 'agent-web-ui' })
     .onNotification(methods.client.session.update, ({ params }) => {
       debug(`<- session/update ${describeUpdate(params.update)}`);
+      const session = sessions.get(params.sessionId);
+      if (params.update.sessionUpdate === 'config_option_update') {
+        if (session) {
+          session.settings = toSessionSettings(params.update.configOptions);
+          session.handlers.onEvent({ type: 'settings_update', settings: session.settings });
+        }
+        return;
+      }
       const event = toAgentEvent(params.update);
       if (event) {
-        sessions.get(params.sessionId)?.handlers.onEvent(event);
+        session?.handlers.onEvent(event);
       }
     })
     .onRequest(
@@ -208,11 +233,15 @@ export async function startAgent(options: AgentLaunchOptions): Promise<AgentProc
     exited,
     stop,
     async newSession(cwd, handlers) {
-      const { sessionId } = await connection.agent.request(methods.agent.session.new, {
-        cwd,
-        mcpServers: [],
-      });
-      const entry: SessionEntry = { handlers, pendingPermissions: new Set() };
+      const { sessionId, configOptions } = await connection.agent.request(
+        methods.agent.session.new,
+        { cwd, mcpServers: [] },
+      );
+      const entry: SessionEntry = {
+        handlers,
+        pendingPermissions: new Set(),
+        settings: toSessionSettings(configOptions),
+      };
       sessions.set(sessionId, entry);
       return {
         id: sessionId,
@@ -240,6 +269,23 @@ export async function startAgent(options: AgentLaunchOptions): Promise<AgentProc
           for (const pending of entry.pendingPermissions) pending.abort();
           debug('-> session/cancel');
           await connection.agent.notify(methods.agent.session.cancel, { sessionId });
+        },
+        get settings() {
+          return entry.settings;
+        },
+        async setSetting(settingId, value) {
+          // Checked here, not only in the UI: the browser is not trusted.
+          if (!isSettingChoiceAllowed(entry.settings, settingId, value)) {
+            throw new SettingNotAllowedError(`Setting "${settingId}" cannot be set to "${value}"`);
+          }
+          debug(`-> session/set_config_option ${settingId}=${value}`);
+          const response = await connection.agent.request(methods.agent.session.setConfigOption, {
+            sessionId,
+            configId: settingId,
+            value,
+          });
+          entry.settings = toSessionSettings(response.configOptions);
+          return entry.settings;
         },
       };
     },

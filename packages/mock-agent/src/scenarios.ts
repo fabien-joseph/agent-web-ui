@@ -8,6 +8,8 @@ export const SCENARIOS = {
   error: 'Fails the prompt with a JSON-RPC error',
   crash: 'Exits the agent process abruptly',
   slow: 'Streams slowly for a long time, until cancelled',
+  settings: 'Reports the current mode and model',
+  plan: 'Switches itself to Plan mode, like a /plan command',
 } as const;
 
 export type Scenario = keyof typeof SCENARIOS;

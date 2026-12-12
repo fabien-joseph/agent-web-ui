@@ -1,4 +1,10 @@
-import type { PermissionRequest, StopReason, ToolCall, ToolCallPatch } from '@agent-web-ui/shared';
+import type {
+  PermissionRequest,
+  SessionSetting,
+  StopReason,
+  ToolCall,
+  ToolCallPatch,
+} from '@agent-web-ui/shared';
 import type { ServerMessage } from '@agent-web-ui/shared';
 
 export type ConnectionStatus = 'connecting' | 'open' | 'closed';
@@ -38,13 +44,18 @@ export interface ChatState {
   session: SessionInfo | null;
   turnActive: boolean;
   fatalError: string | null;
+  settings: SessionSetting[];
+  settingError: string | null;
+  /** A `set_setting` was sent and not answered yet. */
+  settingPending: boolean;
 }
 
 export type ChatAction =
   | { type: 'server'; message: ServerMessage }
   | { type: 'user_prompt'; text: string }
   | { type: 'connection'; status: ConnectionStatus }
-  | { type: 'permission_answered'; requestId: string; optionId: string };
+  | { type: 'permission_answered'; requestId: string; optionId: string }
+  | { type: 'setting_requested' };
 
 export const initialChatState: ChatState = {
   items: [],
@@ -53,6 +64,9 @@ export const initialChatState: ChatState = {
   session: null,
   turnActive: false,
   fatalError: null,
+  settings: [],
+  settingError: null,
+  settingPending: false,
 };
 
 const STOP_NOTICES: Record<StopReason, string | null> = {
@@ -144,7 +158,11 @@ function updatePermission(
 function reduceServer(state: ChatState, message: ServerMessage): ChatState {
   switch (message.type) {
     case 'session_ready':
-      return { ...state, session: { agent: message.agent, cwd: message.cwd } };
+      return {
+        ...state,
+        session: { agent: message.agent, cwd: message.cwd },
+        settings: message.settings,
+      };
     case 'agent_event': {
       const event = message.event;
       switch (event.type) {
@@ -158,6 +176,13 @@ function reduceServer(state: ChatState, message: ServerMessage): ChatState {
         }
         case 'tool_call_update':
           return mergeToolCall(state, event.toolCall);
+        case 'settings_update':
+          return {
+            ...state,
+            settings: event.settings,
+            settingError: null,
+            settingPending: false,
+          };
       }
       return state;
     }
@@ -189,6 +214,8 @@ function reduceServer(state: ChatState, message: ServerMessage): ChatState {
         level: 'error',
         text: message.message,
       }));
+    case 'setting_error':
+      return { ...state, settingError: message.message, settingPending: false };
     case 'fatal_error':
       return { ...state, turnActive: false, fatalError: message.message };
   }
@@ -215,5 +242,7 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
         status: 'answered',
         chosenOptionId: action.optionId,
       });
+    case 'setting_requested':
+      return { ...state, settingPending: true, settingError: null };
   }
 }

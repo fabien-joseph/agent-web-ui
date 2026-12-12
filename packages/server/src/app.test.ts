@@ -99,6 +99,30 @@ describe('server (with the mock agent)', () => {
     client.ws.close();
   });
 
+  it('sends the settings and changes them on request', async () => {
+    const { port } = await startApp();
+    const client = connect(port);
+
+    const ready = await client.next('session_ready');
+    expect(ready.settings.map((s) => s.id)).toEqual(['mode', 'model']);
+
+    client.send({ type: 'set_setting', settingId: 'model', value: 'mock-smart' });
+    const update = await client.next('agent_event');
+    expect(update.event).toMatchObject({ type: 'settings_update' });
+
+    client.send({ type: 'set_setting', settingId: 'allow_all', value: 'on' });
+    await expect(client.next('setting_error')).resolves.toMatchObject({
+      message: 'Setting "allow_all" cannot be set to "on"',
+    });
+
+    client.send({ type: 'prompt', text: 'slow' });
+    client.send({ type: 'set_setting', settingId: 'model', value: 'mock-fast' });
+    await expect(client.next('setting_error')).resolves.toMatchObject({
+      message: 'Settings cannot change during a turn',
+    });
+    client.ws.close();
+  });
+
   it('relays a permission request and the answer', async () => {
     const { port } = await startApp();
     const client = connect(port);

@@ -1,0 +1,98 @@
+import type { SessionSetting } from '@agent-web-ui/shared';
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it, vi } from 'vitest';
+import { SettingsBar } from './SettingsBar.tsx';
+
+const settings: SessionSetting[] = [
+  {
+    id: 'model',
+    name: 'Model',
+    category: 'model',
+    currentValue: 'fast',
+    options: [
+      { value: 'fast', name: 'Fast', description: 'Quick answers' },
+      { value: 'smart', name: 'Smart' },
+    ],
+  },
+  {
+    id: 'mode',
+    name: 'Mode',
+    category: 'mode',
+    currentValue: 'agent',
+    options: [
+      { value: 'agent', name: 'Agent' },
+      { value: 'plan', name: 'Plan' },
+    ],
+  },
+];
+
+const setup = (props: Partial<Parameters<typeof SettingsBar>[0]> = {}) => {
+  const onChange = vi.fn();
+  render(
+    <SettingsBar
+      settings={settings}
+      error={null}
+      disabled={false}
+      onChange={onChange}
+      {...props}
+    />,
+  );
+  return { onChange };
+};
+
+describe('SettingsBar', () => {
+  it('renders nothing without settings', () => {
+    const { container } = render(
+      <SettingsBar settings={[]} error={null} disabled={false} onChange={vi.fn()} />,
+    );
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it('renders a labelled select per setting with its options', () => {
+    setup();
+    const model = screen.getByLabelText('Model');
+    expect(model).toHaveValue('fast');
+    expect(screen.getByTestId('setting-mode')).toHaveValue('agent');
+    expect(screen.getByRole('option', { name: 'Fast' })).toHaveAttribute('title', 'Quick answers');
+    expect(screen.getByRole('option', { name: 'Plan' })).toBeInTheDocument();
+  });
+
+  it('reports a change with the setting id and value', async () => {
+    const { onChange } = setup();
+    await userEvent.selectOptions(screen.getByTestId('setting-model'), 'smart');
+    expect(onChange).toHaveBeenCalledWith('model', 'smart');
+  });
+
+  it('disables the selects', () => {
+    setup({ disabled: true });
+    expect(screen.getByTestId('setting-model')).toBeDisabled();
+    expect(screen.getByTestId('setting-mode')).toBeDisabled();
+  });
+
+  it('warns when the current option is unsafe', () => {
+    const unsafe: SessionSetting[] = [
+      {
+        id: 'mode',
+        name: 'Mode',
+        category: 'mode',
+        currentValue: 'auto',
+        options: [
+          { value: 'agent', name: 'Agent' },
+          { value: 'auto', name: 'Autopilot', unsafe: true },
+        ],
+      },
+    ];
+    setup({ settings: unsafe });
+    expect(screen.getByTestId('setting-mode')).toHaveValue('auto');
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      '⚠ Autopilot: the agent may act without asking',
+    );
+  });
+
+  it('shows no warning for safe values and shows the error', () => {
+    setup({ error: 'Not allowed' });
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByTestId('setting-error')).toHaveTextContent('Not allowed');
+  });
+});

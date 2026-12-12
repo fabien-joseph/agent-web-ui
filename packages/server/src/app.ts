@@ -114,6 +114,7 @@ export function createApp(config: Config, options: AppOptions = {}): App {
         sessionId: session.id,
         agent: agent.info,
         cwd: config.cwd,
+        settings: session.settings,
       });
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);

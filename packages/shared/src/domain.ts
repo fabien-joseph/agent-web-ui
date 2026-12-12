@@ -91,6 +91,13 @@ export interface Usage {
   cost?: { amount: number; currency: string };
 }
 
+/** One step of the agent's plan (its to-do list). */
+export interface PlanEntry {
+  content: string;
+  status: 'pending' | 'in_progress' | 'completed';
+  priority?: 'high' | 'medium' | 'low';
+}
+
 export type AgentEvent =
   /** Chunks sharing a `messageId` belong to the same message; a new id starts a new one. */
   | { type: 'message_chunk'; text: string; messageId?: string }
@@ -99,4 +106,6 @@ export type AgentEvent =
   | { type: 'tool_call_update'; toolCall: ToolCallPatch }
   /** The agent changed its settings (the full list replaces the previous one). */
   | { type: 'settings_update'; settings: SessionSetting[] }
-  | { type: 'usage_update'; usage: Usage };
+  | { type: 'usage_update'; usage: Usage }
+  /** The agent's plan; each update replaces the whole list. */
+  | { type: 'plan'; entries: PlanEntry[] };

@@ -10,6 +10,24 @@ import {
 } from './mapping.js';
 
 describe('toAgentEvent', () => {
+  it('maps plan updates', () => {
+    expect(
+      toAgentEvent({
+        sessionUpdate: 'plan',
+        entries: [
+          { content: 'Read', priority: 'high', status: 'completed' },
+          { content: 'Write', priority: 'medium', status: 'in_progress' },
+        ],
+      }),
+    ).toEqual({
+      type: 'plan',
+      entries: [
+        { content: 'Read', priority: 'high', status: 'completed' },
+        { content: 'Write', priority: 'medium', status: 'in_progress' },
+      ],
+    });
+  });
+
   it('maps usage updates', () => {
     expect(
       toAgentEvent({
@@ -155,12 +173,10 @@ describe('toAgentEvent', () => {
   });
 
   it('returns null for unhandled updates', () => {
-    const plan = { sessionUpdate: 'plan', entries: [] } satisfies acp.SessionUpdate;
     const commands = {
       sessionUpdate: 'available_commands_update',
       availableCommands: [],
     } satisfies acp.SessionUpdate;
-    expect(toAgentEvent(plan)).toBeNull();
     expect(toAgentEvent(commands)).toBeNull();
   });
 });

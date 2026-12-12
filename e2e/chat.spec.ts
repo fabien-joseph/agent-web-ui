@@ -211,3 +211,21 @@ test('notifies when the answer is ready while the tab is hidden', async ({ page 
     .poll(() => page.evaluate('window.shownNotifications'))
     .toEqual(['mock-agent has finished']);
 });
+
+test('shows the agent plan above the composer', async ({ page }) => {
+  await openChat(page);
+  await send(page, 'todo');
+  const plan = page.getByTestId('plan');
+  await expect(plan).toContainText('Plan completed');
+  await expect(plan).toContainText('3/3');
+  await plan.getByRole('button').click();
+  await expect(plan.getByRole('listitem')).toHaveText([
+    /Read the project files/,
+    /Write the change/,
+    /Run the tests/,
+  ]);
+
+  // A finished plan goes away with the next request.
+  await send(page, 'hello');
+  await expect(plan).toHaveCount(0);
+});

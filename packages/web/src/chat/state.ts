@@ -1,5 +1,6 @@
 import type {
   PermissionRequest,
+  PlanEntry,
   SessionSetting,
   StopReason,
   ToolCall,
@@ -49,6 +50,8 @@ export interface ChatState {
   settingError: string | null;
   /** A `set_setting` was sent and not answered yet. */
   settingPending: boolean;
+  /** The agent's latest plan, if it published one. */
+  plan: PlanEntry[] | null;
   /** Latest context usage reported by the agent. */
   usage: Usage | null;
 }
@@ -69,6 +72,7 @@ export const initialChatState: ChatState = {
   settings: [],
   settingError: null,
   settingPending: false,
+  plan: null,
   usage: null,
 };
 
@@ -170,16 +174,25 @@ function reduceServer(state: ChatState, message: ServerMessage): ChatState {
         fatalError: null,
         settingError: null,
         settingPending: false,
+        plan: null,
         usage: null,
         session: { agent: message.agent, cwd: message.cwd },
         settings: message.settings,
       };
     case 'user_prompt':
-      return push({ ...state, turnActive: true }, (id) => ({
-        kind: 'user',
-        id,
-        text: message.text,
-      }));
+      return push(
+        {
+          ...state,
+          turnActive: true,
+          // A finished plan goes away with the next request.
+          plan: state.plan?.every((e) => e.status === 'completed') === true ? null : state.plan,
+        },
+        (id) => ({
+          kind: 'user',
+          id,
+          text: message.text,
+        }),
+      );
     case 'permission_answered':
       return updatePermission(
         state,
@@ -210,6 +223,8 @@ function reduceServer(state: ChatState, message: ServerMessage): ChatState {
           };
         case 'usage_update':
           return { ...state, usage: event.usage };
+        case 'plan':
+          return { ...state, plan: event.entries.length > 0 ? event.entries : null };
       }
       return state;
     }

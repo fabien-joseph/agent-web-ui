@@ -10,6 +10,7 @@ export const SCENARIOS = {
   slow: 'Streams slowly for a long time, until cancelled',
   settings: 'Reports the current mode and model',
   plan: 'Switches itself to Plan mode, like a /plan command',
+  todo: 'Works through a three-step plan, updating it as it goes',
 } as const;
 
 export type Scenario = keyof typeof SCENARIOS;

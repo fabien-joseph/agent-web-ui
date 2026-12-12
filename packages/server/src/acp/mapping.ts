@@ -95,6 +95,15 @@ export function toAgentEvent(update: acp.SessionUpdate): AgentEvent | null {
             : {}),
         },
       };
+    case 'plan':
+      return {
+        type: 'plan',
+        entries: update.entries.map((entry) => ({
+          content: entry.content,
+          status: entry.status,
+          priority: entry.priority,
+        })),
+      };
     default:
       return null;
   }

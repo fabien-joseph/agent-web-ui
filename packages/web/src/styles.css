@@ -1288,3 +1288,117 @@ pre.diff {
     max-width: 92%;
   }
 }
+
+/* ---------- agent plan ---------- */
+.plan {
+  margin-bottom: 8px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  font-size: 13px;
+  overflow: hidden;
+  animation: slide-in 0.25s ease-out both;
+}
+.plan-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  padding: 6px 12px;
+  border: 0;
+  background: none;
+  color: var(--fg);
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+.plan-header:hover {
+  background: var(--subtle);
+}
+.plan-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  color: var(--accent);
+}
+.plan-done .plan-icon {
+  color: var(--success);
+}
+.plan-title {
+  flex: none;
+  font-weight: 600;
+}
+.plan-count {
+  flex: none;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.plan-bar {
+  flex: none;
+  width: 56px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--subtle);
+  overflow: hidden;
+}
+.plan-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+  transition: width 0.4s ease;
+}
+.plan-done .plan-bar > span {
+  background: var(--success);
+}
+.plan-current {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+}
+.plan-header .chevron {
+  margin-left: auto;
+  color: var(--muted);
+}
+.plan-list {
+  list-style: none;
+  margin: 0;
+  padding: 2px 12px 8px;
+  max-height: 180px;
+  overflow-y: auto;
+}
+.plan-entry {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 3px 0;
+  line-height: 1.4;
+}
+.plan-entry-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 16px;
+  height: 18px;
+  color: var(--muted);
+}
+.plan-entry-in_progress .plan-entry-icon {
+  color: var(--accent);
+}
+.plan-entry-in_progress .plan-entry-text {
+  font-weight: 550;
+}
+.plan-entry-completed .plan-entry-icon {
+  color: var(--success);
+}
+.plan-entry-completed .plan-entry-text {
+  color: var(--muted);
+  text-decoration: line-through;
+  text-decoration-color: color-mix(in srgb, var(--muted) 60%, transparent);
+}

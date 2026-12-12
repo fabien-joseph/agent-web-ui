@@ -1,4 +1,4 @@
-import type { ServerMessage, SessionSetting, ToolCall } from '@agent-web-ui/shared';
+import type { PlanEntry, ServerMessage, SessionSetting, ToolCall } from '@agent-web-ui/shared';
 import { describe, expect, it } from 'vitest';
 import { chatReducer, initialChatState } from './state.ts';
 import type { ChatAction, ChatState } from './state.ts';
@@ -411,6 +411,33 @@ describe('chatReducer', () => {
         }),
       ]);
       expect(s.usage).toBeNull();
+    });
+  });
+
+  describe('plan', () => {
+    const plan = (...statuses: PlanEntry['status'][]): ChatAction =>
+      server({
+        type: 'agent_event',
+        event: {
+          type: 'plan',
+          entries: statuses.map((status, i) => ({ content: `Step ${String(i + 1)}`, status })),
+        },
+      });
+    const prompt = server({ type: 'user_prompt', text: 'next' });
+
+    it('keeps the latest plan without adding an item', () => {
+      const s = run([plan('in_progress', 'pending'), plan('completed', 'in_progress')]);
+      expect(s.plan?.map((e) => e.status)).toEqual(['completed', 'in_progress']);
+      expect(s.items).toHaveLength(0);
+    });
+
+    it('drops an empty plan', () => {
+      expect(run([plan('pending'), plan()]).plan).toBeNull();
+    });
+
+    it('drops a finished plan with the next request, but keeps an unfinished one', () => {
+      expect(run([plan('completed', 'completed'), prompt]).plan).toBeNull();
+      expect(run([plan('completed', 'pending'), prompt]).plan).toHaveLength(2);
     });
   });
 });

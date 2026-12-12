@@ -133,3 +133,15 @@ export const ShieldIcon = (p: IconProps) => (
     <path d="M12 2l8 3v6c0 5-3.5 9-8 11-4.5-2-8-6-8-11V5z" />
   </Svg>
 );
+export const ListCheckIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M11 6h10M11 12h10M11 18h10" />
+    <path d="M3 6l1.5 1.5L7 5M3 12l1.5 1.5L7 11" />
+    <circle cx="5" cy="18" r="1.5" />
+  </Svg>
+);
+export const CircleIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <circle cx="12" cy="12" r="8" />
+  </Svg>
+);

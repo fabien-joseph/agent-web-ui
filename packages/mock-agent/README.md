@@ -21,6 +21,9 @@ The scenario is chosen by the **first word** of the prompt:
 | `error`      | Fails the prompt with a JSON-RPC internal error                                      |
 | `crash`      | Exits the process with code 1                                                        |
 | `slow`       | Streams a chunk every 50 ms for a long time; use it to test `session/cancel`         |
+| `settings`   | Reports the current mode and model                                                   |
+| `plan`       | Switches itself to Plan mode, like a `/plan` command                                 |
+| `todo`       | Works through a three-step plan, sending a `plan` update after each step             |
 
 ## Configuration
 

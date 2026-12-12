@@ -155,6 +155,15 @@ export class Conversation {
 
   /** Consecutive chunks of one message, and consecutive usage updates, are merged. */
   private record(message: ServerMessage): void {
+    // Only the latest plan matters: each update replaces the whole list.
+    if (message.type === 'agent_event' && message.event.type === 'plan') {
+      const previous = this.history.findIndex(
+        (m) => m.type === 'agent_event' && m.event.type === 'plan',
+      );
+      if (previous >= 0) this.history.splice(previous, 1);
+      this.history.push(message);
+      return;
+    }
     const last = this.history.at(-1);
     if (
       message.type === 'agent_event' &&

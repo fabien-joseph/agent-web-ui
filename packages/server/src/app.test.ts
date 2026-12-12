@@ -163,6 +163,25 @@ describe('server (with the mock agent)', () => {
     second.ws.close();
   });
 
+  it('keeps only the latest plan in the history', async () => {
+    const { port } = await startApp();
+    const first = connect(port);
+    const { conversationId } = await first.next('session_ready');
+    first.send({ type: 'prompt', text: 'todo' });
+    await first.next('turn_end');
+    const live = first.messages.filter((m) => m.type === 'agent_event' && m.event.type === 'plan');
+    expect(live).toHaveLength(4);
+    first.ws.close();
+
+    const second = connect(port, undefined, conversationId);
+    await second.next('turn_end');
+    const replayed = second.messages.filter(
+      (m) => m.type === 'agent_event' && m.event.type === 'plan',
+    );
+    expect(replayed).toEqual([live.at(-1)]);
+    second.ws.close();
+  });
+
   it('resumes a conversation with its history after a reconnection', async () => {
     const { port } = await startApp();
     const first = connect(port);

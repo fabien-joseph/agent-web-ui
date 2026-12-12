@@ -5,6 +5,7 @@ import { useChat } from './chat/useChat.ts';
 import { Composer } from './components/Composer.tsx';
 import { ArrowDownIcon, PenIcon } from './components/icons.tsx';
 import { MessageList } from './components/MessageList.tsx';
+import { PlanPanel } from './components/PlanPanel.tsx';
 import { SettingsBar, SettingsNotices } from './components/SettingsBar.tsx';
 import { Tooltip } from './components/Tooltip.tsx';
 
@@ -98,6 +99,7 @@ export function App() {
                 {fatalError}
               </div>
             ) : null}
+            {state.plan ? <PlanPanel entries={state.plan} /> : null}
             <SettingsNotices settings={settings} error={settingError} />
             <Composer
               onSend={onSend}

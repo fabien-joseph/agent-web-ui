@@ -240,7 +240,37 @@ async function runTurn(turn: TurnContext): Promise<StopReason> {
       });
       await streamText(turn, 'Switched to Plan mode.');
       return 'end_turn';
+    case 'todo':
+      return runTodo(turn);
   }
+}
+
+const TODO_STEPS = ['Read the project files', 'Write the change', 'Run the tests'];
+
+/** Like Copilot: each `plan` update carries the whole list. */
+async function runTodo(turn: TurnContext): Promise<StopReason> {
+  for (let done = 0; done <= TODO_STEPS.length; done++) {
+    throwIfCancelled(turn.signal);
+    await turn.client.notify(methods.client.session.update, {
+      sessionId: turn.params.sessionId,
+      update: {
+        sessionUpdate: 'plan',
+        entries: TODO_STEPS.map((content, i) => ({
+          content,
+          priority: 'medium' as const,
+          status:
+            i < done
+              ? ('completed' as const)
+              : i === done
+                ? ('in_progress' as const)
+                : ('pending' as const),
+        })),
+      },
+    });
+    const step = TODO_STEPS[done];
+    await streamText(turn, step === undefined ? 'All steps are done.' : `${step}… `);
+  }
+  return 'end_turn';
 }
 
 async function runPermission(turn: TurnContext): Promise<StopReason> {

@@ -1,28 +1,20 @@
 #!/usr/bin/env node
-import { createServer } from 'node:http';
+import { createApp } from './app.js';
 import { loadConfig } from './config.js';
-import { createStaticHandler } from './static-files.js';
 
 const config = loadConfig(process.argv.slice(2), process.env);
-const serveStatic = createStaticHandler(config.webRoot);
+const app = createApp(config);
 
-const server = createServer((req, res) => {
-  serveStatic(req, res).catch((error: unknown) => {
-    console.error(error);
-    if (!res.headersSent) {
-      res.writeHead(500);
-    }
-    res.end();
-  });
-});
+const port = await app.listen();
+console.log(`agent-web-ui is running: http://localhost:${String(port)}`);
+console.log(`agent: ${[config.agent.command, ...config.agent.args].join(' ')}`);
+console.log(`working directory: ${config.cwd}`);
 
-server.listen(config.port, config.host, () => {
-  console.log(`agent-web-ui listening on http://localhost:${String(config.port)}`);
-  console.log(`agent command: ${[config.agent.command, ...config.agent.args].join(' ')}`);
-});
-
+let stopping = false;
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.on(signal, () => {
-    server.close(() => process.exit(0));
+    if (stopping) process.exit(1);
+    stopping = true;
+    void app.close().finally(() => process.exit(0));
   });
 }

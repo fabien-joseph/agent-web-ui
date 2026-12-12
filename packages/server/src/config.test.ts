@@ -24,6 +24,15 @@ describe('loadConfig', () => {
     expect(config.agent).toEqual({ command: 'node', args: ['agent.js'] });
   });
 
+  it('reads the agent working directory and extra origins', () => {
+    const config = loadConfig([], {
+      AGENT_CWD: '/work/project',
+      EXTRA_ALLOWED_ORIGINS: 'http://127.0.0.1:5173, http://localhost:5173,',
+    });
+    expect(config.cwd).toBe('/work/project');
+    expect(config.extraOrigins).toEqual(['http://127.0.0.1:5173', 'http://localhost:5173']);
+  });
+
   it('rejects an invalid port', () => {
     expect(() => loadConfig([], { PORT: 'abc' })).toThrow('Invalid PORT');
   });

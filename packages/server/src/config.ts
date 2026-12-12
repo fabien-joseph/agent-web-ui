@@ -10,7 +10,11 @@ export interface Config {
   host: '127.0.0.1';
   port: number;
   agent: AgentCommand;
+  /** Working directory for the agent and its sessions. */
+  cwd: string;
   webRoot: string;
+  /** Origins allowed to open the WebSocket, besides the server's own. */
+  extraOrigins: string[];
 }
 
 export const DEFAULT_PORT = 7420;
@@ -40,7 +44,12 @@ export function loadConfig(argv: readonly string[], env: NodeJS.ProcessEnv): Con
     host: '127.0.0.1',
     port: parsePort(env.PORT),
     agent: { command, args },
+    cwd: path.resolve(env.AGENT_CWD ?? process.cwd()),
     webRoot: env.WEB_ROOT ?? defaultWebRoot,
+    extraOrigins: (env.EXTRA_ALLOWED_ORIGINS ?? '')
+      .split(',')
+      .map((origin) => origin.trim())
+      .filter((origin) => origin !== ''),
   };
 }
 

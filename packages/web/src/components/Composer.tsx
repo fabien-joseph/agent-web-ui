@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ClipboardEvent, DragEvent, KeyboardEvent, ReactNode } from 'react';
 import { ArrowUpIcon, CrossIcon, PaperclipIcon, StopIcon } from './icons.tsx';
 import { Tooltip } from './Tooltip.tsx';
+import { PromptHistory } from '../chat/promptHistory.ts';
 import { UsageIndicator } from './UsageIndicator.tsx';
 
 export interface ComposerProps {
@@ -65,6 +66,7 @@ export function Composer({
   imagesSupported = false,
 }: ComposerProps) {
   const [text, setText] = useState('');
+  const [history] = useState(() => new PromptHistory());
   const [pending, setPending] = useState<Pending[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
@@ -156,6 +158,7 @@ export function Composer({
 
   const submit = () => {
     if (locked || !canSend) return;
+    history.add(text);
     onSend(
       text.trim(),
       pending.map((p) => p.image),
@@ -182,11 +185,48 @@ export function Composer({
     void addFiles(Array.from(e.dataTransfer.files));
   };
 
+  /** Shows a history entry, caret at the end. */
+  const recall = (entry: string) => {
+    setText(entry);
+    requestAnimationFrame(() => {
+      const el = input.current;
+      if (el) el.setSelectionRange(entry.length, entry.length);
+    });
+  };
+
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault();
       submit();
+      return;
     }
+    if (
+      (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') ||
+      e.shiftKey ||
+      e.altKey ||
+      e.ctrlKey ||
+      e.metaKey ||
+      e.nativeEvent.isComposing
+    ) {
+      return;
+    }
+    // Only from the first line (↑) or the last line (↓), so that moving the
+    // caret inside a multi-line message still works.
+    const el = e.currentTarget;
+    if (el.selectionStart !== el.selectionEnd) return;
+    const before = el.value.slice(0, el.selectionStart);
+    const after = el.value.slice(el.selectionEnd);
+    const entry =
+      e.key === 'ArrowUp'
+        ? before.includes('\n')
+          ? null
+          : history.previous(el.value)
+        : after.includes('\n')
+          ? null
+          : history.next();
+    if (entry === null) return;
+    e.preventDefault();
+    recall(entry);
   };
 
   return (
@@ -246,6 +286,7 @@ export function Composer({
         placeholder="Message the agent (Enter to send, Shift+Enter for a newline)"
         onChange={(e) => {
           setText(e.target.value);
+          history.edited();
         }}
         onKeyDown={onKeyDown}
         onPaste={onPaste}

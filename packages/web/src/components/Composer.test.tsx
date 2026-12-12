@@ -194,3 +194,48 @@ describe('Composer image attachments', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 });
+
+describe('Composer history', () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  it('recalls sent messages with ↑ and ↓, then the draft', async () => {
+    const { input } = setup();
+    await userEvent.type(input, 'first{Enter}');
+    await userEvent.type(input, 'second{Enter}');
+    await userEvent.type(input, 'draft');
+    await userEvent.keyboard('{ArrowUp}');
+    expect(input).toHaveValue('second');
+    await userEvent.keyboard('{ArrowUp}');
+    expect(input).toHaveValue('first');
+    await userEvent.keyboard('{ArrowUp}');
+    expect(input).toHaveValue('first');
+    await userEvent.keyboard('{ArrowDown}');
+    expect(input).toHaveValue('second');
+    await userEvent.keyboard('{ArrowDown}');
+    expect(input).toHaveValue('draft');
+  });
+
+  it('moves the caret inside a multi-line message instead of recalling', async () => {
+    const { input } = setup();
+    await userEvent.type(input, 'sent{Enter}');
+    await userEvent.type(input, 'line one{Shift>}{Enter}{/Shift}line two');
+    await userEvent.keyboard('{ArrowUp}');
+    expect(input).toHaveValue('line one\nline two');
+    // From the first line, ↑ recalls.
+    (input as HTMLTextAreaElement).setSelectionRange(2, 2);
+    await userEvent.keyboard('{ArrowUp}');
+    expect(input).toHaveValue('sent');
+  });
+
+  it('keeps the history after a remount', async () => {
+    const first = setup();
+    await userEvent.type(first.input, 'remember me{Enter}');
+    document.body.innerHTML = '';
+    const { input } = setup();
+    await userEvent.click(input);
+    await userEvent.keyboard('{ArrowUp}');
+    expect(input).toHaveValue('remember me');
+  });
+});

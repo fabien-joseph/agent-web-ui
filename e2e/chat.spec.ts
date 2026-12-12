@@ -256,3 +256,20 @@ test('sends an image the agent receives, and replays it after a reload', async (
   await expect(page.getByTestId('status')).toHaveText('Ready');
   await expect(page.getByTestId('user-image')).toHaveCount(1);
 });
+
+test('recalls sent messages with the arrow keys, even after a reload', async ({ page }) => {
+  await openChat(page);
+  await send(page, 'hello');
+  await expect(page.getByTestId('agent-message').last()).toContainText('You said');
+  const input = page.getByRole('textbox', { name: 'Message' });
+  await expect(input).toBeEnabled();
+  await input.press('ArrowUp');
+  await expect(input).toHaveValue('hello');
+  await input.press('ArrowDown');
+  await expect(input).toHaveValue('');
+
+  await page.reload();
+  await expect(input).toBeEnabled();
+  await input.press('ArrowUp');
+  await expect(input).toHaveValue('hello');
+});

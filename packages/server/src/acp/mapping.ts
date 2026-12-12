@@ -163,10 +163,20 @@ export function toStopReason(stopReason: acp.StopReason): StopReason {
   return stopReason;
 }
 
+/**
+ * Known settings that agents send without a category, and the category they
+ * belong to. Copilot CLI's `contextTier` (context window size, offered by some
+ * models) changes cost and context, not what the agent may do: safe to show.
+ */
+const UNCATEGORIZED_SETTINGS: ReadonlyMap<string, SettingCategory> = new Map([
+  ['contextTier', 'context_size'],
+]);
+
 const SETTING_CATEGORIES: ReadonlySet<string> = new Set<SettingCategory>([
   'mode',
   'model',
   'thought_level',
+  'context_size',
 ]);
 
 /**
@@ -202,7 +212,8 @@ export function toSessionSettings(
 ): SessionSetting[] {
   const settings: SessionSetting[] = [];
   for (const option of configOptions ?? []) {
-    if (option.type !== 'select' || !option.category || !SETTING_CATEGORIES.has(option.category)) {
+    const category = option.category ?? UNCATEGORIZED_SETTINGS.get(option.id);
+    if (option.type !== 'select' || !category || !SETTING_CATEGORIES.has(category)) {
       continue;
     }
     const options: SettingOption[] = [];
@@ -231,7 +242,7 @@ export function toSessionSettings(
     settings.push({
       id: option.id,
       name: option.name,
-      category: option.category as SettingCategory,
+      category: category as SettingCategory,
       currentValue: option.currentValue,
       options,
     });

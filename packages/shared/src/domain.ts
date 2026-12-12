@@ -46,7 +46,8 @@ export interface PermissionRequest {
 export type PermissionDecision = { optionId: string } | null;
 
 /** What a session setting controls. Only these categories are exposed to the UI. */
-export type SettingCategory = 'mode' | 'model' | 'thought_level';
+/** `context_size`: how much context the model gets (e.g. Copilot's 100K / 936K tiers). */
+export type SettingCategory = 'mode' | 'model' | 'thought_level' | 'context_size';
 
 /** Token prices in AI credits per million tokens. */
 export interface TokenPricing {

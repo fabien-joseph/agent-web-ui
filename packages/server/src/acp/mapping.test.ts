@@ -328,6 +328,31 @@ const copilotOptions = (mode = 'acp#agent'): acp.SessionConfigOption[] => [
 ];
 
 describe('toSessionSettings', () => {
+  it('shows the context size setting, which Copilot sends without a category', () => {
+    const settings = toSessionSettings([
+      {
+        type: 'select',
+        id: 'contextTier',
+        name: 'Context',
+        currentValue: 'default',
+        options: [
+          { value: 'default', name: '100K' },
+          { value: 'long_context', name: '936K' },
+        ],
+      },
+      {
+        type: 'select',
+        id: 'somethingElse',
+        name: 'Other',
+        currentValue: 'a',
+        options: [{ value: 'a', name: 'A' }],
+      },
+    ]);
+    expect(settings).toEqual([
+      expect.objectContaining({ id: 'contextTier', category: 'context_size' }),
+    ]);
+  });
+
   it('exposes mode, model and reasoning effort choices, without unsafe options or duplicates', () => {
     expect(toSessionSettings(copilotOptions())).toEqual([
       {

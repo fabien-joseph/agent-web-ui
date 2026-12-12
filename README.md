@@ -77,7 +77,38 @@ agent-web-ui [options] [-- <agent command>...]
 ```
 
 The agent command defaults to `copilot --acp --stdio`. Anything after `--` replaces it, for example
-`agent-web-ui -- copilot --acp --stdio --model gpt-5`. Each browser tab has its own conversation; conversations are kept in memory until the server stops.
+`agent-web-ui -- copilot --acp --stdio --model gpt-5`.
+
+Several conversations can run at once (sidebar); each one has its own working directory, chosen when
+it starts (`--cwd` is the default). Conversations live in the server's memory; with Copilot CLI, past
+sessions (including those started in its terminal UI) can be resumed from the sidebar's History.
+
+### Run as a service (systemd)
+
+To have the server always running, use the systemd user service in
+[`contrib/systemd/agent-web-ui.service`](contrib/systemd/agent-web-ui.service). In WSL, systemd must
+be enabled first: add the following to `/etc/wsl.conf`, then run `wsl --shutdown` from Windows.
+
+```ini
+[boot]
+systemd=true
+```
+
+Then:
+
+```sh
+mkdir -p ~/.config/systemd/user
+cp contrib/systemd/agent-web-ui.service ~/.config/systemd/user/
+# Edit the ExecStart and PATH lines (see the comments in the file):
+#   command -v node; dirname "$(command -v copilot)"; pwd
+systemctl --user daemon-reload
+systemctl --user enable --now agent-web-ui
+journalctl --user -u agent-web-ui -f   # logs
+```
+
+The service starts with your first WSL session. To keep it running when no WSL terminal is open, run
+`loginctl enable-linger "$USER"` (WSL may still stop an idle distribution). The server binds to
+127.0.0.1 only, as always.
 
 ## Development
 

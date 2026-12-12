@@ -1,0 +1,28 @@
+# systemd user service for agent-web-ui.
+#
+# Install (see the README, "Run as a service"):
+#   mkdir -p ~/.config/systemd/user
+#   cp contrib/systemd/agent-web-ui.service ~/.config/systemd/user/
+#   # edit the two paths marked EDIT below
+#   systemctl --user daemon-reload
+#   systemctl --user enable --now agent-web-ui
+#
+# A service does not read your shell profile: nvm and other PATH changes are
+# not applied, hence the absolute paths.
+
+[Unit]
+Description=agent-web-ui (local web chat for ACP agents)
+After=network.target
+
+[Service]
+Type=simple
+# EDIT: the output of `command -v node`, then the path of your clone.
+ExecStart=/usr/bin/node /path/to/agent-web-ui/packages/server/dist/bin.js --cwd %h
+# EDIT: must contain the directory of `copilot` (`dirname "$(command -v copilot)"`) and of node.
+Environment=PATH=/usr/local/bin:/usr/bin:/bin
+WorkingDirectory=%h
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

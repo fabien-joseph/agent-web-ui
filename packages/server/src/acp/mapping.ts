@@ -58,7 +58,15 @@ export function toToolCall(toolCall: acp.ToolCall): ToolCall {
     status: toolCall.status ?? 'pending',
     content: toToolCallContent(toolCall.content ?? []),
     locations: (toolCall.locations ?? []).map((location) => location.path),
+    ...commandOf(toolCall.rawInput),
   };
+}
+
+/** The command line in a tool's raw input (`{ command: string }`), if any. */
+function commandOf(rawInput: unknown): { command?: string } {
+  if (typeof rawInput !== 'object' || rawInput === null || !('command' in rawInput)) return {};
+  const command: unknown = rawInput.command;
+  return typeof command === 'string' && command !== '' ? { command } : {};
 }
 
 export function toToolCallPatch(update: acp.ToolCallUpdate): ToolCallPatch {
@@ -68,6 +76,8 @@ export function toToolCallPatch(update: acp.ToolCallUpdate): ToolCallPatch {
   if (update.status != null) patch.status = update.status;
   if (update.content != null) patch.content = toToolCallContent(update.content);
   if (update.locations != null) patch.locations = update.locations.map((l) => l.path);
+  const { command } = commandOf(update.rawInput);
+  if (command !== undefined) patch.command = command;
   return patch;
 }
 

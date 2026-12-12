@@ -59,7 +59,7 @@ test('approves a file edit', async ({ page }) => {
   await expect(request.getByRole('button', { name: 'Allow', exact: true })).toHaveCount(0);
   await expect(request.getByRole('button', { expanded: false })).toHaveCount(1);
   await expect(page.getByTestId('agent-message').last()).toContainText('src/example.ts updated');
-  await expect(page.getByTestId('tool-call')).toContainText('completed');
+  await expect(page.getByTestId('tool-call')).toHaveAttribute('data-status', 'completed');
 });
 
 test('rejects a file edit', async ({ page }) => {
@@ -507,4 +507,29 @@ test('mentions a file with @ and sends it as a link', async ({ page }) => {
   await expect(page.getByTestId('agent-message')).toContainText(
     'I received 1 file link(s): packages/mock-agent/src/agent.ts',
   );
+});
+
+test('streams a shell command live, then collapses it', async ({ page }) => {
+  await openChat(page);
+  await send(page, 'run');
+
+  const output = page.getByTestId('command-output');
+  await expect(page.getByTestId('tool-call')).toContainText('npm test');
+  await expect(output).toBeVisible();
+  await expect(output).toContainText('test 2 of 6 passed');
+  await expect(page.getByTestId('agent-message').last()).toContainText('All tests passed.');
+  await expect(output).toBeHidden();
+  await expect(page.getByTestId('exit-code')).toHaveText('exit code 0');
+  await expect(output).not.toContainText('exited with code');
+});
+
+test('keeps a failed command open', async ({ page }) => {
+  await openChat(page);
+  await send(page, 'run fail');
+
+  await expect(page.getByTestId('agent-message').last()).toContainText('The tests failed.');
+  const output = page.getByTestId('command-output');
+  await expect(output).toBeVisible();
+  await expect(output).toContainText('FAILED');
+  await expect(page.getByTestId('exit-code')).toHaveText('exit code 1');
 });

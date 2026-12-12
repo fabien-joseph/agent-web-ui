@@ -1,6 +1,6 @@
 import type { ToolCallContent } from '@agent-web-ui/shared';
 import type { ReactNode } from 'react';
-import { useId, useState } from 'react';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { Collapsible } from './Collapsible.tsx';
 import { Tooltip } from './Tooltip.tsx';
 import {
@@ -26,6 +26,7 @@ export interface ToolCallView {
   status?: string;
   content?: ToolCallContent[];
   locations?: string[];
+  command?: string;
 }
 
 /** Splits file content into lines, ignoring the final newline. */
@@ -99,6 +100,13 @@ export function KindIcon({ kind }: { kind: string | undefined }) {
   }
 }
 
+const STATUS_LABELS: Record<string, string> = {
+  pending: 'pending',
+  in_progress: 'running',
+  completed: 'done',
+  failed: 'failed',
+};
+
 function StatusIcon({ status }: { status: string | undefined }): ReactNode {
   switch (status) {
     case 'pending':
@@ -111,6 +119,42 @@ function StatusIcon({ status }: { status: string | undefined }): ReactNode {
     default:
       return <MinusIcon size={14} />;
   }
+}
+
+// eslint-disable-next-line no-control-regex
+const ANSI = /\u001b(?:\[[0-?]*[ -/]*[@-~]|\][^\u0007\u001b]*(?:\u0007|\u001b\\)|[@-Z\\-_])/g;
+const EXIT_MARKER =
+  /\r?\n?<(?:shellId: \S+ (?:completed|failed|exited)[^>]*?exit code|exited with code) (-?\d+)>\s*$/;
+
+/** Shell output without escape codes and without the trailing exit-code marker. */
+function parseCommandOutput(raw: string): { output: string; exitCode: string | undefined } {
+  const text = raw.replace(ANSI, '');
+  const match = EXIT_MARKER.exec(text);
+  if (!match) return { output: text, exitCode: undefined };
+  return { output: text.slice(0, match.index), exitCode: match[1] };
+}
+
+function CommandOutput({ text }: { text: string }) {
+  const ref = useRef<HTMLPreElement>(null);
+  const pinned = useRef(true);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (el && pinned.current) el.scrollTop = el.scrollHeight;
+  }, [text]);
+  return (
+    <pre
+      ref={ref}
+      className="tool-text command-output"
+      data-testid="command-output"
+      tabIndex={0}
+      onScroll={(e) => {
+        const el = e.currentTarget;
+        pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 8;
+      }}
+    >
+      {text}
+    </pre>
+  );
 }
 
 export function ToolCallCard({
@@ -126,11 +170,25 @@ export function ToolCallCard({
       ? 'cancelled'
       : 'interrupted'
     : toolCall.status;
-  // Always collapsed at first: calls often complete within a second, and opening
-  // then closing them made the list flicker.
-  const [open, setOpen] = useState(false);
+  const isExecute = kind === 'execute';
+  const { output, exitCode } = parseCommandOutput(
+    content.flatMap((c) => (c.type === 'text' ? [c.text] : [])).join('\n'),
+  );
+  const hasOutput = isExecute && output.trim() !== '';
+  const running =
+    !interrupted && (toolCall.status === 'pending' || toolCall.status === 'in_progress');
+  // Other calls start collapsed: they often complete within a second, and opening
+  // then closing them made the list flicker. A running command with output opens
+  // by itself and a failed one stays open; the user's own toggle always wins.
+  const [manual, setManual] = useState<boolean | null>(null);
+  const auto = hasOutput && (running || toolCall.status === 'failed');
+  const open = manual ?? auto;
   const bodyId = useId();
-  const expandable = content.length > 0;
+  const expandable = isExecute ? hasOutput : content.length > 0;
+  const commandLine = isExecute ? toolCall.command : undefined;
+  const titleSpan = (
+    <span className={`tool-title${isExecute ? ' mono' : ''}`}>{commandLine ?? toolCall.title}</span>
+  );
   const header = (
     <>
       <Tooltip content={kind}>
@@ -138,16 +196,24 @@ export function ToolCallCard({
           <KindIcon kind={kind} />
         </span>
       </Tooltip>
-      <span className={`tool-title${kind === 'execute' ? ' mono' : ''}`}>{toolCall.title}</span>
+      {commandLine ? <Tooltip content={commandLine}>{titleSpan}</Tooltip> : titleSpan}
       {locations.length > 0 ? (
         <Tooltip content={locations.join(', ')}>
           <span className="tool-locations">{locations.join(', ')}</span>
         </Tooltip>
       ) : null}
+      {exitCode !== undefined ? (
+        <span
+          className={`exit-code${exitCode === '0' ? '' : ' exit-code-error'}`}
+          data-testid="exit-code"
+        >
+          exit code {exitCode}
+        </span>
+      ) : null}
       {status ? (
         <span className={`tool-status tool-status-${status}`}>
           <StatusIcon status={status} />
-          <span className={`badge badge-${status}`}>{status}</span>
+          <span className={`badge badge-${status}`}>{STATUS_LABELS[status] ?? status}</span>
         </span>
       ) : null}
       {expandable ? <ChevronIcon className="chevron" size={14} /> : null}
@@ -162,7 +228,7 @@ export function ToolCallCard({
           aria-expanded={open}
           aria-controls={bodyId}
           onClick={() => {
-            setOpen(!open);
+            setManual(!open);
           }}
         >
           {header}
@@ -173,7 +239,11 @@ export function ToolCallCard({
       {expandable ? (
         <Collapsible open={open} id={bodyId}>
           <div className="tool-body">
-            <ToolContent content={content} locations={locations} />
+            {isExecute ? (
+              <CommandOutput text={output} />
+            ) : (
+              <ToolContent content={content} locations={locations} />
+            )}
           </div>
         </Collapsible>
       ) : null}

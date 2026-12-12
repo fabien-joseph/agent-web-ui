@@ -24,6 +24,7 @@ The scenario is chosen by the **first word** of the prompt:
 | `settings`   | Reports the current mode and model                                                      |
 | `plan`       | Switches itself to Plan mode, like a `/plan` command                                    |
 | `todo`       | Works through a three-step plan, sending a `plan` update after each step                |
+| `run`        | Runs a command whose output grows line by line, like Copilot; `run fail` exits with 1   |
 
 ## File links
 

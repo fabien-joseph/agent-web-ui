@@ -21,6 +21,8 @@ export interface ToolCall {
   status: ToolCallStatus;
   content: ToolCallContent[];
   locations: string[];
+  /** For a shell command (`execute`): the command line, when the agent gives it. */
+  command?: string;
 }
 
 /** Partial update of a tool call: only `id` is guaranteed. */

@@ -636,6 +636,12 @@ textarea {
 .collapsible-inner {
   overflow: hidden;
   min-height: 0;
+  visibility: hidden;
+  transition: visibility 0s 0.22s;
+}
+.collapsible.open > .collapsible-inner {
+  visibility: visible;
+  transition-delay: 0s;
 }
 
 /* tool calls */
@@ -2065,4 +2071,25 @@ pre.diff {
 .file-mention svg {
   flex: none;
   color: var(--muted);
+}
+
+/* command output */
+pre.tool-text.command-output {
+  background: #16161a;
+  color: #e4e4e7;
+  border-color: #2e2e35;
+  max-height: 240px;
+  white-space: pre-wrap;
+}
+.exit-code {
+  flex: none;
+  margin-left: auto;
+  color: var(--muted);
+  font: 11px var(--mono);
+}
+.exit-code-error {
+  color: var(--danger);
+}
+.exit-code + .tool-status {
+  margin-left: 0;
 }

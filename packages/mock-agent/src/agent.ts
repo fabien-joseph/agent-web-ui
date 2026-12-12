@@ -8,6 +8,7 @@ import {
   type PromptRequest,
   type SessionConfigOption,
   type StopReason,
+  type ToolCallUpdate,
 } from '@agentclientprotocol/sdk';
 import {
   chunkText,
@@ -357,7 +358,52 @@ async function runTurn(turn: TurnContext): Promise<StopReason> {
       return 'end_turn';
     case 'todo':
       return runTodo(turn);
+    case 'run':
+      return runCommand(turn, /\bfail\b/i.test(promptText(turn.params)));
   }
+}
+
+const RUN_LINES = 6;
+
+/**
+ * Like Copilot: a command's output arrives as `tool_call_update`s whose text
+ * is the whole output so far, then a final one with the exit status.
+ */
+async function runCommand(turn: TurnContext, fail: boolean): Promise<StopReason> {
+  const toolCallId = `mock-run-${String(nextMessageId++)}`;
+  const update = (fields: Omit<ToolCallUpdate, 'toolCallId'>) =>
+    turn.client.notify(methods.client.session.update, {
+      sessionId: turn.params.sessionId,
+      update: { sessionUpdate: 'tool_call_update', toolCallId, ...fields },
+    });
+  const text = (output: string) => [
+    { type: 'content' as const, content: { type: 'text' as const, text: output } },
+  ];
+  await turn.client.notify(methods.client.session.update, {
+    sessionId: turn.params.sessionId,
+    update: {
+      sessionUpdate: 'tool_call',
+      toolCallId,
+      title: 'Run npm test',
+      kind: 'execute',
+      status: 'pending',
+      rawInput: { command: 'npm test' },
+    },
+  });
+  await update({ status: 'in_progress' });
+  let output = '';
+  for (let i = 1; i <= RUN_LINES; i++) {
+    await sleep(Math.max(turn.chunkDelayMs * 10, 250), turn.signal);
+    output += `test ${String(i)} of ${String(RUN_LINES)} ${fail && i === RUN_LINES ? 'FAILED' : 'passed'}\n`;
+    await update({ content: text(output) });
+  }
+  const code = fail ? 1 : 0;
+  await update({
+    status: fail ? 'failed' : 'completed',
+    content: text(`${output}<exited with code ${String(code)}>`),
+  });
+  await streamText(turn, fail ? 'The tests failed.' : 'All tests passed.');
+  return 'end_turn';
 }
 
 const TODO_STEPS = ['Read the project files', 'Write the change', 'Run the tests'];

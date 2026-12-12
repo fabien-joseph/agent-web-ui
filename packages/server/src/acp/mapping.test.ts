@@ -10,6 +10,25 @@ import {
 } from './mapping.js';
 
 describe('toAgentEvent', () => {
+  it('keeps the command line of a shell tool call', () => {
+    expect(
+      toAgentEvent({
+        sessionUpdate: 'tool_call',
+        toolCallId: 't1',
+        title: 'Run tests',
+        kind: 'execute',
+        rawInput: { command: 'npm test', description: 'x' },
+      }),
+    ).toMatchObject({ toolCall: { command: 'npm test' } });
+    expect(
+      toAgentEvent({
+        sessionUpdate: 'tool_call_update',
+        toolCallId: 't1',
+        rawInput: { command: 3 },
+      }),
+    ).toEqual({ type: 'tool_call_update', toolCall: { id: 't1' } });
+  });
+
   it('maps replayed user message chunks (text and images)', () => {
     expect(
       toAgentEvent({

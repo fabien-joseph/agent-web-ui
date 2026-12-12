@@ -1,3 +1,4 @@
+import path from 'node:path';
 import {
   agent,
   methods,
@@ -194,6 +195,10 @@ export function createMockAgent(options: MockAgentOptions = {}): AgentApp {
       return { configOptions: configOptions(session.settings) };
     })
     .onRequest(methods.agent.session.new, ({ params, client }) => {
+      // Like an agent that refuses a folder (e.g. not trusted).
+      if (path.basename(params.cwd).startsWith('refused-')) {
+        throw RequestError.invalidParams(undefined, `Folder refused: ${params.cwd}`);
+      }
       const sessionId = `mock-session-${String(nextSessionId++)}`;
       const settings: Settings = { mode: 'mock-mode#agent', model: 'mock-fast', allow_all: 'off' };
       sessions.set(sessionId, {
@@ -465,7 +470,7 @@ async function runTodo(turn: TurnContext): Promise<StopReason> {
 
 async function runPermission(turn: TurnContext): Promise<StopReason> {
   const { client, params } = turn;
-  const toolCallId = 'mock-tool-1';
+  const toolCallId = `mock-tool-${String(nextMessageId++)}`;
 
   await streamText(turn, 'I need to edit a file.\n\n');
   await client.notify(methods.client.session.update, {

@@ -689,12 +689,50 @@ describe('server (with the mock agent)', () => {
     await expect(b.next('session_ready')).resolves.toMatchObject({
       conversationId: empty.conversationId,
     });
-    // "New conversation" on an empty one does nothing.
+    // "New conversation" on an empty one shows it again (the browser gets an answer).
     b.send({ type: 'new_conversation' });
-    b.send({ type: 'prompt', text: 'hello' });
-    await b.next('turn_end');
-    expect(b.messages.filter((m) => m.type === 'session_ready')).toHaveLength(0);
+    await expect(b.next('session_ready')).resolves.toMatchObject({
+      conversationId: empty.conversationId,
+    });
     b.ws.close();
+  });
+
+  it('stays on the conversation when the agent refuses to start in a folder', async () => {
+    const dir = realpathSync(mkdtempSync(path.join(tmpdir(), 'refused-')));
+    const { port } = await startApp();
+    const client = connect(port);
+    const first = await client.next('session_ready');
+    client.send({ type: 'prompt', text: 'hello' });
+    await client.next('turn_end');
+    client.send({ type: 'new_conversation', cwd: dir });
+    await expect(client.next('request_error')).resolves.toMatchObject({
+      message: expect.stringContaining('Folder refused') as unknown,
+    });
+    expect(client.messages.some((m) => m.type === 'fatal_error')).toBe(false);
+    // Still on the first conversation: it takes prompts.
+    client.send({ type: 'prompt', text: 'again' });
+    await client.next('turn_end');
+    const list = await client.nextList((items) => items.length > 0);
+    expect(list.map((c) => c.id)).toEqual([first.conversationId]);
+    client.ws.close();
+  });
+
+  it('does not throw away an empty conversation the user has named', async () => {
+    const dir = realpathSync(mkdtempSync(path.join(tmpdir(), 'agent-web-ui-named-')));
+    const { port } = await startApp();
+    const client = connect(port);
+    const named = await client.next('session_ready');
+    client.send({
+      type: 'rename_conversation',
+      conversationId: named.conversationId,
+      title: 'Refactor auth',
+    });
+    await client.nextList((items) => items.some((c) => c.title === 'Refactor auth'));
+    client.send({ type: 'new_conversation', cwd: dir });
+    await client.next('session_ready');
+    const list = await client.nextList((items) => items.length === 2);
+    expect(list.map((c) => c.id)).toContain(named.conversationId);
+    client.ws.close();
   });
 
   it('never takes a conversation shown in another tab when closing one', async () => {
@@ -762,7 +800,10 @@ describe('server (with the mock agent)', () => {
     await expect(client.next('turn_end')).resolves.toMatchObject({ stopReason: 'end_turn' });
     expect(client.messages).toContainEqual({
       type: 'agent_event',
-      event: { type: 'tool_call_update', toolCall: { id: 'mock-tool-1', status: 'failed' } },
+      event: {
+        type: 'tool_call_update',
+        toolCall: { id: request.request.toolCall.id, status: 'failed' },
+      },
     });
     client.ws.close();
   });

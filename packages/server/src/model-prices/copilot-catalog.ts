@@ -112,6 +112,9 @@ export async function fetchCopilotPrices(
     }, options.timeoutMs ?? TIMEOUT_MS).unref();
   });
 
+  // A dead child (EPIPE…) must not crash the server: `failed` reports it.
+  child.stdin.on('error', () => undefined);
+  child.stdout.on('error', () => undefined);
   // vscode-jsonrpc framing: "Content-Length: N\r\n\r\n" then N bytes of JSON.
   child.stdout.on('data', (chunk: Buffer) => {
     buffer = Buffer.concat([buffer, chunk]);

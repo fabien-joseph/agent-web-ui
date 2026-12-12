@@ -47,12 +47,18 @@ export function parseMentions(text: string): MentionToken[] {
   const tokens: MentionToken[] = [];
   const re = /(^|\s)@(?:"([^"\n]+)"|(\S+))/g;
   for (let m = re.exec(text); m !== null; m = re.exec(text)) {
-    const path = m[2] ?? m[3] ?? '';
-    tokens.push({
-      start: m.index + m[0].length - path.length - (m[2] === undefined ? 1 : 3),
-      end: m.index + m[0].length,
-      path,
-    });
+    const quoted = m[2] !== undefined;
+    let end = m.index + m[0].length;
+    let path = m[2] ?? m[3] ?? '';
+    if (!quoted) {
+      // "see @a.ts, then": the punctuation ends the sentence, not the path.
+      const trimmed = path.replace(/[,;:!?.)\]}'"]+$/, '');
+      if (trimmed !== '') {
+        end -= path.length - trimmed.length;
+        path = trimmed;
+      }
+    }
+    tokens.push({ start: end - path.length - (quoted ? 3 : 1), end, path });
   }
   return tokens;
 }

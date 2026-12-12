@@ -58,22 +58,21 @@ export function App() {
         : 'wait';
   const agent = session?.agent;
   const [picker, setPicker] = useState(false);
-  // The dialog ends when the new conversation shows up (or never starts, see onStart).
-  const [shownWhenOpened, setShownWhenOpened] = useState<string | null>(null);
-  const pickerOpen = picker && state.currentConversationId === shownWhenOpened;
+  // The dialog ends when a conversation is shown (the server always answers
+  // a start with one), or stays open with the error.
+  const [readyWhenOpened, setReadyWhenOpened] = useState(0);
+  const pickerOpen = picker && state.readyCount === readyWhenOpened;
   if (picker && !pickerOpen) setPicker(false);
   const cwd = session?.cwd;
   const newHere = useCallback(() => {
     newConversation(cwd);
   }, [newConversation, cwd]);
   const openPicker = () => {
-    setShownWhenOpened(state.currentConversationId);
+    setReadyWhenOpened(state.readyCount);
     setPicker(true);
   };
   const startInFolder = (path: string) => {
-    // The server does nothing for an empty conversation already in that folder.
-    if (state.items.length === 0 && path === cwd) setPicker(false);
-    else newConversation(path);
+    newConversation(path);
   };
   useAttention(state);
   const onSend = (text: string, images: ImageAttachment[], files: string[] = []) => {
@@ -214,6 +213,8 @@ export function App() {
                 commands={state.commands}
                 onSearchFiles={searchFiles}
                 fileResults={state.fileSearch}
+                promptEchoes={state.promptEchoCount}
+                requestErrors={state.requestErrorCount}
                 imagesSupported={session?.imagesSupported ?? false}
                 toolbar={
                   <>

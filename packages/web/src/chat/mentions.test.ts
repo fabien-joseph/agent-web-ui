@@ -81,6 +81,17 @@ describe('parseMentions / collectFiles', () => {
     expect(tokens.map((t) => text.slice(t.start, t.end))[0]).toBe('@x.ts');
     expect(tokens.map((t) => text.slice(t.start, t.end))[1]).toBe('@"my f/y.ts"');
   });
+  it('leaves trailing punctuation out of plain paths', () => {
+    const text = 'see @src/a.ts, then (with @b.ts). Also @"c d.ts".';
+    const tokens = parseMentions(text);
+    expect(tokens.map((t) => t.path)).toEqual(['src/a.ts', 'b.ts', 'c d.ts']);
+    expect(tokens.map((t) => text.slice(t.start, t.end))).toEqual([
+      '@src/a.ts',
+      '@b.ts',
+      '@"c d.ts"',
+    ]);
+    expect(collectFiles(text, new Set(['src/a.ts', 'b.ts']), 20)).toEqual(['src/a.ts', 'b.ts']);
+  });
   it('keeps only known paths, deduped, capped', () => {
     const known = new Set(['a.ts', 'b.ts', 'c.ts']);
     expect(collectFiles('@a.ts @unknown @b.ts @a.ts', known, 20)).toEqual(['a.ts', 'b.ts']);

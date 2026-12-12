@@ -102,7 +102,11 @@ describe('startAgent (with the mock agent)', () => {
     await expect(session.prompt('permission')).resolves.toBe('end_turn');
     expect(permissionRequests).toEqual([
       {
-        toolCall: { id: 'mock-tool-1', title: 'Edit src/example.ts', kind: 'edit' },
+        toolCall: {
+          id: expect.stringMatching(/^mock-tool-/) as unknown,
+          title: 'Edit src/example.ts',
+          kind: 'edit',
+        },
         options: [
           { id: 'allow-once', label: 'Allow', kind: 'allow_once' },
           { id: 'allow-always', label: 'Always allow', kind: 'allow_always' },
@@ -111,10 +115,10 @@ describe('startAgent (with the mock agent)', () => {
       },
     ]);
     const toolCall = events.find((event) => event.type === 'tool_call')?.toolCall;
-    expect(toolCall).toMatchObject({ id: 'mock-tool-1', kind: 'edit', status: 'pending' });
+    expect(toolCall).toMatchObject({ kind: 'edit', status: 'pending' });
     expect(events).toContainEqual({
       type: 'tool_call_update',
-      toolCall: { id: 'mock-tool-1', status: 'completed' },
+      toolCall: { id: toolCall?.id, status: 'completed' },
     });
     expect(text()).toContain('updated');
   });

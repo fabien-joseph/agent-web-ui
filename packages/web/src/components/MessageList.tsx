@@ -217,7 +217,7 @@ function Item({
     case 'tool':
       return <ToolCallCard toolCall={item.toolCall} interrupted={item.interrupted} />;
     case 'permission': {
-      const known = items.find(
+      const known = items.findLast(
         (i) => i.kind === 'tool' && i.toolCall.id === item.request.toolCall.id,
       );
       return (

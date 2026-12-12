@@ -54,4 +54,12 @@ describe('resolveFileInside', () => {
     symlinkSync('/etc/hostname', path.join(root, 'escape'));
     await expect(resolveFileInside(root, 'escape')).resolves.toBeNull();
   });
+
+  it('works from the root directory, and for names starting with two dots', async () => {
+    const root = tree();
+    const file = path.join(root, 'src/app.ts');
+    await expect(resolveFileInside('/', file.slice(1))).resolves.toBe(file);
+    writeFileSync(path.join(root, '..notes'), '');
+    await expect(resolveFileInside(root, '..notes')).resolves.toBe(path.join(root, '..notes'));
+  });
 });

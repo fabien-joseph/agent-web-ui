@@ -100,7 +100,10 @@ export async function resolveFileInside(root: string, relative: string): Promise
   try {
     const realRoot = await realpath(root);
     const real = await realpath(path.resolve(realRoot, relative));
-    const inside = real.startsWith(realRoot + path.sep);
+    const rel = path.relative(realRoot, real);
+    // Works for a root of "/" too (no "//" prefix to match).
+    const inside =
+      rel !== '' && rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel);
     return inside && (await stat(real)).isFile() ? real : null;
   } catch {
     return null;

@@ -42,6 +42,11 @@ The mock supports `session/list` and `session/load`: sessions live in the
 process memory, and loading one replays its messages as `user_message_chunk`
 and `agent_message_chunk` updates.
 
+## Refused folders
+
+`session/new` fails for a folder whose name starts with `refused-`, like an
+agent that does not trust a folder.
+
 ## Configuration
 
 | Variable              | Default | Description                                                      |

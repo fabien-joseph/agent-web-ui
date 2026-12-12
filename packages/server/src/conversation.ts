@@ -138,9 +138,14 @@ export class Conversation {
     this.inUserMessage = false;
   }
 
-  /** No message yet (a fresh conversation, not a resumed one with history). */
+  /**
+   * Disposable: no message yet (not a resumed one with history), none being
+   * sent, and not named by the user.
+   */
   get isEmpty(): boolean {
-    return !this.history.some((m) => m.type === 'user_prompt');
+    return (
+      !this.named && this.preparing === 0 && !this.history.some((m) => m.type === 'user_prompt')
+    );
   }
 
   /** The agent's title for a resumed session, else the start of the first message. */

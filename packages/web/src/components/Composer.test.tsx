@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Composer } from './Composer.tsx';
@@ -33,6 +33,32 @@ const setup = (
 };
 
 describe('Composer', () => {
+  it('gives back a refused message, and forgets a taken one', async () => {
+    const onSend = vi.fn();
+    const view = (echoes: number, errors: number) => (
+      <Composer
+        onSend={onSend}
+        onStop={vi.fn()}
+        busy={false}
+        disabled={false}
+        promptEchoes={echoes}
+        requestErrors={errors}
+      />
+    );
+    const { rerender } = render(view(0, 0));
+    const input = screen.getByLabelText('Message');
+    await userEvent.type(input, '/yolo{Enter}');
+    expect(input).toHaveValue('');
+    rerender(view(0, 1));
+    expect(input).toHaveValue('/yolo');
+
+    await userEvent.clear(input);
+    await userEvent.type(input, 'hello{Enter}');
+    rerender(view(1, 1));
+    rerender(view(1, 2));
+    expect(input).toHaveValue('');
+  });
+
   it('sends on Enter and clears the input', async () => {
     const { onSend, input } = setup();
     await userEvent.type(input, 'hello{Enter}');
@@ -149,6 +175,9 @@ describe('Composer image attachments', () => {
     await userEvent.keyboard('{Enter}');
     expect(onSend).toHaveBeenCalledWith('', [{ mimeType: 'image/png', data: HELLO_B64 }]);
     expect(screen.queryByTestId('attachment')).toBeNull();
+    // Kept until the server takes the message (here: until unmounted).
+    expect(revoke).not.toHaveBeenCalled();
+    cleanup();
     expect(revoke).toHaveBeenCalledWith('blob:test/0');
   });
 
@@ -195,6 +224,18 @@ describe('Composer image attachments', () => {
       expect(screen.getAllByTestId('attachment')).toHaveLength(5);
     });
     expect(screen.getByRole('alert')).toHaveTextContent('At most 5 images per message');
+  });
+
+  it('keeps the limit when images are added again before the first ones are read', async () => {
+    setup({ imagesSupported: true });
+    const input = screen.getByTestId('attach-input');
+    fireEvent.change(input, { target: { files: [1, 2, 3].map((n) => png(`a${String(n)}.png`)) } });
+    fireEvent.change(input, { target: { files: [4, 5, 6].map((n) => png(`b${String(n)}.png`)) } });
+    await waitFor(() => {
+      expect(screen.getAllByTestId('attachment')).toHaveLength(5);
+    });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.getAllByTestId('attachment')).toHaveLength(5);
   });
 
   it('removes an attachment', async () => {

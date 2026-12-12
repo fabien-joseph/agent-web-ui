@@ -116,10 +116,15 @@ export function Sidebar({
   if (resuming && (resuming.shown !== currentId || resuming.errors !== turnErrorCount)) {
     setResuming(null);
   }
-  // Refresh when expanded and whenever the open conversations change.
+  // Refresh when expanded and whenever a conversation is opened or closed
+  // (not on every activity: each refresh asks the agent).
+  const openIds = conversations
+    .map((c) => c.id)
+    .sort()
+    .join(' ');
   useEffect(() => {
     if (historyOpen) onListPast();
-  }, [historyOpen, conversations, onListPast]);
+  }, [historyOpen, openIds, onListPast]);
   const setOpen = (value: boolean) => {
     setOpenState(value);
     storeOpen(value);

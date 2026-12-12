@@ -251,6 +251,8 @@ export function createApp(config: Config, options: AppOptions = {}): App {
             previous.attach(view);
           }
           send(failure(message));
+          // Nothing to go back to: the tab has no conversation.
+          if (!closed && !conversation) send({ type: 'fatal_error', message });
         } else {
           log(`agent start failed: ${message}`);
           send({ type: 'fatal_error', message });
@@ -283,12 +285,20 @@ export function createApp(config: Config, options: AppOptions = {}): App {
      */
     const openEmpty = async (cwd = config.cwd) => {
       const isEmptyIn = (c: Conversation) => c.isEmpty && c.summary.cwd === cwd;
-      // Already on an empty conversation in that directory: nothing to do.
-      if (conversation && isEmptyIn(conversation)) return;
+      // Already on an empty conversation in that directory: shown again, so
+      // the browser gets an answer.
+      if (conversation && isEmptyIn(conversation)) {
+        conversation.attach(view);
+        return;
+      }
       // Leaving an empty conversation for another directory: it is not kept.
       const left = conversation?.isEmpty === true ? conversation : null;
       const empty = [...conversations.values()].find((c) => isEmptyIn(c) && !c.attached);
-      await show(empty ? () => Promise.resolve(empty) : () => startAndRegister(cwd));
+      // On failure the tab stays on its conversation, and gets the error.
+      await show(empty ? () => Promise.resolve(empty) : () => startAndRegister(cwd), (message) => ({
+        type: 'request_error',
+        message: `Cannot start the agent: ${message}`,
+      }));
       if (left && left !== conversation && !left.attached) endConversation(left);
     };
 

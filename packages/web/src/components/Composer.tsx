@@ -36,6 +36,12 @@ export interface ComposerProps {
   onSearchFiles?: (query: string) => void;
   /** Latest answer to `onSearchFiles`. */
   fileResults?: { query: string; entries: string[] } | null;
+  /**
+   * Counters of messages the server took (echoed) and of refused requests:
+   * a message refused (missing file, blocked command…) comes back as the draft.
+   */
+  promptEchoes?: number;
+  requestErrors?: number;
 }
 
 interface Pending {
@@ -123,9 +129,15 @@ export function Composer({
   commands = [],
   onSearchFiles,
   fileResults = null,
+  promptEchoes = 0,
+  requestErrors = 0,
 }: ComposerProps) {
   const uid = useId();
   const [text, setText] = useState('');
+  const textRef = useRef(text);
+  useLayoutEffect(() => {
+    textRef.current = text;
+  }, [text]);
   const [history] = useState(() => new PromptHistory());
   const [pending, setPending] = useState<Pending[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
@@ -142,6 +154,14 @@ export function Composer({
   const nextKey = useRef(1);
   // Mirrors `pending` (updated with it) so async adds see the latest count and unmount can revoke.
   const pendingRef = useRef<Pending[]>([]);
+  /** The last message sent, until the server takes it or refuses it. */
+  const draftRef = useRef<{ text: string; pending: Pending[] } | null>(null);
+  const dropDraft = () => {
+    for (const p of draftRef.current?.pending ?? []) URL.revokeObjectURL(p.previewUrl);
+    draftRef.current = null;
+  };
+  /** Images being read: their slots are taken, so quick pastes stay within the limit. */
+  const readingRef = useRef(0);
   const input = useRef<HTMLTextAreaElement>(null);
   // The input stays usable during a turn (ADR 0011: steering).
   const locked = disabled;
@@ -193,9 +213,28 @@ export function Composer({
   useEffect(
     () => () => {
       for (const p of pendingRef.current) URL.revokeObjectURL(p.previewUrl);
+      for (const p of draftRef.current?.pending ?? []) URL.revokeObjectURL(p.previewUrl);
     },
     [],
   );
+
+  // Taken: the draft is no longer needed.
+  useEffect(() => {
+    dropDraft();
+  }, [promptEchoes]);
+  // Refused: back in the input, unless the user has started another message.
+  useEffect(() => {
+    const draft = draftRef.current;
+    if (!draft) return;
+    draftRef.current = null;
+    if (textRef.current === '' && pendingRef.current.length === 0) {
+      setText(draft.text);
+      pendingRef.current = draft.pending;
+      setPending(draft.pending);
+    } else {
+      for (const p of draft.pending) URL.revokeObjectURL(p.previewUrl);
+    }
+  }, [requestErrors]);
 
   const addFiles = async (files: File[]) => {
     if (files.length === 0) return;
@@ -203,34 +242,34 @@ export function Composer({
       setNotice(UNSUPPORTED_NOTICE);
       return;
     }
-    let count = pendingRef.current.length;
     let problem: string | null = null;
-    const added: Pending[] = [];
     for (const file of files) {
       const name = file.name || 'image';
       if (!isImageType(file.type)) {
         problem = `${name}: unsupported type`;
       } else if (file.size > MAX_IMAGE_BYTES) {
         problem = `${name} is larger than ${String(MAX_MB)} MB`;
-      } else if (count >= MAX_IMAGES_PER_PROMPT) {
+      } else if (pendingRef.current.length + readingRef.current >= MAX_IMAGES_PER_PROMPT) {
         problem = `At most ${String(MAX_IMAGES_PER_PROMPT)} images per message`;
       } else {
+        readingRef.current += 1;
         try {
           const data = await readBase64(file);
-          count += 1;
-          added.push({
-            key: nextKey.current++,
-            image: { mimeType: file.type, data },
-            previewUrl: URL.createObjectURL(file),
-          });
+          pendingRef.current = [
+            ...pendingRef.current,
+            {
+              key: nextKey.current++,
+              image: { mimeType: file.type, data },
+              previewUrl: URL.createObjectURL(file),
+            },
+          ];
+          setPending(pendingRef.current);
         } catch {
           problem = `${name}: could not be read`;
+        } finally {
+          readingRef.current -= 1;
         }
       }
-    }
-    if (added.length > 0) {
-      pendingRef.current = [...pendingRef.current, ...added];
-      setPending(pendingRef.current);
     }
     setNotice(problem);
   };
@@ -322,7 +361,9 @@ export function Composer({
     const mentioned = collectFiles(text, knownFiles.current, MAX_FILES_PER_PROMPT);
     if (mentioned.length > 0) onSend(text.trim(), images, mentioned);
     else onSend(text.trim(), images);
-    for (const p of pending) URL.revokeObjectURL(p.previewUrl);
+    // Kept (previews included) until the server takes or refuses it.
+    dropDraft();
+    draftRef.current = { text, pending };
     pendingRef.current = [];
     setPending([]);
     setNotice(null);

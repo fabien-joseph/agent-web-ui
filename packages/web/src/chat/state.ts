@@ -91,6 +91,11 @@ export interface ChatState {
   /** The latest `turn_error` (n counts them); cleared when a conversation is shown. */
   lastTurnError: { n: number; text: string } | null;
   turnErrorCount: number;
+  /** How many `session_ready` were received: a conversation was (re)shown. */
+  readyCount: number;
+  /** Counters the composer watches to know if its last message was taken or refused. */
+  promptEchoCount: number;
+  requestErrorCount: number;
   /** What the user allowed with "Always allow" in the shown conversation. */
   grants: SessionGrant[];
 }
@@ -122,6 +127,9 @@ export const initialChatState: ChatState = {
   directories: {},
   lastTurnError: null,
   turnErrorCount: 0,
+  readyCount: 0,
+  promptEchoCount: 0,
+  requestErrorCount: 0,
   grants: [],
 };
 
@@ -167,7 +175,8 @@ function definedOnly(patch: ToolCallPatch): ToolCallPatch {
 
 function mergeToolCall(state: ChatState, patch: ToolCallPatch): ChatState {
   const clean = definedOnly(patch);
-  const index = state.items.findIndex((i) => i.kind === 'tool' && i.toolCall.id === patch.id);
+  // The latest card with that id (an agent may reuse ids across turns).
+  const index = state.items.findLastIndex((i) => i.kind === 'tool' && i.toolCall.id === patch.id);
   if (index === -1) {
     const base: ToolCall = {
       title: patch.id,
@@ -228,6 +237,7 @@ function reduceServer(state: ChatState, message: ServerMessage): ChatState {
         commands: [],
         fileSearch: null,
         currentConversationId: message.conversationId,
+        readyCount: state.readyCount + 1,
         closedReason: null,
         lastTurnError: null,
         grants: [],
@@ -243,6 +253,7 @@ function reduceServer(state: ChatState, message: ServerMessage): ChatState {
         {
           ...state,
           turnActive: true,
+          promptEchoCount: state.promptEchoCount + 1,
           // A finished plan goes away with the next request.
           plan: state.plan?.every((e) => e.status === 'completed') === true ? null : state.plan,
         },
@@ -334,6 +345,7 @@ function reduceServer(state: ChatState, message: ServerMessage): ChatState {
       return push(
         {
           ...state,
+          requestErrorCount: state.requestErrorCount + 1,
           turnErrorCount: state.turnErrorCount + 1,
           lastTurnError: { n: state.turnErrorCount + 1, text: message.message },
         },

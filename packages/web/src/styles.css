@@ -1,63 +1,45 @@
 :root {
   color-scheme: light dark;
-  --bg: #fafafa;
-  --surface: #ffffff;
-  --subtle: #f1f1f3;
-  --border: #e4e4e7;
-  --fg: #18181b;
-  --muted: #71717a;
-  --accent: #4f46e5;
-  --accent-hover: #4338ca;
-  --accent-fg: #ffffff;
-  --accent-soft: rgb(79 70 229 / 7%);
-  --success: #16a34a;
-  --danger: #dc2626;
-  --warning: #d97706;
-  --code-bg: #f6f6f8;
-  --shadow-sm: 0 1px 2px rgb(24 24 27 / 6%);
-  --shadow-md: 0 8px 28px rgb(24 24 27 / 10%), 0 1px 3px rgb(24 24 27 / 8%);
-  --elevated: #ffffff;
+  /* light-dark() picks the first value in light mode, the second in dark mode */
+  --bg: light-dark(#fafafa, #111113);
+  --surface: light-dark(#ffffff, #1b1b1f);
+  --subtle: light-dark(#f1f1f3, #232329);
+  --border: light-dark(#e4e4e7, #2e2e35);
+  --fg: light-dark(#18181b, #ececf1);
+  --muted: light-dark(#71717a, #a1a1aa);
+  --accent: light-dark(#4f46e5, #818cf8);
+  --accent-hover: light-dark(#4338ca, #a5b4fc);
+  --accent-fg: light-dark(#ffffff, #14142b);
+  --accent-soft: light-dark(rgb(79 70 229 / 7%), rgb(129 140 248 / 9%));
+  --success: light-dark(#16a34a, #4ade80);
+  --danger: light-dark(#dc2626, #f87171);
+  --warning: light-dark(#d97706, #fbbf24);
+  --code-bg: light-dark(#f6f6f8, #151518);
+  --shadow-sm: light-dark(0 1px 2px rgb(24 24 27 / 6%), 0 1px 2px rgb(0 0 0 / 40%));
+  --shadow-md:
+    light-dark(0 8px 28px rgb(24 24 27 / 10%), 0 8px 28px rgb(0 0 0 / 45%)),
+    light-dark(0 1px 3px rgb(24 24 27 / 8%), 0 1px 3px rgb(0 0 0 / 50%));
+  --elevated: light-dark(#ffffff, #27272d);
   --radius: 14px;
   --radius-lg: 20px;
   --mono: ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
   --sans:
     system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', sans-serif;
   /* code highlighting */
-  --hl-keyword: #6d28d9;
-  --hl-string: #047857;
-  --hl-number: #b45309;
-  --hl-comment: #8b8b96;
-  --hl-title: #1d4ed8;
-  --hl-attr: #0e7490;
-  --hl-meta: #be185d;
+  --hl-keyword: light-dark(#6d28d9, #c4b5fd);
+  --hl-string: light-dark(#047857, #6ee7b7);
+  --hl-number: light-dark(#b45309, #fdba74);
+  --hl-comment: light-dark(#8b8b96, #71717a);
+  --hl-title: light-dark(#1d4ed8, #93c5fd);
+  --hl-attr: light-dark(#0e7490, #67e8f9);
+  --hl-meta: light-dark(#be185d, #f9a8d4);
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #111113;
-    --surface: #1b1b1f;
-    --subtle: #232329;
-    --border: #2e2e35;
-    --fg: #ececf1;
-    --muted: #a1a1aa;
-    --accent: #818cf8;
-    --accent-hover: #a5b4fc;
-    --accent-fg: #14142b;
-    --accent-soft: rgb(129 140 248 / 9%);
-    --success: #4ade80;
-    --danger: #f87171;
-    --warning: #fbbf24;
-    --elevated: #27272d;
-    --code-bg: #151518;
-    --shadow-sm: 0 1px 2px rgb(0 0 0 / 40%);
-    --shadow-md: 0 8px 28px rgb(0 0 0 / 45%), 0 1px 3px rgb(0 0 0 / 50%);
-    --hl-keyword: #c4b5fd;
-    --hl-string: #6ee7b7;
-    --hl-number: #fdba74;
-    --hl-comment: #71717a;
-    --hl-title: #93c5fd;
-    --hl-attr: #67e8f9;
-    --hl-meta: #f9a8d4;
-  }
+/* An explicit choice overrides the OS preference; no attribute means "system". */
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
 }
 * {
   box-sizing: border-box;
@@ -1411,16 +1393,11 @@ pre.diff {
   flex: none;
   width: 260px;
   overflow: hidden;
-  background: color-mix(in srgb, var(--fg) 3%, var(--bg));
+  background: light-dark(color-mix(in srgb, var(--fg) 3%, var(--bg)), var(--surface));
   border-right: 1px solid var(--border);
   transition:
     width 0.18s ease,
     border-color 0.18s;
-}
-@media (prefers-color-scheme: dark) {
-  .sidebar {
-    background: var(--surface);
-  }
 }
 .sidebar[data-open='false'] {
   width: 0;
@@ -1553,7 +1530,7 @@ pre.diff {
   background: var(--warning);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--warning) 25%, transparent);
 }
-.conv-close {
+.conv-action {
   position: absolute;
   top: 50%;
   right: 6px;
@@ -1563,9 +1540,44 @@ pre.diff {
   opacity: 0;
   background: var(--subtle);
 }
-.conv-row:hover .conv-close,
-.conv-row:focus-within .conv-close {
+.conv-export {
+  right: 36px;
+}
+.conv-row:hover .conv-action,
+.conv-row:focus-within .conv-action {
   opacity: 1;
+}
+.sidebar-bottom {
+  flex: none;
+  display: flex;
+  padding: 8px 10px 10px;
+  border-top: 1px solid var(--border);
+}
+.theme-toggle {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 10px;
+  background: var(--subtle);
+}
+.theme-btn {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 26px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.theme-btn:hover {
+  color: var(--fg);
+}
+.theme-btn[aria-pressed='true'] {
+  background: var(--elevated);
+  color: var(--fg);
+  box-shadow: var(--shadow-sm);
 }
 .conv-row:hover .conv-spinner,
 .conv-row:hover .conv-waiting,

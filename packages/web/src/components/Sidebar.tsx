@@ -2,7 +2,15 @@ import type { ConversationSummary } from '@agent-web-ui/shared';
 import type { PastSessions } from '../chat/state.ts';
 import { useEffect, useState } from 'react';
 import { formatRelativeTime, MINUTE } from '../format.ts';
-import { ChevronIcon, CloseIcon, FolderIcon, PenIcon, SidebarIcon } from './icons.tsx';
+import {
+  ChevronIcon,
+  CloseIcon,
+  DownloadIcon,
+  FolderIcon,
+  PenIcon,
+  SidebarIcon,
+} from './icons.tsx';
+import { ThemeToggle } from './ThemeToggle.tsx';
 import { Tooltip } from './Tooltip.tsx';
 
 const SIDEBAR_STORAGE_KEY = 'agent-web-ui.sidebar';
@@ -61,6 +69,8 @@ interface SidebarProps {
   onNewInFolder: () => void;
   onOpen: (id: string) => void;
   onClose: (id: string) => void;
+  /** Exports the shown conversation (only it is available to the client). */
+  onExport?: () => void;
   /** Latest answer to `list_past_sessions`; null before the first one. */
   pastSessions: PastSessions | null;
   /** Counts `turn_error`s: a resume that fails ends its spinner. */
@@ -77,6 +87,7 @@ export function Sidebar({
   onNewInFolder,
   onOpen,
   onClose,
+  onExport,
   pastSessions,
   turnErrorCount,
   onListPast,
@@ -261,9 +272,22 @@ export function Sidebar({
                         </Tooltip>
                       ) : null}
                     </button>
+                    {current && onExport ? (
+                      <Tooltip content="Export as Markdown">
+                        <button
+                          type="button"
+                          className="icon-btn conv-action conv-export"
+                          aria-label="Export as Markdown"
+                          data-testid="export-conversation"
+                          onClick={onExport}
+                        >
+                          <DownloadIcon size={14} />
+                        </button>
+                      </Tooltip>
+                    ) : null}
                     <button
                       type="button"
-                      className="icon-btn conv-close"
+                      className="icon-btn conv-action conv-close"
                       aria-label="Close conversation"
                       data-testid="close-conversation"
                       onClick={() => {
@@ -306,6 +330,9 @@ export function Sidebar({
                 ) : null}
               </section>
             )}
+          </div>
+          <div className="sidebar-bottom">
+            <ThemeToggle />
           </div>
         </div>
       </nav>

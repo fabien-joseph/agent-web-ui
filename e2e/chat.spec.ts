@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { expect, test } from './fixtures.js';
 import type { Page } from '@playwright/test';
@@ -532,4 +533,51 @@ test('keeps a failed command open', async ({ page }) => {
   await expect(output).toBeVisible();
   await expect(output).toContainText('FAILED');
   await expect(page.getByTestId('exit-code')).toHaveText('exit code 1');
+});
+
+test('exports the conversation as Markdown', async ({ page }) => {
+  await openChat(page);
+  await send(page, 'hello');
+  await expect(page.getByTestId('status')).toHaveText('Ready');
+
+  const row = page.getByTestId('conversation-item').locator('xpath=..');
+  await row.hover();
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    row.getByTestId('export-conversation').click(),
+  ]);
+  expect(download.suggestedFilename()).toMatch(/^hello-\d{8}-\d{4}\.md$/);
+  const content = readFileSync(await download.path(), 'utf8');
+  expect(content).toContain('## You');
+  expect(content).toContain('hello');
+  expect(content).toContain('## Agent');
+  expect(content).toContain('You said: **hello**');
+});
+
+test.describe('theme', () => {
+  test.use({ colorScheme: 'light' });
+
+  const luminance = async (page: Page): Promise<number> =>
+    page.evaluate<number>(`(() => {
+      const [r = 0, g = 0, b = 0] = (getComputedStyle(document.body).backgroundColor.match(/[\\d.]+/g) ?? []).map(Number);
+      return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+    })()`);
+
+  test('chooses dark, keeps it after a reload, and goes back to system', async ({ page }) => {
+    await openChat(page);
+    expect(await luminance(page)).toBeGreaterThan(0.8);
+
+    await page.getByTestId('theme-dark').click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+    expect(await luminance(page)).toBeLessThan(0.2);
+
+    await page.reload();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+    await expect(page.getByTestId('theme-dark')).toHaveAttribute('aria-pressed', 'true');
+    expect(await luminance(page)).toBeLessThan(0.2);
+
+    await page.getByTestId('theme-system').click();
+    await expect(page.locator('html')).not.toHaveAttribute('data-theme');
+    expect(await luminance(page)).toBeGreaterThan(0.8);
+  });
 });

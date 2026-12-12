@@ -1,6 +1,7 @@
 import type { ImageAttachment } from '@agent-web-ui/shared';
 import { useCallback, useRef, useState } from 'react';
 import { requestNotificationPermission, useAttention } from './chat/useAttention.ts';
+import { downloadText, exportFileName, toMarkdown } from './chat/exportMarkdown.ts';
 import { useAutoScroll } from './chat/useAutoScroll.ts';
 import { useChat } from './chat/useChat.ts';
 import { Composer } from './components/Composer.tsx';
@@ -77,6 +78,18 @@ export function App() {
     requestNotificationPermission();
     sendPrompt(text, images, files);
   };
+  const exportConversation = () => {
+    const now = new Date();
+    const title =
+      state.conversations.find((c) => c.id === state.currentConversationId)?.title ?? null;
+    const markdown = toMarkdown(state.items, {
+      title,
+      cwd: session?.cwd ?? '',
+      agent: agent ? `${agent.name} ${agent.version}` : null,
+      exportedAt: now,
+    });
+    downloadText(exportFileName(title, now), markdown);
+  };
   const scrollRef = useRef<HTMLDivElement>(null);
   const { atBottom, onScroll, scrollToBottom } = useAutoScroll(
     scrollRef,
@@ -95,6 +108,7 @@ export function App() {
         onNewInFolder={openPicker}
         onOpen={openConversation}
         onClose={closeConversation}
+        onExport={session ? exportConversation : undefined}
         pastSessions={state.pastSessions}
         turnErrorCount={state.turnErrorCount}
         onListPast={listPastSessions}

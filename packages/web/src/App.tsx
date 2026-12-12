@@ -108,6 +108,7 @@ export function App() {
               busy={turnActive}
               disabled={connection !== 'open' || session === null || fatalError !== null}
               usage={state.usage}
+              commands={state.commands}
               imagesSupported={session?.imagesSupported ?? false}
               toolbar={
                 <>

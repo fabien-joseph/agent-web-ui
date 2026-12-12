@@ -273,3 +273,27 @@ test('recalls sent messages with the arrow keys, even after a reload', async ({ 
   await input.press('ArrowUp');
   await expect(input).toHaveValue('hello');
 });
+
+test('autocompletes slash commands and runs them', async ({ page }) => {
+  await openChat(page);
+  const input = page.getByRole('textbox', { name: 'Message' });
+  await input.fill('/');
+  const menu = page.getByTestId('command-menu');
+  await expect(menu).toBeVisible();
+  for (const name of ['/usage', '/review', '/compact']) {
+    await expect(menu.getByRole('option', { name })).toBeVisible();
+  }
+  for (const name of ['/model', '/allow-all', '/autopilot', '/permissions']) {
+    await expect(menu.getByRole('option', { name })).toHaveCount(0);
+  }
+
+  await input.fill('/us');
+  await input.press('Enter');
+  await expect(input).toHaveValue('/usage ');
+  await input.press('Enter');
+  await expect(page.getByTestId('agent-message').last()).toContainText('Ran command /usage.');
+
+  await expect(input).toBeEnabled();
+  await send(page, '/allow-all on');
+  await expect(page.getByText('/allow-all is disabled here')).toBeVisible();
+});

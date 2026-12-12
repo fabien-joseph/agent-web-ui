@@ -51,6 +51,29 @@ const MODELS = [
     _meta: { copilotUsage: '3x' },
   },
 ];
+/** A few of Copilot CLI's commands, including those the UI must not offer. */
+const COMMANDS = [
+  { name: 'usage', description: 'Display session usage metrics' },
+  {
+    name: 'review',
+    description: 'Run code review agent',
+    input: { hint: 'additional instructions' },
+  },
+  {
+    name: 'compact',
+    description: 'Summarize conversation history',
+    input: { hint: 'focus instructions' },
+  },
+  { name: 'model', description: 'Select the AI model', input: { hint: 'model' } },
+  { name: 'allow-all', description: 'Enable all permissions', input: { hint: '[on|off|show]' } },
+  { name: 'autopilot', description: 'Toggle autopilot mode', input: { hint: '[on|off]' } },
+  {
+    name: 'permissions',
+    description: 'Switch between permission modes',
+    input: { hint: '[default|allow-all|show]' },
+  },
+];
+
 const PERMISSIONS = [
   { value: 'off', name: 'Manual', description: 'Require approval' },
   { value: 'on', name: 'Allow All', description: 'Approve everything automatically' },
@@ -128,10 +151,19 @@ export function createMockAgent(options: MockAgentOptions = {}): AgentApp {
       agentInfo: { name: 'mock-agent', version: '0.0.0' },
       authMethods: [],
     }))
-    .onRequest(methods.agent.session.new, () => {
+    .onRequest(methods.agent.session.new, ({ client }) => {
       const sessionId = `mock-session-${String(nextSessionId++)}`;
       const settings: Settings = { mode: 'mock-mode#agent', model: 'mock-fast', allow_all: 'off' };
       sessions.set(sessionId, { turn: null, settings, usedTokens: 0 });
+      // Like Copilot: the command list follows the session creation.
+      setTimeout(() => {
+        void client
+          .notify(methods.client.session.update, {
+            sessionId,
+            update: { sessionUpdate: 'available_commands_update', availableCommands: COMMANDS },
+          })
+          .catch(() => undefined);
+      }, 0);
       return { sessionId, configOptions: configOptions(settings) };
     })
     .onRequest(methods.agent.session.setConfigOption, ({ params }) => {
@@ -212,6 +244,11 @@ async function runTurn(turn: TurnContext): Promise<StopReason> {
   const text = promptText(turn.params);
   switch (pickScenario(text)) {
     case 'markdown': {
+      const command = /^\/([\w-]+)/.exec(text.trim());
+      if (command) {
+        await streamText(turn, `Ran command /${command[1] ?? ''}.`);
+        return 'end_turn';
+      }
       const images = turn.params.prompt.flatMap((block) => (block.type === 'image' ? [block] : []));
       const seen =
         images.length === 0

@@ -3,7 +3,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { ServerMessage, TokenPricing } from '@agent-web-ui/shared';
+import type { AgentEvent, ServerMessage, TokenPricing } from '@agent-web-ui/shared';
 import { afterEach, describe, expect, it } from 'vitest';
 import WebSocket from 'ws';
 import { createApp, type App, type AppOptions } from './app.js';
@@ -78,7 +78,14 @@ function connect(
   const send = (message: unknown) => {
     ws.send(JSON.stringify(message));
   };
-  return { ws, messages, next, send };
+  /** The next agent event of this type; other agent events are skipped. */
+  const nextEvent = async <T extends AgentEvent['type']>(type: T) => {
+    for (;;) {
+      const { event } = await next('agent_event');
+      if (event.type === type) return event as Extract<AgentEvent, { type: T }>;
+    }
+  };
+  return { ws, messages, next, nextEvent, send };
 }
 
 describe('server (with the mock agent)', () => {
@@ -112,8 +119,7 @@ describe('server (with the mock agent)', () => {
     expect(ready.settings.map((s) => s.id)).toEqual(['mode', 'model']);
 
     client.send({ type: 'set_setting', settingId: 'model', value: 'mock-smart' });
-    const update = await client.next('agent_event');
-    expect(update.event).toMatchObject({ type: 'settings_update' });
+    await client.nextEvent('settings_update');
 
     client.send({ type: 'set_setting', settingId: 'allow_all', value: 'on' });
     await expect(client.next('setting_error')).resolves.toMatchObject({
@@ -141,12 +147,8 @@ describe('server (with the mock agent)', () => {
     expect(ready.settings.find((s) => s.id === 'model')?.options[1]).not.toHaveProperty('pricing');
 
     loaded(new Map([['mock-smart', { input: 200, output: 1000 }]]));
-    const update = await client.next('agent_event');
-    expect(update.event).toMatchObject({ type: 'settings_update' });
-    const model =
-      update.event.type === 'settings_update'
-        ? update.event.settings.find((s) => s.id === 'model')
-        : undefined;
+    const update = await client.nextEvent('settings_update');
+    const model = update.settings.find((s) => s.id === 'model');
     expect(model?.options.find((o) => o.value === 'mock-smart')?.pricing).toEqual({
       input: 200,
       output: 1000,
@@ -205,6 +207,24 @@ describe('server (with the mock agent)', () => {
     } finally {
       delete process.env.MOCK_AGENT_IMAGES;
     }
+  });
+
+  it('offers only safe commands and refuses the unsafe ones', async () => {
+    const { port } = await startApp();
+    const client = connect(port);
+    await client.next('session_ready');
+    const update = await client.nextEvent('commands_update');
+    expect(update.commands.map((c) => c.name)).toEqual(['usage', 'review', 'compact']);
+
+    client.send({ type: 'prompt', text: '/allow-all on' });
+    await expect(client.next('turn_error')).resolves.toMatchObject({
+      message: '/allow-all is disabled here: it would let the agent act without asking.',
+    });
+    expect(client.messages.some((m) => m.type === 'user_prompt')).toBe(false);
+
+    client.send({ type: 'prompt', text: '/usage' });
+    await client.next('turn_end');
+    client.ws.close();
   });
 
   it('keeps only the latest plan in the history', async () => {

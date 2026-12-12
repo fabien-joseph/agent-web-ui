@@ -3,7 +3,20 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Composer } from './Composer.tsx';
 
-const setup = (props: { busy?: boolean; disabled?: boolean; imagesSupported?: boolean } = {}) => {
+const COMMANDS = [
+  { name: 'usage', description: 'Show usage' },
+  { name: 'review', description: 'Review changes', hint: 'additional instructions' },
+  { name: 'compact', description: 'Compact the context', hint: 'focus instructions' },
+];
+
+const setup = (
+  props: {
+    busy?: boolean;
+    disabled?: boolean;
+    imagesSupported?: boolean;
+    commands?: typeof COMMANDS;
+  } = {},
+) => {
   const onSend = vi.fn();
   const onStop = vi.fn();
   render(
@@ -13,6 +26,7 @@ const setup = (props: { busy?: boolean; disabled?: boolean; imagesSupported?: bo
       busy={props.busy ?? false}
       disabled={props.disabled ?? false}
       imagesSupported={props.imagesSupported ?? false}
+      commands={props.commands ?? []}
     />,
   );
   return { onSend, onStop, input: screen.getByLabelText('Message') };
@@ -237,5 +251,100 @@ describe('Composer history', () => {
     await userEvent.click(input);
     await userEvent.keyboard('{ArrowUp}');
     expect(input).toHaveValue('remember me');
+  });
+});
+
+describe('Composer slash commands', () => {
+  const withCommands = () => setup({ commands: COMMANDS });
+  const names = () =>
+    screen.getAllByTestId('command-option').map((o) => o.getAttribute('aria-label'));
+
+  it('shows no menu without commands', async () => {
+    const { input } = setup();
+    await userEvent.type(input, '/');
+    expect(screen.queryByTestId('command-menu')).toBeNull();
+  });
+
+  it('opens on "/" with every command and filters while typing', async () => {
+    const { input } = withCommands();
+    await userEvent.type(input, '/');
+    expect(names()).toEqual(['/usage', '/review', '/compact']);
+    expect(input).toHaveAttribute('aria-expanded', 'true');
+    await userEvent.type(input, 're');
+    expect(names()).toEqual(['/review']);
+  });
+
+  it('ranks prefix matches before substring and description matches', async () => {
+    const { input } = withCommands();
+    await userEvent.type(input, '/c');
+    expect(names()).toEqual(['/compact', '/review']);
+  });
+
+  it('moves the active row with wrap-around and leaves the history alone', async () => {
+    const { onSend, input } = withCommands();
+    await userEvent.type(input, 'old{Enter}');
+    onSend.mockClear();
+    await userEvent.type(input, '/');
+    const selected = () =>
+      screen
+        .getAllByTestId('command-option')
+        .findIndex((o) => o.getAttribute('aria-selected') === 'true');
+    expect(selected()).toBe(0);
+    await userEvent.keyboard('{ArrowUp}');
+    expect(selected()).toBe(2);
+    await userEvent.keyboard('{ArrowDown}');
+    expect(selected()).toBe(0);
+    await userEvent.keyboard('{ArrowDown}');
+    expect(selected()).toBe(1);
+    expect(input).toHaveValue('/');
+  });
+
+  it('completes on Enter without sending, then sends on the next Enter', async () => {
+    const { onSend, input } = withCommands();
+    await userEvent.type(input, '/re{Enter}');
+    expect(onSend).not.toHaveBeenCalled();
+    expect(input).toHaveValue('/review ');
+    expect(screen.queryByTestId('command-menu')).toBeNull();
+    await userEvent.type(input, 'now{Enter}');
+    expect(onSend).toHaveBeenCalledWith('/review now', []);
+  });
+
+  it('completes the active row on Tab', async () => {
+    const { input } = withCommands();
+    await userEvent.type(input, '/{ArrowDown}{Tab}');
+    expect(input).toHaveValue('/review ');
+  });
+
+  it('closes on Escape, sends on Enter, and reopens when the token changes', async () => {
+    const { onSend, input } = withCommands();
+    await userEvent.type(input, '/re{Escape}');
+    expect(screen.queryByTestId('command-menu')).toBeNull();
+    await userEvent.type(input, 'v');
+    expect(screen.getByTestId('command-menu')).toBeInTheDocument();
+    await userEvent.keyboard('{Escape}{Enter}');
+    expect(onSend).toHaveBeenCalledWith('/rev', []);
+  });
+
+  it('completes on click', async () => {
+    const { input } = withCommands();
+    await userEvent.type(input, '/');
+    await userEvent.click(screen.getByRole('option', { name: '/compact' }));
+    expect(input).toHaveValue('/compact ');
+  });
+
+  it('closes once a space follows the command', async () => {
+    const { input } = withCommands();
+    await userEvent.type(input, '/review');
+    expect(screen.getByTestId('command-menu')).toBeInTheDocument();
+    await userEvent.type(input, ' ');
+    expect(screen.queryByTestId('command-menu')).toBeNull();
+  });
+
+  it('mentions commands in the placeholder only when there are some', () => {
+    withCommands();
+    expect(screen.getByLabelText('Message')).toHaveAttribute(
+      'placeholder',
+      expect.stringContaining('/ for commands'),
+    );
   });
 });

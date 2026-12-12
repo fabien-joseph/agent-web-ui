@@ -10,6 +10,24 @@ import {
 } from './mapping.js';
 
 describe('toAgentEvent', () => {
+  it('maps command lists', () => {
+    expect(
+      toAgentEvent({
+        sessionUpdate: 'available_commands_update',
+        availableCommands: [
+          { name: 'usage', description: 'Show usage' },
+          { name: 'review', description: 'Review', input: { hint: 'instructions' } },
+        ],
+      }),
+    ).toEqual({
+      type: 'commands_update',
+      commands: [
+        { name: 'usage', description: 'Show usage' },
+        { name: 'review', description: 'Review', hint: 'instructions' },
+      ],
+    });
+  });
+
   it('maps plan updates', () => {
     expect(
       toAgentEvent({
@@ -170,14 +188,6 @@ describe('toAgentEvent', () => {
         locations: ['/c.ts'],
       },
     });
-  });
-
-  it('returns null for unhandled updates', () => {
-    const commands = {
-      sessionUpdate: 'available_commands_update',
-      availableCommands: [],
-    } satisfies acp.SessionUpdate;
-    expect(toAgentEvent(commands)).toBeNull();
   });
 });
 

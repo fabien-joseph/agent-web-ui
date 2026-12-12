@@ -95,6 +95,15 @@ export function toAgentEvent(update: acp.SessionUpdate): AgentEvent | null {
             : {}),
         },
       };
+    case 'available_commands_update':
+      return {
+        type: 'commands_update',
+        commands: update.availableCommands.map((command) => ({
+          name: command.name,
+          description: command.description,
+          ...(command.input && 'hint' in command.input ? { hint: command.input.hint } : {}),
+        })),
+      };
     case 'plan':
       return {
         type: 'plan',

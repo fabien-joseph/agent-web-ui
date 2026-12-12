@@ -1,6 +1,6 @@
 import { IMAGE_MIME_TYPES, MAX_IMAGE_BYTES, MAX_IMAGES_PER_PROMPT } from '@agent-web-ui/shared';
-import type { ImageAttachment, ImageMimeType, Usage } from '@agent-web-ui/shared';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import type { ImageAttachment, ImageMimeType, SlashCommand, Usage } from '@agent-web-ui/shared';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { ClipboardEvent, DragEvent, KeyboardEvent, ReactNode } from 'react';
 import { ArrowUpIcon, CrossIcon, PaperclipIcon, StopIcon } from './icons.tsx';
 import { Tooltip } from './Tooltip.tsx';
@@ -20,6 +20,8 @@ export interface ComposerProps {
   toolbar?: ReactNode;
   /** The agent accepts images: shows the attach button and takes pasted/dropped images. */
   imagesSupported?: boolean;
+  /** Slash commands offered by the agent; enables the autocomplete menu. */
+  commands?: SlashCommand[];
 }
 
 interface Pending {
@@ -55,6 +57,25 @@ function hasFiles(e: DragEvent): boolean {
 }
 
 const MAX_HEIGHT_RATIO = 0.4;
+const PLACEHOLDER = 'Message the agent (Enter to send, Shift+Enter for a newline)';
+const PLACEHOLDER_COMMANDS = 'Message the agent \u2014 / for commands';
+const FIRST_TOKEN = /^\/\S*/;
+
+/** Prefix matches on the name first, then names containing the query, then descriptions. */
+function matchCommands(commands: SlashCommand[], query: string): SlashCommand[] {
+  const q = query.toLowerCase();
+  const rank = (c: SlashCommand): number => {
+    const name = c.name.toLowerCase();
+    if (name.startsWith(q)) return 0;
+    if (name.includes(q)) return 1;
+    return c.description.toLowerCase().includes(q) ? 2 : 3;
+  };
+  return commands
+    .map((c, i) => ({ c, i, r: rank(c) }))
+    .filter((x) => x.r < 3)
+    .sort((a, b) => a.r - b.r || a.i - b.i)
+    .map((x) => x.c);
+}
 
 export function Composer({
   onSend,
@@ -64,12 +85,18 @@ export function Composer({
   usage = null,
   toolbar,
   imagesSupported = false,
+  commands = [],
 }: ComposerProps) {
+  const uid = useId();
   const [text, setText] = useState('');
   const [history] = useState(() => new PromptHistory());
   const [pending, setPending] = useState<Pending[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
+  const [caret, setCaret] = useState(0);
+  const [activeIndex, setActiveIndex] = useState(0);
+  // First token the user dismissed with Escape; the menu stays closed until it changes.
+  const [dismissed, setDismissed] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const nextKey = useRef(1);
   // Mirrors `pending` (updated with it) so async adds see the latest count and unmount can revoke.
@@ -154,6 +181,44 @@ export function Composer({
     input.current?.focus();
   };
 
+  const token = FIRST_TOKEN.exec(text)?.[0] ?? null;
+  const inToken = token !== null && caret <= token.length && caret >= 1;
+  const matches =
+    commands.length > 0 && token !== null && inToken && token !== dismissed
+      ? matchCommands(commands, token.slice(1, caret))
+      : [];
+  const menuOpen = !locked && matches.length > 0;
+  const active = Math.min(activeIndex, Math.max(matches.length - 1, 0));
+  const menuId = `${uid}-commands`;
+  const optionId = (i: number) => `${uid}-cmd-${String(i)}`;
+  const menu = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const row = menuOpen
+      ? menu.current?.querySelector<HTMLElement>(`[id="${optionId(active)}"]`)
+      : null;
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- absent in jsdom
+    row?.scrollIntoView?.({ block: 'nearest' });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active, menuOpen]);
+
+  const complete = (command: SlashCommand | undefined) => {
+    if (!command || token === null) return;
+    const head = `/${command.name} `;
+    const next = head + text.slice(token.length).replace(/^ /, '');
+    setText(next);
+    setCaret(head.length);
+    setActiveIndex(0);
+    history.edited();
+    requestAnimationFrame(() => {
+      const el = input.current;
+      if (el) {
+        el.focus();
+        el.setSelectionRange(head.length, head.length);
+      }
+    });
+  };
+
   const canSend = text.trim() !== '' || pending.length > 0;
 
   const submit = () => {
@@ -195,6 +260,24 @@ export function Composer({
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (menuOpen && !e.nativeEvent.isComposing) {
+      const n = matches.length;
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        setActiveIndex((active + (e.key === 'ArrowDown' ? 1 : n - 1)) % n);
+        return;
+      }
+      if (e.key === 'Tab' || (e.key === 'Enter' && !e.shiftKey)) {
+        e.preventDefault();
+        complete(matches[active]);
+        return;
+      }
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setDismissed(token);
+        return;
+      }
+    }
     if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault();
       submit();
@@ -277,16 +360,63 @@ export function Composer({
           ))}
         </ul>
       ) : null}
+      {menuOpen ? (
+        <div
+          ref={menu}
+          id={menuId}
+          className="command-menu"
+          role="listbox"
+          aria-label="Commands"
+          data-testid="command-menu"
+        >
+          {matches.map((c, i) => (
+            <div
+              key={c.name}
+              id={optionId(i)}
+              role="option"
+              aria-label={`/${c.name}`}
+              aria-selected={i === active}
+              data-testid="command-option"
+              className={`command-option${i === active ? ' is-active' : ''}`}
+              onMouseDown={(e) => {
+                e.preventDefault();
+              }}
+              onMouseMove={() => {
+                if (i !== active) setActiveIndex(i);
+              }}
+              onClick={() => {
+                complete(c);
+              }}
+            >
+              <span className="command-head" aria-hidden="true">
+                <span className="command-name">/{c.name}</span>
+                {c.hint ? <span className="command-hint">{c.hint}</span> : null}
+              </span>
+              <span className="command-desc" aria-hidden="true">
+                {c.description}
+              </span>
+            </div>
+          ))}
+        </div>
+      ) : null}
       <textarea
         ref={input}
         aria-label="Message"
         rows={1}
         value={text}
         disabled={locked}
-        placeholder="Message the agent (Enter to send, Shift+Enter for a newline)"
+        placeholder={commands.length > 0 ? PLACEHOLDER_COMMANDS : PLACEHOLDER}
+        aria-controls={menuOpen ? menuId : undefined}
+        aria-expanded={commands.length > 0 ? menuOpen : undefined}
+        aria-activedescendant={menuOpen ? optionId(active) : undefined}
         onChange={(e) => {
           setText(e.target.value);
+          setCaret(e.target.selectionStart);
+          setActiveIndex(0);
           history.edited();
+        }}
+        onSelect={(e) => {
+          setCaret(e.currentTarget.selectionStart);
         }}
         onKeyDown={onKeyDown}
         onPaste={onPaste}

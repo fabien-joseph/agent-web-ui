@@ -3,6 +3,7 @@ import type {
   PermissionRequest,
   PlanEntry,
   SessionSetting,
+  SlashCommand,
   StopReason,
   ToolCall,
   ToolCallPatch,
@@ -57,6 +58,8 @@ export interface ChatState {
   plan: PlanEntry[] | null;
   /** Latest context usage reported by the agent. */
   usage: Usage | null;
+  /** Slash commands the agent offers (each update replaces the list). */
+  commands: SlashCommand[];
 }
 
 export type ChatAction =
@@ -77,6 +80,7 @@ export const initialChatState: ChatState = {
   settingPending: false,
   plan: null,
   usage: null,
+  commands: [],
 };
 
 const STOP_NOTICES: Record<StopReason, string | null> = {
@@ -179,6 +183,7 @@ function reduceServer(state: ChatState, message: ServerMessage): ChatState {
         settingPending: false,
         plan: null,
         usage: null,
+        commands: [],
         session: {
           agent: message.agent,
           cwd: message.cwd,
@@ -227,6 +232,8 @@ function reduceServer(state: ChatState, message: ServerMessage): ChatState {
             settingError: null,
             settingPending: false,
           };
+        case 'commands_update':
+          return { ...state, commands: event.commands };
         case 'usage_update':
           return { ...state, usage: event.usage };
         case 'plan':

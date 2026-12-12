@@ -106,6 +106,14 @@ export interface ImageAttachment {
   data: string;
 }
 
+/** A command the agent understands when a message starts with `/name`. */
+export interface SlashCommand {
+  name: string;
+  description: string;
+  /** What to type after the name, when the command takes input. */
+  hint?: string;
+}
+
 /** One step of the agent's plan (its to-do list). */
 export interface PlanEntry {
   content: string;
@@ -123,4 +131,6 @@ export type AgentEvent =
   | { type: 'settings_update'; settings: SessionSetting[] }
   | { type: 'usage_update'; usage: Usage }
   /** The agent's plan; each update replaces the whole list. */
-  | { type: 'plan'; entries: PlanEntry[] };
+  | { type: 'plan'; entries: PlanEntry[] }
+  /** The commands the agent offers; each update replaces the whole list. */
+  | { type: 'commands_update'; commands: SlashCommand[] };

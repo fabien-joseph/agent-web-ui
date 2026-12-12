@@ -7,6 +7,7 @@ import type {
   ServerMessage,
   SessionSetting,
 } from '@agent-web-ui/shared';
+import { offeredCommands, refusedCommand } from './slash-commands.js';
 import { SettingNotAllowedError, type AgentSession, type SessionHandlers } from './acp/index.js';
 
 /** A browser tab showing the conversation. */
@@ -144,6 +145,12 @@ export class Conversation {
   /** Records a message in the history and sends it to the attached tab. */
   private emit(message: ServerMessage): void {
     if (this.ended) return;
+    if (message.type === 'agent_event' && message.event.type === 'commands_update') {
+      message = {
+        ...message,
+        event: { ...message.event, commands: offeredCommands(message.event.commands) },
+      };
+    }
     if (message.type === 'agent_event' && message.event.type === 'settings_update') {
       message = {
         ...message,
@@ -156,10 +163,14 @@ export class Conversation {
 
   /** Consecutive chunks of one message, and consecutive usage updates, are merged. */
   private record(message: ServerMessage): void {
-    // Only the latest plan matters: each update replaces the whole list.
-    if (message.type === 'agent_event' && message.event.type === 'plan') {
+    // Only the latest plan and command list matter: each update replaces the whole list.
+    if (
+      message.type === 'agent_event' &&
+      (message.event.type === 'plan' || message.event.type === 'commands_update')
+    ) {
+      const kind = message.event.type;
       const previous = this.history.findIndex(
-        (m) => m.type === 'agent_event' && m.event.type === 'plan',
+        (m) => m.type === 'agent_event' && m.event.type === kind,
       );
       if (previous >= 0) this.history.splice(previous, 1);
       this.history.push(message);
@@ -199,6 +210,11 @@ export class Conversation {
     }
     if (this.turnRunning) {
       this.sendNow({ type: 'turn_error', message: 'A turn is already running' });
+      return;
+    }
+    const refused = refusedCommand(text);
+    if (refused !== null) {
+      this.sendNow({ type: 'turn_error', message: refused });
       return;
     }
     if (images.length > 0 && this.ready?.capabilities.images !== true) {

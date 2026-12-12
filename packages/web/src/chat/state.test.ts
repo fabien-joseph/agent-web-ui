@@ -469,3 +469,31 @@ describe('chatReducer', () => {
     });
   });
 });
+
+describe('commands', () => {
+  const update = (commands: { name: string; description: string }[]): ChatAction =>
+    server({ type: 'agent_event', event: { type: 'commands_update', commands } });
+
+  it('stores commands, replaces them, and resets on session_ready', () => {
+    const list = [{ name: 'usage', description: 'Show usage' }];
+    const stored = run([update(list)]);
+    expect(stored.commands).toEqual(list);
+    expect(run([update([])], stored).commands).toEqual([]);
+    const reset = run(
+      [
+        server({
+          type: 'session_ready',
+          protocolVersion: 1,
+          conversationId: 'c',
+          sessionId: 's',
+          agent: null,
+          cwd: '/w',
+          settings: [],
+          capabilities: { images: false },
+        }),
+      ],
+      stored,
+    );
+    expect(reset.commands).toEqual([]);
+  });
+});

@@ -380,6 +380,22 @@ test('sends an image the agent receives, and replays it after a reload', async (
   await expect(page.getByTestId('user-image')).toHaveCount(1);
 });
 
+test('Ctrl+Left at the start of a line goes to the line above', async ({ page }) => {
+  await openChat(page);
+  const input = page.getByRole('textbox', { name: 'Message' });
+  await input.fill('Tell me:\n- the languages');
+  // No DOM types here: the textarea as far as this test needs it.
+  interface Area {
+    selectionStart: number;
+    setSelectionRange(start: number, end: number): void;
+  }
+  await input.evaluate((el) => {
+    (el as unknown as Area).setSelectionRange(9, 9);
+  });
+  await input.press('Control+ArrowLeft');
+  expect(await input.evaluate((el) => (el as unknown as Area).selectionStart)).toBe(8);
+});
+
 test('recalls sent messages with the arrow keys, even after a reload', async ({ page }) => {
   await openChat(page);
   await send(page, 'hello');

@@ -121,6 +121,26 @@ function highlight(text: string, query: string): ReactNode {
   );
 }
 
+/**
+ * Ctrl+← at the start of a line that has text: Chromium leaves the caret
+ * there, while editors go to the end of the line above (as a plain ← does).
+ * Returns whether it moved the caret.
+ */
+function wordLeftAcrossLine(e: KeyboardEvent<HTMLTextAreaElement>): boolean {
+  if (e.key !== 'ArrowLeft' || !e.ctrlKey || e.altKey || e.metaKey) return false;
+  const el = e.currentTarget;
+  const { selectionStart: start, selectionEnd: end, selectionDirection } = el;
+  // The end that moves: the caret, or the start of a backward selection.
+  const backward = start === end || selectionDirection === 'backward';
+  const caret = backward ? start : end;
+  if (caret === 0 || el.value[caret - 1] !== '\n') return false;
+  e.preventDefault();
+  if (!e.shiftKey) el.setSelectionRange(caret - 1, caret - 1);
+  else if (backward) el.setSelectionRange(start - 1, end, 'backward');
+  else el.setSelectionRange(start, end - 1, 'forward');
+  return true;
+}
+
 export function Composer({
   onSend,
   onStop,
@@ -438,6 +458,7 @@ export function Composer({
       submit();
       return;
     }
+    if (wordLeftAcrossLine(e)) return;
     if (
       (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') ||
       e.shiftKey ||

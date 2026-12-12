@@ -33,6 +33,30 @@ const setup = (
 };
 
 describe('Composer', () => {
+  it('moves Ctrl+Left from the start of a line to the end of the line above', () => {
+    const { input } = setup();
+    const area = input as HTMLTextAreaElement;
+    fireEvent.change(area, { target: { value: 'Tell me:\n- the languages' } });
+    area.setSelectionRange(9, 9);
+    fireEvent.keyDown(area, { key: 'ArrowLeft', ctrlKey: true });
+    expect([area.selectionStart, area.selectionEnd]).toEqual([8, 8]);
+    // With Shift, the selection grows to the end of the line above.
+    area.setSelectionRange(9, 12, 'backward');
+    fireEvent.keyDown(area, { key: 'ArrowLeft', ctrlKey: true, shiftKey: true });
+    expect([area.selectionStart, area.selectionEnd]).toEqual([8, 12]);
+    // A forward selection ending at a line start shrinks back over the line break.
+    area.setSelectionRange(2, 9, 'forward');
+    fireEvent.keyDown(area, { key: 'ArrowLeft', ctrlKey: true, shiftKey: true });
+    expect([area.selectionStart, area.selectionEnd]).toEqual([2, 8]);
+    area.setSelectionRange(9, 9);
+    fireEvent.keyDown(area, { key: 'ArrowLeft', ctrlKey: true, shiftKey: true });
+    expect([area.selectionStart, area.selectionEnd]).toEqual([8, 9]);
+    // Elsewhere in a line, the browser's own move is kept.
+    area.setSelectionRange(12, 12);
+    const kept = fireEvent.keyDown(area, { key: 'ArrowLeft', ctrlKey: true });
+    expect(kept).toBe(true);
+  });
+
   it('gives back a refused message, and forgets a taken one', async () => {
     const onSend = vi.fn();
     const view = (echoes: number, refusals: number, shown = 1) => (

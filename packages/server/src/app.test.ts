@@ -554,6 +554,57 @@ describe('server (with the mock agent)', () => {
     again.ws.close();
   });
 
+  it('never ends a busy conversation to make room', async () => {
+    const { port } = await startApp([MOCK_AGENT], { maxConversations: 2 });
+    const client = connect(port);
+    const busy = await client.next('session_ready');
+    client.send({ type: 'prompt', text: 'slow' });
+    await client.next('user_prompt');
+    client.send({ type: 'new_conversation' });
+    const idle = await client.next('session_ready');
+    client.send({ type: 'prompt', text: 'hello' });
+    await client.next('turn_end');
+    client.send({ type: 'new_conversation' });
+    await client.next('session_ready');
+    // The idle one made room; the one still working was kept.
+    const list = await client.nextList(
+      (items) => items.length === 2 && !items.some((c) => c.id === idle.conversationId),
+    );
+    expect(list.map((c) => c.id)).toContain(busy.conversationId);
+    client.ws.close();
+  });
+
+  it('resumes a session once when two tabs ask, and stays put if it cannot', async () => {
+    const { port } = await startApp();
+    const client = connect(port);
+    const first = await client.next('session_ready');
+    client.send({ type: 'prompt', text: 'hello' });
+    await client.next('turn_end');
+    client.send({ type: 'close_conversation', conversationId: first.conversationId });
+    const other = await client.next('session_ready');
+
+    client.send({ type: 'resume_session', sessionId: 'unknown' });
+    await expect(client.next('turn_error')).resolves.toMatchObject({
+      message: 'This session no longer exists',
+    });
+    // Still on the same conversation.
+    await expect(client.next('session_ready')).resolves.toMatchObject({
+      conversationId: other.conversationId,
+    });
+
+    const second = connect(port);
+    await second.next('session_ready');
+    client.send({ type: 'resume_session', sessionId: first.sessionId });
+    second.send({ type: 'resume_session', sessionId: first.sessionId });
+    const [a, b] = await Promise.all([client.next('session_ready'), second.next('session_ready')]);
+    // One conversation: shown by the tab that got it last, taken from the other.
+    expect(a.conversationId).toBe(b.conversationId);
+    const list = await client.nextList((items) => items.some((c) => c.title === 'hello'));
+    expect(list.filter((c) => c.title === 'hello')).toHaveLength(1);
+    client.ws.close();
+    second.ws.close();
+  });
+
   it('reuses an empty conversation instead of piling them up', async () => {
     const { port } = await startApp();
     const a = connect(port);

@@ -55,8 +55,6 @@ export class Conversation {
   private title: string | null = null;
   /** Called when the summary (title, state, activity) may have changed. */
   onChange: () => void = () => undefined;
-  /** Last time a tab attached or detached, in ms (to evict old detached conversations). */
-  lastSeen = Date.now();
   private session: AgentSession | null = null;
   private ready: ReadyMessage | null = null;
   private view: ConversationView | null = null;
@@ -160,7 +158,6 @@ export class Conversation {
       this.view.close('This conversation was opened in another tab.');
     }
     this.view = view;
-    this.lastSeen = Date.now();
     if (this.ready) {
       view.send({
         ...this.ready,
@@ -173,7 +170,6 @@ export class Conversation {
   detach(view: ConversationView): void {
     if (this.view === view) {
       this.view = null;
-      this.lastSeen = Date.now();
     }
   }
 

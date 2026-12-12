@@ -44,6 +44,8 @@ export interface AppOptions {
    * Default: read from the Copilot CLI catalog when the agent is Copilot.
    */
   loadModelPrices?: (() => Promise<ModelPrices>) | null;
+  /** Most conversations kept (default 20); the oldest idle hidden ones are ended. */
+  maxConversations?: number;
 }
 
 export function createApp(config: Config, options: AppOptions = {}): App {
@@ -160,15 +162,24 @@ export function createApp(config: Config, options: AppOptions = {}): App {
     broadcastList();
   }
 
+  /**
+   * Keeps at most MAX_CONVERSATIONS: ends the least recently active ones that
+   * no tab shows and that are idle. A conversation that works in the
+   * background or waits for a permission is never ended this way.
+   */
   function evictDetachedConversations(): void {
     const detached = [...conversations.values()]
-      .filter((conversation) => !conversation.attached)
-      .sort((a, b) => a.lastSeen - b.lastSeen);
-    while (conversations.size >= MAX_CONVERSATIONS && detached.length > 0) {
+      .filter((conversation) => !conversation.attached && conversation.summary.state === 'idle')
+      .sort((a, b) => a.summary.lastActivity - b.summary.lastActivity);
+    const max = options.maxConversations ?? MAX_CONVERSATIONS;
+    while (conversations.size >= max && detached.length > 0) {
       const oldest = detached.shift();
       if (oldest) endConversation(oldest);
     }
   }
+
+  /** Past sessions being loaded, so that one is never loaded twice. */
+  const resuming = new Map<string, Promise<Conversation>>();
 
   /** Every open tab, to keep its conversation list up to date. */
   const listeners = new Set<(message: ServerMessage) => void>();
@@ -223,7 +234,8 @@ export function createApp(config: Config, options: AppOptions = {}): App {
       failure?: (message: string) => ServerMessage,
     ) => {
       switching = true;
-      conversation?.detach(view);
+      const previous = conversation;
+      previous?.detach(view);
       conversation = null;
       try {
         const next = await start();
@@ -233,6 +245,11 @@ export function createApp(config: Config, options: AppOptions = {}): App {
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         if (failure) {
+          // Back to the conversation shown before, if it still exists.
+          if (!closed && previous && conversations.has(previous.id) && !previous.attached) {
+            conversation = previous;
+            previous.attach(view);
+          }
           send(failure(message));
         } else {
           log(`agent start failed: ${message}`);
@@ -316,14 +333,25 @@ export function createApp(config: Config, options: AppOptions = {}): App {
         await show(() => Promise.resolve(open));
         return;
       }
-      const past = (await pastSessions()).find((p) => p.sessionId === sessionId);
-      if (!past) {
-        send({ type: 'turn_error', message: 'This session no longer exists' });
-        return;
+      // Registered at once, so that a double click loads the session only once.
+      let loading = resuming.get(sessionId);
+      if (!loading) {
+        loading = pastSessions()
+          .then((sessions) => {
+            const past = sessions.find((p) => p.sessionId === sessionId);
+            if (!past) throw new Error(SESSION_GONE);
+            return startAndRegister(past.cwd, past);
+          })
+          .finally(() => resuming.delete(sessionId));
+        resuming.set(sessionId, loading);
       }
+      const load = loading;
       await show(
-        () => startAndRegister(past.cwd, past),
-        (message) => ({ type: 'turn_error', message: `Cannot resume the session: ${message}` }),
+        () => load,
+        (message) => ({
+          type: 'turn_error',
+          message: message === SESSION_GONE ? message : `Cannot resume the session: ${message}`,
+        }),
       );
     };
 
@@ -448,6 +476,8 @@ export function createApp(config: Config, options: AppOptions = {}): App {
     },
   };
 }
+
+const SESSION_GONE = 'This session no longer exists';
 
 function rawDataToString(data: WebSocket.RawData): string {
   if (Array.isArray(data)) return Buffer.concat(data).toString('utf8');

@@ -1,6 +1,7 @@
 import {
   IMAGE_MIME_TYPES,
   MAX_IMAGE_BYTES,
+  MAX_FILES_PER_PROMPT,
   MAX_IMAGES_PER_PROMPT,
   type ClientMessage,
 } from '@agent-web-ui/shared';
@@ -32,6 +33,7 @@ const promptSchema = z
     type: z.literal('prompt'),
     text: z.string().max(MAX_PROMPT_LENGTH),
     images: z.array(imageSchema).max(MAX_IMAGES_PER_PROMPT).optional(),
+    files: z.array(z.string().min(1).max(4096)).max(MAX_FILES_PER_PROMPT).optional(),
   })
   .refine((m) => m.text.trim() !== '' || (m.images?.length ?? 0) > 0, 'Empty prompt');
 
@@ -40,6 +42,7 @@ const clientMessageSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('cancel') }),
   z.object({ type: z.literal('new_conversation'), cwd: z.string().min(1).max(4096).optional() }),
   z.object({ type: z.literal('list_past_sessions') }),
+  z.object({ type: z.literal('search_files'), query: z.string().max(200) }),
   z.object({ type: z.literal('resume_session'), sessionId: z.string().min(1).max(200) }),
   z.object({
     type: z.literal('list_directories'),

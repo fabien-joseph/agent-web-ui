@@ -19,6 +19,7 @@ import {
   type ModelPrices,
 } from './model-prices/index.js';
 import { expandPath, listDirectories, resolveDirectory } from './directories.js';
+import { listFiles, searchFiles } from './files.js';
 import { createStaticHandler } from './static-files.js';
 import { MAX_CLIENT_MESSAGE_BYTES, parseClientMessage } from './ws/client-message.js';
 import { isAllowedHost, isAllowedOrigin } from './ws/request-guard.js';
@@ -326,6 +327,12 @@ export function createApp(config: Config, options: AppOptions = {}): App {
       );
     };
 
+    const sendFiles = async (query: string) => {
+      const cwd = conversation?.summary.cwd;
+      const entries = cwd ? searchFiles(await listFiles(cwd).catch(() => []), query) : [];
+      send({ type: 'files', query, entries });
+    };
+
     const sendDirectories = async (request: string, hidden: boolean) => {
       try {
         const dir = await resolveDirectory(request === '' ? '~' : request, config.cwd);
@@ -360,9 +367,12 @@ export function createApp(config: Config, options: AppOptions = {}): App {
       } else if (
         switching &&
         message.type !== 'list_directories' &&
-        message.type !== 'list_past_sessions'
+        message.type !== 'list_past_sessions' &&
+        message.type !== 'search_files'
       ) {
         send({ type: 'turn_error', message: 'The session is not ready yet' });
+      } else if (message.type === 'search_files') {
+        void sendFiles(message.query);
       } else if (message.type === 'list_past_sessions') {
         void sendPastSessions();
       } else if (message.type === 'resume_session') {

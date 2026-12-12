@@ -1,10 +1,12 @@
 import type { ImageAttachment } from '@agent-web-ui/shared';
 import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import type { ReactNode } from 'react';
+import { parseMentions } from '../chat/mentions.ts';
 import type { ChatItem } from '../chat/state.ts';
 import { Collapsible } from './Collapsible.tsx';
 import { CopyButton } from './CopyButton.tsx';
-import { ChevronIcon, CrossIcon } from './icons.tsx';
+import { ChevronIcon, CrossIcon, FileIcon } from './icons.tsx';
 import { Markdown } from './Markdown.tsx';
 import { PermissionCard } from './PermissionCard.tsx';
 import { ToolCallCard } from './ToolCallCard.tsx';
@@ -149,6 +151,26 @@ function UserImages({ images }: { images: ImageAttachment[] }) {
   );
 }
 
+/** A user message, with the mentioned files (`@path`) shown as chips. */
+function UserText({ text, files }: { text: string; files: string[] | undefined }) {
+  if (!files || files.length === 0) return <>{text}</>;
+  const parts: ReactNode[] = [];
+  let at = 0;
+  for (const token of parseMentions(text)) {
+    if (!files.includes(token.path)) continue;
+    if (token.start > at) parts.push(text.slice(at, token.start));
+    parts.push(
+      <span key={token.start} className="file-mention" data-testid="file-mention">
+        <FileIcon size={12} />
+        {token.path}
+      </span>,
+    );
+    at = token.end;
+  }
+  parts.push(text.slice(at));
+  return <>{parts}</>;
+}
+
 function Item({
   item,
   items,
@@ -162,7 +184,7 @@ function Item({
           {item.images && item.images.length > 0 ? <UserImages images={item.images} /> : null}
           {item.text === '' ? null : (
             <div className="user" data-testid="user-message">
-              {item.text}
+              <UserText text={item.text} files={item.files} />
             </div>
           )}
         </div>

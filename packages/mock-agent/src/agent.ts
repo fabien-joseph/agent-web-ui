@@ -153,7 +153,7 @@ export function createMockAgent(options: MockAgentOptions = {}): AgentApp {
       agentCapabilities: {
         loadSession: true,
         promptCapabilities: { image: options.images ?? true },
-        sessionCapabilities: { list: {} },
+        sessionCapabilities: { list: {}, close: {} },
       },
       agentInfo: { name: 'mock-agent', version: '0.0.0' },
       authMethods: [],
@@ -168,6 +168,11 @@ export function createMockAgent(options: MockAgentOptions = {}): AgentApp {
           updatedAt: s.updatedAt,
         })),
     }))
+    .onRequest(methods.agent.session.close, ({ params }) => {
+      // Like Copilot: the session stays listed and can be loaded again.
+      sessions.get(params.sessionId)?.turn?.abort();
+      return {};
+    })
     .onRequest(methods.agent.session.load, async ({ params, client }) => {
       const session = sessions.get(params.sessionId);
       if (!session) {
@@ -307,7 +312,16 @@ async function runTurn(turn: TurnContext): Promise<StopReason> {
           : `I received ${String(images.length)} image(s): ${images
               .map((i) => `${i.mimeType}, ${String(Math.floor((i.data.length * 3) / 4))} bytes`)
               .join('; ')}.\n\n`;
-      await streamText(turn, seen + markdownAnswer(text));
+      const links = turn.params.prompt.flatMap((block) =>
+        block.type === 'resource_link' ? [block] : [],
+      );
+      const linked =
+        links.length === 0
+          ? ''
+          : `I received ${String(links.length)} file link(s): ${links
+              .map((l) => `${l.name} (${l.uri})`)
+              .join('; ')}.\n\n`;
+      await streamText(turn, seen + linked + markdownAnswer(text));
       return 'end_turn';
     }
     case 'permission':

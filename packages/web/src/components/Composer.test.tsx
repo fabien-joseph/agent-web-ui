@@ -348,3 +348,169 @@ describe('Composer slash commands', () => {
     );
   });
 });
+
+describe('Composer file mentions', () => {
+  const ENTRIES = ['src/main.ts', 'src/util/main.test.ts', 'my dir/notes.md'];
+
+  const renderMentions = (initial: { query: string; entries: string[] } | null = null) => {
+    const onSend = vi.fn();
+    const onSearchFiles = vi.fn();
+    const ui = (results: typeof initial) => (
+      <Composer
+        onSend={onSend}
+        onStop={vi.fn()}
+        busy={false}
+        disabled={false}
+        onSearchFiles={onSearchFiles}
+        fileResults={results}
+      />
+    );
+    const view = render(ui(initial));
+    const answer = (query: string, entries = ENTRIES) => {
+      view.rerender(ui({ query, entries }));
+    };
+    return { onSend, onSearchFiles, answer, input: screen.getByLabelText('Message') };
+  };
+  const options = () =>
+    screen.getAllByTestId('file-option').map((o) => o.getAttribute('aria-label'));
+
+  it('searches (debounced) when the caret follows an @', async () => {
+    const { onSearchFiles, input } = renderMentions();
+    await userEvent.type(input, 'look at @ma');
+    await waitFor(() => {
+      expect(onSearchFiles).toHaveBeenCalledWith('ma');
+    });
+    expect(onSearchFiles).not.toHaveBeenCalledWith('m');
+  });
+
+  it('does not search for an @ inside a word', async () => {
+    const { onSearchFiles, input } = renderMentions();
+    await userEvent.type(input, 'a@b');
+    await new Promise((r) => setTimeout(r, 200));
+    expect(onSearchFiles).not.toHaveBeenCalled();
+  });
+
+  it('shows the answer with the name and directory, ignores stale answers', async () => {
+    const { answer, input } = renderMentions();
+    await userEvent.type(input, '@ma');
+    expect(screen.queryByTestId('file-menu')).toBeNull();
+    act(() => {
+      answer('m');
+    });
+    expect(screen.queryByTestId('file-menu')).toBeNull();
+    act(() => {
+      answer('ma');
+    });
+    expect(options()).toEqual(ENTRIES);
+    expect(screen.getAllByTestId('file-option')[0]).toHaveTextContent('main.ts');
+    expect(screen.getAllByTestId('file-option')[0]).toHaveTextContent('src/');
+  });
+
+  it('says so when nothing matches, and Enter still sends', async () => {
+    const { answer, input, onSend } = renderMentions();
+    await userEvent.type(input, 'x @zzz');
+    act(() => {
+      answer('zzz', []);
+    });
+    expect(screen.getByTestId('file-empty')).toHaveTextContent('No matching files');
+    await userEvent.keyboard('{Enter}');
+    expect(onSend).toHaveBeenCalledWith('x @zzz', []);
+  });
+
+  it('moves with the arrows and inserts with Enter', async () => {
+    const { answer, input, onSend } = renderMentions();
+    await userEvent.type(input, 'see @ma');
+    act(() => {
+      answer('ma');
+    });
+    await userEvent.keyboard('{ArrowDown}{Enter}');
+    expect(input).toHaveValue('see @src/util/main.test.ts ');
+    expect(screen.queryByTestId('file-menu')).toBeNull();
+    expect(onSend).not.toHaveBeenCalled();
+    await userEvent.keyboard('{Enter}');
+    expect(onSend).toHaveBeenCalledWith(
+      'see @src/util/main.test.ts',
+      [],
+      ['src/util/main.test.ts'],
+    );
+  });
+
+  it('wraps paths with spaces in quotes and sends them unquoted', async () => {
+    const { answer, input, onSend } = renderMentions();
+    await userEvent.type(input, '@no');
+    act(() => {
+      answer('no');
+    });
+    await userEvent.keyboard('{ArrowUp}{Tab}');
+    expect(input).toHaveValue('@"my dir/notes.md" ');
+    await userEvent.keyboard('{Enter}');
+    expect(onSend).toHaveBeenCalledWith('@"my dir/notes.md"', [], ['my dir/notes.md']);
+  });
+
+  it('inserts on click', async () => {
+    const { answer, input } = renderMentions();
+    await userEvent.type(input, '@ma');
+    act(() => {
+      answer('ma');
+    });
+    await userEvent.click(screen.getByRole('option', { name: 'src/main.ts' }));
+    expect(input).toHaveValue('@src/main.ts ');
+  });
+
+  it('closes on Escape and stays closed until the mention changes', async () => {
+    const { answer, input } = renderMentions();
+    await userEvent.type(input, '@ma');
+    act(() => {
+      answer('ma');
+    });
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByTestId('file-menu')).toBeNull();
+    await userEvent.type(input, 'i');
+    act(() => {
+      answer('mai');
+    });
+    expect(screen.queryByTestId('file-menu')).toBeNull();
+    await userEvent.type(input, ' @');
+    act(() => {
+      answer('');
+    });
+    expect(screen.getByTestId('file-menu')).toBeInTheDocument();
+  });
+
+  it('only sends known, deduplicated paths', async () => {
+    const { answer, input, onSend } = renderMentions();
+    await userEvent.type(input, '@ma');
+    act(() => {
+      answer('ma');
+    });
+    await userEvent.keyboard('{Enter}');
+    await userEvent.type(
+      input,
+      ' and @src/main.ts and @nope.txt and @src/util/main.test.ts{Enter}',
+      {
+        initialSelectionStart: 99,
+        initialSelectionEnd: 99,
+      },
+    );
+    expect(onSend).toHaveBeenCalledTimes(1);
+    expect(onSend.mock.calls[0]?.[2]).toEqual(['src/main.ts', 'src/util/main.test.ts']);
+  });
+
+  it('does not open together with the slash menu', async () => {
+    const onSend = vi.fn();
+    render(
+      <Composer
+        onSend={onSend}
+        onStop={vi.fn()}
+        busy={false}
+        disabled={false}
+        commands={COMMANDS}
+        onSearchFiles={vi.fn()}
+        fileResults={{ query: 're', entries: ['README.md'] }}
+      />,
+    );
+    await userEvent.type(screen.getByLabelText('Message'), '/re');
+    expect(screen.getByTestId('command-menu')).toBeInTheDocument();
+    expect(screen.queryByTestId('file-menu')).toBeNull();
+  });
+});

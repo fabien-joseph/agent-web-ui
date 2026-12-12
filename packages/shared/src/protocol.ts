@@ -27,7 +27,13 @@ export const CONVERSATION_PARAM = 'conversation';
 /** Messages sent by the browser. */
 export type ClientMessage =
   /** `text` may be empty when images are attached. */
-  | { type: 'prompt'; text: string; images?: ImageAttachment[] }
+  /**
+   * `files`: paths relative to the conversation's directory, mentioned with
+   * `@` in the text; the agent gets a link to each.
+   */
+  | { type: 'prompt'; text: string; images?: ImageAttachment[]; files?: string[] }
+  /** Searches the conversation's files, for `@` mentions (answer: `files`). */
+  | { type: 'search_files'; query: string }
   | { type: 'cancel' }
   /** `optionId: null` dismisses the request (treated as a refusal by the agent). */
   | { type: 'permission_response'; requestId: string; optionId: string | null }
@@ -68,7 +74,9 @@ export type ServerMessage =
       capabilities: { images: boolean };
     }
   /** The user's message, echoed so that every view of the conversation shows it. */
-  | { type: 'user_prompt'; text: string; images?: ImageAttachment[] }
+  | { type: 'user_prompt'; text: string; images?: ImageAttachment[]; files?: string[] }
+  /** Answer to `search_files`: relative paths, best match first. */
+  | { type: 'files'; query: string; entries: string[] }
   | { type: 'agent_event'; event: AgentEvent }
   | { type: 'permission_request'; requestId: string; request: PermissionRequest }
   /** The user answered this request (`optionId: null`: dismissed). */

@@ -18,7 +18,7 @@ export type ConnectionStatus = 'connecting' | 'open' | 'closed';
 export type PermissionStatus = 'pending' | 'answered' | 'dismissed';
 
 export type ChatItem =
-  | { kind: 'user'; id: string; text: string; images?: ImageAttachment[] }
+  | { kind: 'user'; id: string; text: string; images?: ImageAttachment[]; files?: string[] }
   | { kind: 'agent'; id: string; text: string; messageId?: string }
   | { kind: 'thought'; id: string; text: string; messageId?: string }
   | {
@@ -75,6 +75,8 @@ export interface ChatState {
   usage: Usage | null;
   /** Slash commands the agent offers (each update replaces the list). */
   commands: SlashCommand[];
+  /** Latest `files` answer (for `@` mentions); null until the first one. */
+  fileSearch: { query: string; entries: string[] } | null;
   /** Every conversation, most recent activity first. */
   conversations: ConversationSummary[];
   /** The conversation shown in this tab, null when none is open. */
@@ -109,6 +111,7 @@ export const initialChatState: ChatState = {
   plan: null,
   usage: null,
   commands: [],
+  fileSearch: null,
   conversations: [],
   currentConversationId: null,
   closedReason: null,
@@ -219,6 +222,7 @@ function reduceServer(state: ChatState, message: ServerMessage): ChatState {
         plan: null,
         usage: null,
         commands: [],
+        fileSearch: null,
         currentConversationId: message.conversationId,
         closedReason: null,
         lastTurnError: null,
@@ -237,10 +241,13 @@ function reduceServer(state: ChatState, message: ServerMessage): ChatState {
           // A finished plan goes away with the next request.
           plan: state.plan?.every((e) => e.status === 'completed') === true ? null : state.plan,
         },
-        (id) =>
-          message.images && message.images.length > 0
-            ? { kind: 'user', id, text: message.text, images: message.images }
-            : { kind: 'user', id, text: message.text },
+        (id) => ({
+          kind: 'user',
+          id,
+          text: message.text,
+          ...(message.images && message.images.length > 0 ? { images: message.images } : {}),
+          ...(message.files && message.files.length > 0 ? { files: message.files } : {}),
+        }),
       );
     case 'permission_answered':
       return updatePermission(
@@ -327,6 +334,8 @@ function reduceServer(state: ChatState, message: ServerMessage): ChatState {
         error === undefined ? { path, entries } : { path, entries, error };
       return { ...state, directories: { ...state.directories, [request]: listing } };
     }
+    case 'files':
+      return { ...state, fileSearch: { query: message.query, entries: message.entries } };
     case 'conversations':
       return { ...state, conversations: message.items };
     case 'past_sessions':

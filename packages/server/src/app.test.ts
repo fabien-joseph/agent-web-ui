@@ -465,6 +465,40 @@ describe('server (with the mock agent)', () => {
     client.ws.close();
   });
 
+  it('searches files and sends mentioned files to the agent as links', async () => {
+    const dir = realpathSync(mkdtempSync(path.join(tmpdir(), 'agent-web-ui-at-')));
+    mkdirSync(path.join(dir, 'src'));
+    writeFileSync(path.join(dir, 'src/main.ts'), '');
+    const { port } = await startApp();
+    const client = connect(port);
+    await client.next('session_ready');
+    client.send({ type: 'new_conversation', cwd: dir });
+    await client.next('session_ready');
+
+    client.send({ type: 'search_files', query: 'main' });
+    await expect(client.next('files')).resolves.toEqual({
+      type: 'files',
+      query: 'main',
+      entries: ['src/main.ts'],
+    });
+
+    client.send({ type: 'prompt', text: 'look at @src/main.ts', files: ['../outside.ts'] });
+    await expect(client.next('turn_error')).resolves.toMatchObject({
+      message: 'File not found: ../outside.ts',
+    });
+
+    client.send({ type: 'prompt', text: 'look at @src/main.ts', files: ['src/main.ts'] });
+    await expect(client.next('user_prompt')).resolves.toMatchObject({ files: ['src/main.ts'] });
+    await client.next('turn_end');
+    const answer = client.messages
+      .map((m) =>
+        m.type === 'agent_event' && m.event.type === 'message_chunk' ? m.event.text : '',
+      )
+      .join('');
+    expect(answer).toContain(`src/main.ts (file://${path.join(dir, 'src/main.ts')})`);
+    client.ws.close();
+  });
+
   it('reuses an empty conversation instead of piling them up', async () => {
     const { port } = await startApp();
     const a = connect(port);

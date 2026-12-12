@@ -7,7 +7,8 @@ import type { ChatState } from './state.ts';
 
 export interface UseChat {
   state: ChatState;
-  sendPrompt: (text: string, images?: ImageAttachment[]) => void;
+  sendPrompt: (text: string, images?: ImageAttachment[], files?: string[]) => void;
+  searchFiles: (query: string) => void;
   cancel: () => void;
   answerPermission: (requestId: string, optionId: string) => void;
   setSetting: (settingId: string, value: string) => void;
@@ -93,9 +94,20 @@ export function useChat(): UseChat {
   }, []);
 
   const sendPrompt = useCallback(
-    (text: string, images: ImageAttachment[] = []) => {
+    (text: string, images: ImageAttachment[] = [], files: string[] = []) => {
       // The server echoes the prompt as `user_prompt`; the item is added then.
-      send(images.length > 0 ? { type: 'prompt', text, images } : { type: 'prompt', text });
+      send({
+        type: 'prompt',
+        text,
+        ...(images.length > 0 ? { images } : {}),
+        ...(files.length > 0 ? { files } : {}),
+      });
+    },
+    [send],
+  );
+  const searchFiles = useCallback(
+    (query: string) => {
+      send({ type: 'search_files', query });
     },
     [send],
   );
@@ -156,6 +168,7 @@ export function useChat(): UseChat {
   return {
     state,
     sendPrompt,
+    searchFiles,
     cancel,
     answerPermission,
     setSetting,

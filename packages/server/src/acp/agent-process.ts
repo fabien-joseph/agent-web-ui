@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process';
 import { Readable, Writable } from 'node:stream';
+import { pathToFileURL } from 'node:url';
 import {
   client,
   methods,
@@ -58,10 +59,22 @@ export interface SessionHandlers {
 export interface AgentSession {
   readonly id: string;
   /** Sends a user message; resolves when the turn ends. */
-  /** Sends a message: `text` (may be empty) followed by the images. */
-  prompt(text: string, images?: readonly ImageAttachment[]): Promise<StopReason>;
+  /**
+   * Sends a message: `text` (may be empty), the images, then a link to each
+   * file (absolute paths; `name` is how the user wrote it).
+   */
+  prompt(
+    text: string,
+    images?: readonly ImageAttachment[],
+    files?: readonly { path: string; name: string }[],
+  ): Promise<StopReason>;
   /** Cancels the running turn. Pending permission requests are dismissed. */
   cancel(): Promise<void>;
+  /**
+   * Frees the session in the agent (it stays on disk, listed as a past
+   * session) if the agent supports it; no more events are delivered.
+   */
+  close(): Promise<void>;
   /** The settings the user can change, as last reported by the agent. */
   readonly settings: SessionSetting[];
   /**
@@ -219,6 +232,7 @@ export async function startAgent(options: AgentLaunchOptions): Promise<AgentProc
   let info: AgentProcess['info'];
   let capabilities: AgentProcess['capabilities'];
   let pastSessions: AgentProcess['pastSessions'];
+  let canClose = false;
   try {
     const timeoutMs = options.initTimeoutMs ?? DEFAULT_INIT_TIMEOUT_MS;
     const timeout = AbortSignal.timeout(timeoutMs);
@@ -244,6 +258,7 @@ export async function startAgent(options: AgentLaunchOptions): Promise<AgentProc
     }
     info = init.agentInfo ? { name: init.agentInfo.name, version: init.agentInfo.version } : null;
     capabilities = { images: init.agentCapabilities?.promptCapabilities?.image === true };
+    canClose = init.agentCapabilities?.sessionCapabilities?.close != null;
     pastSessions = {
       list: init.agentCapabilities?.sessionCapabilities?.list != null,
       load: init.agentCapabilities?.loadSession === true,
@@ -258,10 +273,10 @@ export async function startAgent(options: AgentLaunchOptions): Promise<AgentProc
   const sessionOf = (sessionId: string, entry: SessionEntry): AgentSession => {
     return {
       id: sessionId,
-      async prompt(text, images = []) {
+      async prompt(text, images = [], files = []) {
         const started = Date.now();
         debug(
-          `-> session/prompt (${String(text.length)} chars, ${String(images.length)} image(s))`,
+          `-> session/prompt (${String(text.length)} chars, ${String(images.length)} image(s), ${String(files.length)} file(s))`,
         );
         const prompt: ContentBlock[] = [
           ...(text === '' ? [] : [{ type: 'text' as const, text }]),
@@ -269,6 +284,11 @@ export async function startAgent(options: AgentLaunchOptions): Promise<AgentProc
             type: 'image' as const,
             mimeType: image.mimeType,
             data: image.data,
+          })),
+          ...files.map((file) => ({
+            type: 'resource_link' as const,
+            uri: pathToFileURL(file.path).href,
+            name: file.name,
           })),
         ];
         try {
@@ -292,6 +312,13 @@ export async function startAgent(options: AgentLaunchOptions): Promise<AgentProc
         for (const pending of entry.pendingPermissions) pending.abort();
         debug('-> session/cancel');
         await connection.agent.notify(methods.agent.session.cancel, { sessionId });
+      },
+      async close() {
+        for (const pending of entry.pendingPermissions) pending.abort();
+        sessions.delete(sessionId);
+        if (!canClose) return;
+        debug(`-> session/close ${sessionId}`);
+        await connection.agent.request(methods.agent.session.close, { sessionId });
       },
       get settings() {
         return entry.settings;

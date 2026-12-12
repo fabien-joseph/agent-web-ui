@@ -25,6 +25,11 @@ The scenario is chosen by the **first word** of the prompt:
 | `plan`       | Switches itself to Plan mode, like a `/plan` command                                    |
 | `todo`       | Works through a three-step plan, sending a `plan` update after each step                |
 
+## File links
+
+A prompt's `resource_link` blocks (files mentioned with `@`) are listed at the
+start of the answer: `I received N file link(s): name (uri); ...`.
+
 ## Past sessions
 
 The mock supports `session/list` and `session/load`: sessions live in the

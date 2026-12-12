@@ -1,14 +1,21 @@
-import { IMAGE_MIME_TYPES, MAX_IMAGE_BYTES, MAX_IMAGES_PER_PROMPT } from '@agent-web-ui/shared';
+import {
+  IMAGE_MIME_TYPES,
+  MAX_FILES_PER_PROMPT,
+  MAX_IMAGE_BYTES,
+  MAX_IMAGES_PER_PROMPT,
+} from '@agent-web-ui/shared';
 import type { ImageAttachment, ImageMimeType, SlashCommand, Usage } from '@agent-web-ui/shared';
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { ClipboardEvent, DragEvent, KeyboardEvent, ReactNode } from 'react';
-import { ArrowUpIcon, CrossIcon, PaperclipIcon, StopIcon } from './icons.tsx';
+import { ArrowUpIcon, CrossIcon, FileIcon, PaperclipIcon, StopIcon } from './icons.tsx';
 import { Tooltip } from './Tooltip.tsx';
+import { collectFiles, findMention, insertMention } from '../chat/mentions.ts';
 import { PromptHistory } from '../chat/promptHistory.ts';
 import { UsageIndicator } from './UsageIndicator.tsx';
 
 export interface ComposerProps {
-  onSend: (text: string, images: ImageAttachment[]) => void;
+  /** `files` (mentioned paths) is only passed when there are some. */
+  onSend: (text: string, images: ImageAttachment[], files?: string[]) => void;
   onStop: () => void;
   /** A turn is running: input disabled, Stop shown. */
   busy: boolean;
@@ -22,6 +29,10 @@ export interface ComposerProps {
   imagesSupported?: boolean;
   /** Slash commands offered by the agent; enables the autocomplete menu. */
   commands?: SlashCommand[];
+  /** Asks for the files matching a query (debounced); enables the `@` mention menu. */
+  onSearchFiles?: (query: string) => void;
+  /** Latest answer to `onSearchFiles`. */
+  fileResults?: { query: string; entries: string[] } | null;
 }
 
 interface Pending {
@@ -59,6 +70,7 @@ function hasFiles(e: DragEvent): boolean {
 const MAX_HEIGHT_RATIO = 0.4;
 const PLACEHOLDER = 'Message the agent (Enter to send, Shift+Enter for a newline)';
 const PLACEHOLDER_COMMANDS = 'Message the agent \u2014 / for commands';
+const SEARCH_DEBOUNCE_MS = 100;
 const FIRST_TOKEN = /^\/\S*/;
 
 /** Prefix matches on the name first, then names containing the query, then descriptions. */
@@ -77,6 +89,25 @@ function matchCommands(commands: SlashCommand[], query: string): SlashCommand[] 
     .map((x) => x.c);
 }
 
+/** Splits a path into its directory (with trailing slash) and file name. */
+function splitPath(path: string): { dir: string; name: string } {
+  const i = path.lastIndexOf('/');
+  return { dir: path.slice(0, i + 1), name: path.slice(i + 1) };
+}
+
+/** `text` with the first case-insensitive occurrence of `query` wrapped in <mark>. */
+function highlight(text: string, query: string): ReactNode {
+  const i = query === '' ? -1 : text.toLowerCase().indexOf(query.toLowerCase());
+  if (i < 0) return text;
+  return (
+    <>
+      {text.slice(0, i)}
+      <mark>{text.slice(i, i + query.length)}</mark>
+      {text.slice(i + query.length)}
+    </>
+  );
+}
+
 export function Composer({
   onSend,
   onStop,
@@ -86,6 +117,8 @@ export function Composer({
   toolbar,
   imagesSupported = false,
   commands = [],
+  onSearchFiles,
+  fileResults = null,
 }: ComposerProps) {
   const uid = useId();
   const [text, setText] = useState('');
@@ -97,6 +130,10 @@ export function Composer({
   const [activeIndex, setActiveIndex] = useState(0);
   // First token the user dismissed with Escape; the menu stays closed until it changes.
   const [dismissed, setDismissed] = useState<string | null>(null);
+  // Start of the mention dismissed with Escape; the file menu stays closed until the caret leaves it.
+  const [dismissedMention, setDismissedMention] = useState<number | null>(null);
+  // Every path the file search returned or the user inserted: only these count as mentions.
+  const knownFiles = useRef(new Set<string>());
   const fileInput = useRef<HTMLInputElement>(null);
   const nextKey = useRef(1);
   // Mirrors `pending` (updated with it) so async adds see the latest count and unmount can revoke.
@@ -188,19 +225,46 @@ export function Composer({
       ? matchCommands(commands, token.slice(1, caret))
       : [];
   const menuOpen = !locked && matches.length > 0;
-  const active = Math.min(activeIndex, Math.max(matches.length - 1, 0));
+
+  const mention =
+    !locked && !menuOpen && onSearchFiles ? findMention(text, Math.min(caret, text.length)) : null;
+  if (dismissedMention !== null && mention?.start !== dismissedMention) setDismissedMention(null);
+  const mentionQuery = mention?.query;
+  const mentionShown = mention !== null && mention.start !== dismissedMention;
+  const answered = mentionShown && fileResults !== null && fileResults.query === mentionQuery;
+  const files = answered ? fileResults.entries : [];
+  const fileMenuOpen = answered;
+
+  useEffect(() => {
+    if (!onSearchFiles || mentionQuery === undefined) return;
+    const timer = setTimeout(() => {
+      onSearchFiles(mentionQuery);
+    }, SEARCH_DEBOUNCE_MS);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [mentionQuery, onSearchFiles]);
+
+  useEffect(() => {
+    for (const entry of fileResults?.entries ?? []) knownFiles.current.add(entry);
+  }, [fileResults]);
+
+  const navCount = menuOpen ? matches.length : files.length;
+  const navOpen = menuOpen || (fileMenuOpen && files.length > 0);
+  const active = Math.min(activeIndex, Math.max(navCount - 1, 0));
+  const anyMenuOpen = menuOpen || fileMenuOpen;
   const menuId = `${uid}-commands`;
   const optionId = (i: number) => `${uid}-cmd-${String(i)}`;
   const menu = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    const row = menuOpen
+    const row = navOpen
       ? menu.current?.querySelector<HTMLElement>(`[id="${optionId(active)}"]`)
       : null;
     // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- absent in jsdom
     row?.scrollIntoView?.({ block: 'nearest' });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [active, menuOpen]);
+  }, [active, navOpen]);
 
   const complete = (command: SlashCommand | undefined) => {
     if (!command || token === null) return;
@@ -219,15 +283,32 @@ export function Composer({
     });
   };
 
+  const chooseFile = (path: string | undefined) => {
+    if (path === undefined || mention === null) return;
+    knownFiles.current.add(path);
+    const next = insertMention(text, mention, caret, path);
+    setText(next.text);
+    setCaret(next.caret);
+    setActiveIndex(0);
+    history.edited();
+    requestAnimationFrame(() => {
+      const el = input.current;
+      if (el) {
+        el.focus();
+        el.setSelectionRange(next.caret, next.caret);
+      }
+    });
+  };
+
   const canSend = text.trim() !== '' || pending.length > 0;
 
   const submit = () => {
     if (locked || !canSend) return;
     history.add(text);
-    onSend(
-      text.trim(),
-      pending.map((p) => p.image),
-    );
+    const images = pending.map((p) => p.image);
+    const mentioned = collectFiles(text, knownFiles.current, MAX_FILES_PER_PROMPT);
+    if (mentioned.length > 0) onSend(text.trim(), images, mentioned);
+    else onSend(text.trim(), images);
     for (const p of pending) URL.revokeObjectURL(p.previewUrl);
     pendingRef.current = [];
     setPending([]);
@@ -260,22 +341,27 @@ export function Composer({
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (menuOpen && !e.nativeEvent.isComposing) {
-      const n = matches.length;
-      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-        e.preventDefault();
-        setActiveIndex((active + (e.key === 'ArrowDown' ? 1 : n - 1)) % n);
-        return;
-      }
-      if (e.key === 'Tab' || (e.key === 'Enter' && !e.shiftKey)) {
-        e.preventDefault();
-        complete(matches[active]);
-        return;
-      }
+    if (anyMenuOpen && !e.nativeEvent.isComposing) {
       if (e.key === 'Escape') {
         e.preventDefault();
-        setDismissed(token);
+        if (menuOpen) setDismissed(token);
+        else if (mention) setDismissedMention(mention.start);
         return;
+      }
+      // With "No matching files" there is nothing to pick: keys act normally.
+      if (navOpen) {
+        const n = navCount;
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+          e.preventDefault();
+          setActiveIndex((active + (e.key === 'ArrowDown' ? 1 : n - 1)) % n);
+          return;
+        }
+        if (e.key === 'Tab' || (e.key === 'Enter' && !e.shiftKey)) {
+          e.preventDefault();
+          if (menuOpen) complete(matches[active]);
+          else chooseFile(files[active]);
+          return;
+        }
       }
     }
     if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
@@ -399,6 +485,55 @@ export function Composer({
           ))}
         </div>
       ) : null}
+      {fileMenuOpen ? (
+        <div
+          ref={menu}
+          id={menuId}
+          className="command-menu file-menu"
+          role="listbox"
+          aria-label="Files"
+          data-testid="file-menu"
+        >
+          {files.length === 0 ? (
+            <div className="file-empty" role="presentation" data-testid="file-empty">
+              No matching files
+            </div>
+          ) : null}
+          {files.map((path, i) => {
+            const { dir, name } = splitPath(path);
+            return (
+              <div
+                key={path}
+                id={optionId(i)}
+                role="option"
+                aria-label={path}
+                aria-selected={i === active}
+                data-testid="file-option"
+                className={`command-option file-option${i === active ? ' is-active' : ''}`}
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                }}
+                onMouseMove={() => {
+                  if (i !== active) setActiveIndex(i);
+                }}
+                onClick={() => {
+                  chooseFile(path);
+                }}
+              >
+                <FileIcon size={14} className="file-option-icon" />
+                <span className="file-option-name" aria-hidden="true">
+                  {highlight(name, mentionQuery)}
+                </span>
+                {dir ? (
+                  <span className="file-option-dir" aria-hidden="true">
+                    {dir}
+                  </span>
+                ) : null}
+              </div>
+            );
+          })}
+        </div>
+      ) : null}
       <textarea
         ref={input}
         aria-label="Message"
@@ -406,9 +541,9 @@ export function Composer({
         value={text}
         disabled={locked}
         placeholder={commands.length > 0 ? PLACEHOLDER_COMMANDS : PLACEHOLDER}
-        aria-controls={menuOpen ? menuId : undefined}
-        aria-expanded={commands.length > 0 ? menuOpen : undefined}
-        aria-activedescendant={menuOpen ? optionId(active) : undefined}
+        aria-controls={anyMenuOpen ? menuId : undefined}
+        aria-expanded={commands.length > 0 || onSearchFiles ? anyMenuOpen : undefined}
+        aria-activedescendant={navOpen ? optionId(active) : undefined}
         onChange={(e) => {
           setText(e.target.value);
           setCaret(e.target.selectionStart);

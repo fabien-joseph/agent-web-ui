@@ -75,6 +75,11 @@ describe('startAgent (with the mock agent)', () => {
     expect(loaded.settings.length).toBeGreaterThan(0);
     expect(replay.events[0]).toEqual({ type: 'user_message_chunk', text: 'hello' });
     expect(replay.text()).toContain('You said: **hello**');
+
+    // Closed, it can still be loaded again.
+    await loaded.close();
+    const again = await agent.loadSession(first.id, process.cwd(), recorder().handlers);
+    expect(again.id).toBe(first.id);
   });
 
   it('streams message chunks and ends the turn', async () => {

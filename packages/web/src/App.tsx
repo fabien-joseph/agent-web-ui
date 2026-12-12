@@ -16,6 +16,7 @@ export function App() {
   const {
     state,
     sendPrompt,
+    searchFiles,
     cancel,
     answerPermission,
     setSetting,
@@ -72,9 +73,9 @@ export function App() {
     else newConversation(path);
   };
   useAttention(state);
-  const onSend = (text: string, images: ImageAttachment[]) => {
+  const onSend = (text: string, images: ImageAttachment[], files: string[] = []) => {
     requestNotificationPermission();
-    sendPrompt(text, images);
+    sendPrompt(text, images, files);
   };
   const scrollRef = useRef<HTMLDivElement>(null);
   const { atBottom, onScroll, scrollToBottom } = useAutoScroll(
@@ -193,6 +194,8 @@ export function App() {
                 disabled={connection !== 'open' || session === null || fatalError !== null}
                 usage={state.usage}
                 commands={state.commands}
+                onSearchFiles={searchFiles}
+                fileResults={state.fileSearch}
                 imagesSupported={session?.imagesSupported ?? false}
                 toolbar={
                   <>

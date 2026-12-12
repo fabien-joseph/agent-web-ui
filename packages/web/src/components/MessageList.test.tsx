@@ -241,3 +241,31 @@ describe('MessageList user images', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 });
+
+describe('MessageList file mentions', () => {
+  it('renders mentioned files as chips and leaves other @ tokens alone', () => {
+    render(
+      <MessageList
+        items={[
+          {
+            kind: 'user',
+            id: '1',
+            text: 'compare @src/a.ts with @"my dir/b.ts" and @other',
+            files: ['src/a.ts', 'my dir/b.ts'],
+          },
+        ]}
+        onAnswer={noop}
+      />,
+    );
+    const chips = screen.getAllByTestId('file-mention');
+    expect(chips.map((c) => c.textContent)).toEqual(['src/a.ts', 'my dir/b.ts']);
+    expect(screen.getByTestId('user-message')).toHaveTextContent(
+      'compare src/a.ts with my dir/b.ts and @other',
+    );
+  });
+
+  it('shows plain text without files', () => {
+    render(<MessageList items={[{ kind: 'user', id: '1', text: 'hi @x' }]} onAnswer={noop} />);
+    expect(screen.queryByTestId('file-mention')).toBeNull();
+  });
+});

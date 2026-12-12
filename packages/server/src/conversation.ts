@@ -8,6 +8,7 @@ import type {
   ServerMessage,
   SessionSetting,
 } from '@agent-web-ui/shared';
+import { resolveFileInside } from './files.js';
 import { offeredCommands, refusedCommand } from './slash-commands.js';
 import { SettingNotAllowedError, type AgentSession, type SessionHandlers } from './acp/index.js';
 
@@ -178,7 +179,7 @@ export class Conversation {
   ): void {
     switch (message.type) {
       case 'prompt':
-        this.prompt(message.text, message.images ?? []);
+        void this.prompt(message.text, message.images ?? [], message.files ?? []);
         break;
       case 'cancel':
         if (this.turnRunning) {
@@ -210,8 +211,10 @@ export class Conversation {
     this.ended = true;
     for (const resolve of this.pendingPermissions.values()) resolve(null);
     this.pendingPermissions.clear();
-    if (this.turnRunning) {
-      void this.session?.cancel().catch(() => undefined);
+    const session = this.session;
+    if (session) {
+      const cancelled = this.turnRunning ? session.cancel() : Promise.resolve();
+      void cancelled.then(() => session.close()).catch(() => undefined);
     }
     this.view?.close(reason ?? 'This conversation was closed.');
     this.view = null;
@@ -291,7 +294,7 @@ export class Conversation {
     this.history.push(message);
   }
 
-  private prompt(text: string, images: ImageAttachment[]): void {
+  private async prompt(text: string, images: ImageAttachment[], files: string[]): Promise<void> {
     const session = this.session;
     if (!session || this.ended) {
       this.sendNow({ type: 'turn_error', message: 'The session is not ready yet' });
@@ -311,8 +314,25 @@ export class Conversation {
       return;
     }
     this.turnRunning = true;
-    this.emit({ type: 'user_prompt', text, ...(images.length > 0 ? { images } : {}) });
-    session.prompt(text, images).then(
+    const cwd = this.ready?.cwd ?? '';
+    const resolved = await Promise.all(files.map((file) => resolveFileInside(cwd, file)));
+    const missing = files.filter((_, i) => resolved[i] === null);
+    if (missing.length > 0) {
+      this.turnRunning = false;
+      this.sendNow({ type: 'turn_error', message: `File not found: ${missing.join(', ')}` });
+      return;
+    }
+    // The conversation may have ended while the files were checked.
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
+    if (this.ended) return;
+    this.emit({
+      type: 'user_prompt',
+      text,
+      ...(images.length > 0 ? { images } : {}),
+      ...(files.length > 0 ? { files } : {}),
+    });
+    const links = files.map((name, i) => ({ path: resolved[i] ?? '', name }));
+    session.prompt(text, images, links).then(
       (stopReason) => {
         this.turnRunning = false;
         this.emit({ type: 'turn_end', stopReason });

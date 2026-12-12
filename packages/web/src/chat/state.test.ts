@@ -36,6 +36,20 @@ const permission = (requestId = 'r1'): ChatAction =>
   });
 
 describe('chatReducer', () => {
+  it('stores the latest file search and the files of a prompt', () => {
+    const s = run([
+      server({ type: 'files', query: 'ag', entries: ['a/agent.ts'] }),
+      server({ type: 'user_prompt', text: 'see @a/agent.ts', files: ['a/agent.ts'] }),
+      server({ type: 'user_prompt', text: 'plain' }),
+    ]);
+    expect(s.fileSearch).toEqual({ query: 'ag', entries: ['a/agent.ts'] });
+    expect(s.items).toMatchObject([
+      { kind: 'user', files: ['a/agent.ts'] },
+      { kind: 'user', text: 'plain' },
+    ]);
+    expect(s.items[1]).not.toHaveProperty('files');
+  });
+
   it('stores session info', () => {
     const s = run([
       server({

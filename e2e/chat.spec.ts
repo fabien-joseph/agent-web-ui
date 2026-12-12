@@ -488,3 +488,23 @@ test('resumes a past session from the history', async ({ page }) => {
   await expect(page.getByTestId('conversation-item').filter({ hasText: 'hello' })).toHaveCount(1);
   await expect(page.getByTestId('past-session')).toHaveCount(0);
 });
+
+test('mentions a file with @ and sends it as a link', async ({ page }) => {
+  await openChat(page);
+  const input = page.getByLabel('Message');
+  await input.fill('explain @agent.t');
+  const options = page.getByTestId('file-option');
+  await expect(options.first()).toBeVisible();
+  await expect(
+    page.getByTestId('file-menu').getByLabel('packages/mock-agent/src/agent.ts'),
+  ).toBeVisible();
+  await page.getByTestId('file-menu').getByLabel('packages/mock-agent/src/agent.ts').hover();
+  await input.press('Enter');
+  await expect(input).toHaveValue('explain @packages/mock-agent/src/agent.ts ');
+  await input.press('Enter');
+
+  await expect(page.getByTestId('file-mention')).toHaveText('packages/mock-agent/src/agent.ts');
+  await expect(page.getByTestId('agent-message')).toContainText(
+    'I received 1 file link(s): packages/mock-agent/src/agent.ts',
+  );
+});

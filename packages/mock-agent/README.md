@@ -26,6 +26,11 @@ The scenario is chosen by the **first word** of the prompt:
 | `todo`       | Works through a three-step plan, sending a `plan` update after each step                |
 | `run`        | Runs a command whose output grows line by line, like Copilot; `run fail` exits with 1   |
 
+## Prompt during a turn
+
+Like Copilot CLI, a `session/prompt` sent while a turn runs cancels that turn
+(it ends with `cancelled`) and starts the new one.
+
 ## File links
 
 A prompt's `resource_link` blocks (files mentioned with `@`) are listed at the

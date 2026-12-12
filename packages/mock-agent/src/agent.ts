@@ -243,9 +243,8 @@ export function createMockAgent(options: MockAgentOptions = {}): AgentApp {
       if (!session) {
         throw RequestError.invalidParams(undefined, `Unknown session: ${params.sessionId}`);
       }
-      if (session.turn) {
-        throw RequestError.invalidRequest(undefined, 'A prompt is already running');
-      }
+      // Like Copilot: a prompt during a turn cancels it, and takes over.
+      session.turn?.abort();
       const turn = new AbortController();
       session.turn = turn;
       try {
@@ -281,7 +280,7 @@ export function createMockAgent(options: MockAgentOptions = {}): AgentApp {
         }
         throw error;
       } finally {
-        session.turn = null;
+        if (session.turn === turn) session.turn = null;
       }
     });
 }

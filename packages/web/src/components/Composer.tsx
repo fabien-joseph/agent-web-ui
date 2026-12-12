@@ -17,7 +17,10 @@ export interface ComposerProps {
   /** `files` (mentioned paths) is only passed when there are some. */
   onSend: (text: string, images: ImageAttachment[], files?: string[]) => void;
   onStop: () => void;
-  /** A turn is running: input disabled, Stop shown. */
+  /**
+   * A turn is running: Stop is shown while the input is empty; a message sent
+   * now redirects the agent (it stops the current turn and reads it).
+   */
   busy: boolean;
   /** Composer unusable (disconnected, fatal error). */
   disabled: boolean;
@@ -70,6 +73,7 @@ function hasFiles(e: DragEvent): boolean {
 const MAX_HEIGHT_RATIO = 0.4;
 const PLACEHOLDER = 'Message the agent (Enter to send, Shift+Enter for a newline)';
 const PLACEHOLDER_COMMANDS = 'Message the agent \u2014 / for commands';
+const PLACEHOLDER_BUSY = 'Redirect the agent (Enter to send)';
 const SEARCH_DEBOUNCE_MS = 100;
 const FIRST_TOKEN = /^\/\S*/;
 
@@ -139,7 +143,8 @@ export function Composer({
   // Mirrors `pending` (updated with it) so async adds see the latest count and unmount can revoke.
   const pendingRef = useRef<Pending[]>([]);
   const input = useRef<HTMLTextAreaElement>(null);
-  const locked = busy || disabled;
+  // The input stays usable during a turn (ADR 0011: steering).
+  const locked = disabled;
 
   useLayoutEffect(() => {
     const el = input.current;
@@ -540,7 +545,9 @@ export function Composer({
         rows={1}
         value={text}
         disabled={locked}
-        placeholder={commands.length > 0 ? PLACEHOLDER_COMMANDS : PLACEHOLDER}
+        placeholder={
+          busy ? PLACEHOLDER_BUSY : commands.length > 0 ? PLACEHOLDER_COMMANDS : PLACEHOLDER
+        }
         aria-controls={anyMenuOpen ? menuId : undefined}
         aria-expanded={commands.length > 0 || onSearchFiles ? anyMenuOpen : undefined}
         aria-activedescendant={navOpen ? optionId(active) : undefined}
@@ -592,7 +599,7 @@ export function Composer({
           {toolbar}
         </div>
         <UsageIndicator usage={usage} />
-        {busy && !disabled ? (
+        {busy && !disabled && !canSend ? (
           <Tooltip content="Stop">
             <button
               type="button"
@@ -604,7 +611,7 @@ export function Composer({
             </button>
           </Tooltip>
         ) : (
-          <Tooltip content="Send">
+          <Tooltip content={busy ? 'Send now (stops the current step)' : 'Send'}>
             <button
               type="submit"
               className="send-btn"

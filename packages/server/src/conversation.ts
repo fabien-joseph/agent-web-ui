@@ -61,6 +61,10 @@ export class Conversation {
   private view: ConversationView | null = null;
   private readonly history: ServerMessage[] = [];
   private turnRunning = false;
+  /** Number of the last prompt sent: only its end ends the turn (ADR 0011). */
+  private lastPrompt = 0;
+  /** Prompts received, including those still being checked. */
+  private promptCount = 0;
   private ended = false;
   private nextPermissionId = 1;
   /** True while a past session's history is being replayed. */
@@ -300,10 +304,6 @@ export class Conversation {
       this.sendNow({ type: 'turn_error', message: 'The session is not ready yet' });
       return;
     }
-    if (this.turnRunning) {
-      this.sendNow({ type: 'turn_error', message: 'A turn is already running' });
-      return;
-    }
     const refused = refusedCommand(text);
     if (refused !== null) {
       this.sendNow({ type: 'turn_error', message: refused });
@@ -313,18 +313,26 @@ export class Conversation {
       this.sendNow({ type: 'turn_error', message: 'This agent does not accept images' });
       return;
     }
+    const number = ++this.promptCount;
+    // Busy from now on (settings cannot change while the files are checked).
+    const wasRunning = this.turnRunning;
     this.turnRunning = true;
     const cwd = this.ready?.cwd ?? '';
     const resolved = await Promise.all(files.map((file) => resolveFileInside(cwd, file)));
     const missing = files.filter((_, i) => resolved[i] === null);
     if (missing.length > 0) {
-      this.turnRunning = false;
+      // Unless another prompt started meanwhile.
+      if (this.promptCount === number) this.turnRunning = wasRunning;
       this.sendNow({ type: 'turn_error', message: `File not found: ${missing.join(', ')}` });
       return;
     }
     // The conversation may have ended while the files were checked.
     // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
     if (this.ended) return;
+    // Sent during a turn, it redirects the agent: the running turn is
+    // cancelled by the agent, and its pending permission requests refused.
+    if (wasRunning) this.dismissPermissions();
+    this.lastPrompt = number;
     this.emit({
       type: 'user_prompt',
       text,
@@ -334,10 +342,12 @@ export class Conversation {
     const links = files.map((name, i) => ({ path: resolved[i] ?? '', name }));
     session.prompt(text, images, links).then(
       (stopReason) => {
+        if (number !== this.lastPrompt) return;
         this.turnRunning = false;
         this.emit({ type: 'turn_end', stopReason });
       },
       (error: unknown) => {
+        if (number !== this.lastPrompt) return;
         this.turnRunning = false;
         this.emit({
           type: 'turn_error',
@@ -345,6 +355,15 @@ export class Conversation {
         });
       },
     );
+  }
+
+  /** Refuses every pending permission request and removes it from the tabs. */
+  private dismissPermissions(): void {
+    for (const [requestId, resolve] of this.pendingPermissions) {
+      this.pendingPermissions.delete(requestId);
+      this.emit({ type: 'permission_dismissed', requestId });
+      resolve(null);
+    }
   }
 
   private setSetting(settingId: string, value: string): void {

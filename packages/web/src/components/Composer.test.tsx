@@ -89,12 +89,22 @@ describe('Composer', () => {
     expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled();
   });
 
-  it('shows Stop while busy', async () => {
+  it('shows Stop while busy and the input is empty', async () => {
     const { onStop, input } = setup({ busy: true });
-    expect(input).toBeDisabled();
+    expect(input).toBeEnabled();
     expect(screen.queryByRole('button', { name: 'Send' })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Stop' }));
     expect(onStop).toHaveBeenCalledOnce();
+  });
+
+  it('sends a message during a turn, to redirect the agent', async () => {
+    const { onSend, onStop, input } = setup({ busy: true });
+    expect(input).toHaveAttribute('placeholder', 'Redirect the agent (Enter to send)');
+    await userEvent.type(input, 'use tabs instead');
+    expect(screen.queryByRole('button', { name: 'Stop' })).not.toBeInTheDocument();
+    await userEvent.keyboard('{Enter}');
+    expect(onSend).toHaveBeenCalledWith('use tabs instead', []);
+    expect(onStop).not.toHaveBeenCalled();
   });
 });
 

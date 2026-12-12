@@ -499,6 +499,31 @@ describe('server (with the mock agent)', () => {
     client.ws.close();
   });
 
+  it('redirects the agent with a prompt sent during a turn', async () => {
+    const { port } = await startApp();
+    const client = connect(port);
+    await client.next('session_ready');
+    client.send({ type: 'prompt', text: 'permission' });
+    await client.next('user_prompt');
+    const asked = await client.next('permission_request');
+    client.send({ type: 'prompt', text: 'hello' });
+    await expect(client.next('permission_dismissed')).resolves.toMatchObject({
+      requestId: asked.requestId,
+    });
+    await expect(client.next('user_prompt')).resolves.toMatchObject({ text: 'hello' });
+    // Only the last prompt ends the turn: no second turn_end follows.
+    await expect(client.next('turn_end')).resolves.toMatchObject({ stopReason: 'end_turn' });
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(client.messages.filter((m) => m.type === 'turn_end')).toHaveLength(0);
+    const answer = client.messages
+      .map((m) =>
+        m.type === 'agent_event' && m.event.type === 'message_chunk' ? m.event.text : '',
+      )
+      .join('');
+    expect(answer).toContain('You said: **hello**');
+    client.ws.close();
+  });
+
   it('reuses an empty conversation instead of piling them up', async () => {
     const { port } = await startApp();
     const a = connect(port);

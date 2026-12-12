@@ -18,8 +18,10 @@ Browser  ──WebSocket──▶  agent-web-ui server  ──stdio (ACP)──�
 - The server listens on `127.0.0.1` only and serves the web UI.
 - Only requests addressed to `127.0.0.1`/`localhost` are served, and the WebSocket only accepts the
   server's own origin (protection against DNS rebinding and cross-site WebSocket hijacking).
-- Every action the agent wants to take (writing a file, running a command…) must be approved in the UI.
-  Nothing is auto-approved.
+- Every permission request from the agent (writing a file, running a command…) is shown in the UI and waits
+  for your decision: agent-web-ui never approves anything on its own. The agent decides which actions need
+  permission: GitHub Copilot CLI, for example, runs commands it considers read-only (such as `ls`) without
+  asking.
 
 It is designed to run inside WSL and be opened from a browser on Windows through WSL2's localhost forwarding,
 but it works on any Linux or macOS machine.

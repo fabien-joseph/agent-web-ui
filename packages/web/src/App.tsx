@@ -1,4 +1,5 @@
-import { useEffect, useRef } from 'react';
+import { useRef } from 'react';
+import { requestNotificationPermission, useAttention } from './chat/useAttention.ts';
 import { useAutoScroll } from './chat/useAutoScroll.ts';
 import { useChat } from './chat/useChat.ts';
 import { Composer } from './components/Composer.tsx';
@@ -32,11 +33,11 @@ export function App() {
           : 'ready'
         : 'wait';
   const agent = session?.agent;
-  const cwd = session?.cwd;
-  useEffect(() => {
-    const folder = cwd?.split('/').filter(Boolean).at(-1);
-    document.title = folder ? `${folder} · agent-web-ui` : 'agent-web-ui';
-  }, [cwd]);
+  useAttention(state);
+  const onSend = (text: string) => {
+    requestNotificationPermission();
+    sendPrompt(text);
+  };
   const scrollRef = useRef<HTMLDivElement>(null);
   const { atBottom, onScroll, scrollToBottom } = useAutoScroll(
     scrollRef,
@@ -97,7 +98,7 @@ export function App() {
             ) : null}
             <SettingsNotices settings={settings} error={settingError} />
             <Composer
-              onSend={sendPrompt}
+              onSend={onSend}
               onStop={cancel}
               busy={turnActive}
               disabled={connection !== 'open' || session === null || fatalError !== null}

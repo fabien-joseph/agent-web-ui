@@ -183,3 +183,27 @@ test('confirms before replacing a running turn', async ({ page }) => {
   await expect(page.getByTestId('user-message')).toHaveCount(0);
   await expect(page.getByTestId('status')).toHaveText('Ready');
 });
+
+test('notifies when the answer is ready while the tab is hidden', async ({ page }) => {
+  // Simulate a hidden tab, and replace the Notification API (headless Chromium
+  // cannot show notifications) with a recorder.
+  await page.addInitScript({
+    content: `
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
+      window.shownNotifications = [];
+      window.Notification = class {
+        static permission = 'granted';
+        static requestPermission() { return Promise.resolve('granted'); }
+        constructor(title) { window.shownNotifications.push(title); }
+        close() {}
+      };
+    `,
+  });
+  await openChat(page);
+  await send(page, 'hello');
+  await expect(page.getByTestId('agent-message').last()).toContainText('You said');
+  await expect(page).toHaveTitle(/^● /);
+  await expect
+    .poll(() => page.evaluate('window.shownNotifications'))
+    .toEqual(['mock-agent has finished']);
+});

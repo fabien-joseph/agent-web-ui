@@ -13,7 +13,9 @@ const stream = ndJsonStream(
 
 const images = process.env.MOCK_AGENT_IMAGES !== '0';
 
-const connection = createMockAgent({ chunkDelayMs, images }).connect(stream);
+const endlessList = process.env.MOCK_AGENT_ENDLESS_LIST === '1';
+
+const connection = createMockAgent({ chunkDelayMs, images, endlessList }).connect(stream);
 process.stderr.write('mock-agent: ready\n');
 
 // Like Copilot CLI in stdio mode: exit when stdin closes.

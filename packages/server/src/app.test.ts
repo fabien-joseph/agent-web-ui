@@ -212,7 +212,7 @@ describe('server (with the mock agent)', () => {
         text: 'look',
         images: [{ mimeType: 'image/png', data: 'iVBORw0KGgo=' }],
       });
-      await expect(client.next('request_error')).resolves.toMatchObject({
+      await expect(client.next('prompt_refused')).resolves.toMatchObject({
         message: 'This agent does not accept images',
       });
       client.ws.close();
@@ -229,7 +229,7 @@ describe('server (with the mock agent)', () => {
     expect(update.commands.map((c) => c.name)).toEqual(['usage', 'review', 'compact']);
 
     client.send({ type: 'prompt', text: '/allow-all on' });
-    await expect(client.next('request_error')).resolves.toMatchObject({
+    await expect(client.next('prompt_refused')).resolves.toMatchObject({
       message: '/allow-all is disabled here: it would let the agent act without asking.',
     });
     expect(client.messages.some((m) => m.type === 'user_prompt')).toBe(false);
@@ -256,6 +256,19 @@ describe('server (with the mock agent)', () => {
     );
     expect(replayed).toEqual([live.at(-1)]);
     second.ws.close();
+  });
+
+  it('does not take a conversation from a tab that still shows it', async () => {
+    const { port } = await startApp();
+    const original = connect(port);
+    const { conversationId } = await original.next('session_ready');
+    // A duplicated tab asks for the same conversation.
+    const duplicate = connect(port, undefined, conversationId);
+    const shown = await duplicate.next('session_ready');
+    expect(shown.conversationId).not.toBe(conversationId);
+    expect(original.messages.some((m) => m.type === 'conversation_closed')).toBe(false);
+    original.ws.close();
+    duplicate.ws.close();
   });
 
   it('resumes a conversation with its history after a reconnection', async () => {
@@ -327,8 +340,10 @@ describe('server (with the mock agent)', () => {
     const { port } = await startApp();
     const first = connect(port);
     const { conversationId } = await first.next('session_ready');
-    const second = connect(port, undefined, conversationId);
+    const second = connect(port);
     await second.next('session_ready');
+    second.send({ type: 'open_conversation', conversationId });
+    await expect(second.next('session_ready')).resolves.toMatchObject({ conversationId });
     await expect(first.next('conversation_closed')).resolves.toEqual({
       type: 'conversation_closed',
       conversationId,
@@ -483,7 +498,7 @@ describe('server (with the mock agent)', () => {
     });
 
     client.send({ type: 'prompt', text: 'look at @src/main.ts', files: ['../outside.ts'] });
-    await expect(client.next('request_error')).resolves.toMatchObject({
+    await expect(client.next('prompt_refused')).resolves.toMatchObject({
       message: 'File not found: ../outside.ts',
     });
 
@@ -547,10 +562,12 @@ describe('server (with the mock agent)', () => {
     expect(client.messages.some((m) => m.type === 'permission_request')).toBe(false);
 
     // A reloaded tab gets the list with the history.
-    const again = connect(port, undefined, ready.conversationId);
-    await again.next('session_ready');
-    await expect(again.next('grants')).resolves.toMatchObject({ items: [{ label: 'npm' }] });
     client.ws.close();
+    const again = connect(port, undefined, ready.conversationId);
+    await expect(again.next('session_ready')).resolves.toMatchObject({
+      conversationId: ready.conversationId,
+    });
+    await expect(again.next('grants')).resolves.toMatchObject({ items: [{ label: 'npm' }] });
     again.ws.close();
   });
 
@@ -652,7 +669,8 @@ describe('server (with the mock agent)', () => {
     // Stop right after sending: the prompt is not sent at all.
     client.send({ type: 'prompt', text: 'third @a.ts', files: ['a.ts'] });
     client.send({ type: 'cancel' });
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    // Answered (silently), so the browser can give the draft back.
+    await expect(client.next('prompt_refused')).resolves.toEqual({ type: 'prompt_refused' });
     expect(client.messages.some((m) => m.type === 'user_prompt')).toBe(false);
     // Not left busy either.
     await client.nextList((items) => items.length > 0 && items.every((c) => c.state === 'idle'));
@@ -761,7 +779,7 @@ describe('server (with the mock agent)', () => {
       reason: 'This conversation was closed.',
     });
     a.send({ type: 'prompt', text: 'hello' });
-    await expect(a.next('request_error')).resolves.toMatchObject({
+    await expect(a.next('prompt_refused')).resolves.toMatchObject({
       message: 'No conversation is open',
     });
     a.ws.close();
@@ -792,6 +810,15 @@ describe('server (with the mock agent)', () => {
       'Reject',
     ]);
 
+    // An option the agent did not offer is refused.
+    client.send({
+      type: 'permission_response',
+      requestId: request.requestId,
+      optionId: 'anything',
+    });
+    await expect(client.next('request_error')).resolves.toMatchObject({
+      message: 'Unknown permission option',
+    });
     client.send({
       type: 'permission_response',
       requestId: request.requestId,
@@ -843,6 +870,12 @@ describe('server (with the mock agent)', () => {
     const { port } = await startApp();
     const client = connect(port);
     await client.next('session_ready');
+    // An invalid prompt is answered as a refused prompt.
+    client.send({ type: 'prompt', text: 'x', images: 'nope' });
+    await expect(client.next('prompt_refused')).resolves.toEqual({
+      type: 'prompt_refused',
+      message: 'Invalid message',
+    });
     client.send({ type: 'shutdown' });
     await expect(client.next('request_error')).resolves.toEqual({
       type: 'request_error',

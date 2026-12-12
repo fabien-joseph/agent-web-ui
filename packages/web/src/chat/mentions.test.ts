@@ -92,6 +92,12 @@ describe('parseMentions / collectFiles', () => {
     ]);
     expect(collectFiles(text, new Set(['src/a.ts', 'b.ts']), 20)).toEqual(['src/a.ts', 'b.ts']);
   });
+  it('round-trips paths with quotes and backslashes', () => {
+    const path = 'docs/say "hi" \\ there.md';
+    const text = `read ${formatMention(path)} now`;
+    expect(parseMentions(text).map((t) => t.path)).toEqual([path]);
+    expect(collectFiles(text, new Set([path]), 20)).toEqual([path]);
+  });
   it('keeps only known paths, deduped, capped', () => {
     const known = new Set(['a.ts', 'b.ts', 'c.ts']);
     expect(collectFiles('@a.ts @unknown @b.ts @a.ts', known, 20)).toEqual(['a.ts', 'b.ts']);

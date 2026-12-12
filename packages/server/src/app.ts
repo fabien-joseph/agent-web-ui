@@ -226,6 +226,29 @@ export function createApp(config: Config, options: AppOptions = {}): App {
           conversation = null;
         }
       },
+      alive: () =>
+        new Promise((resolve) => {
+          if (ws.readyState !== ws.OPEN) {
+            resolve(false);
+            return;
+          }
+          const done = (answer: boolean) => {
+            clearTimeout(timer);
+            ws.off('pong', onPong);
+            ws.off('close', onClose);
+            resolve(answer);
+          };
+          const onPong = () => {
+            done(ws.readyState === ws.OPEN);
+          };
+          const onClose = () => {
+            done(false);
+          };
+          const timer = setTimeout(onClose, ALIVE_TIMEOUT_MS);
+          ws.on('pong', onPong);
+          ws.on('close', onClose);
+          ws.ping();
+        }),
     };
 
     /** `failure`: the message for a failed start (default: a fatal agent error). */
@@ -399,9 +422,18 @@ export function createApp(config: Config, options: AppOptions = {}): App {
       conversation?.detach(view);
     });
     ws.on('message', (data, isBinary) => {
-      const message = isBinary ? null : parseClientMessage(rawDataToString(data));
+      const raw = isBinary ? null : rawDataToString(data);
+      const message = raw === null ? null : parseClientMessage(raw);
+      // A refused prompt is answered as such: the browser gives the draft back.
+      const refuse = (text: string, prompt: boolean) => {
+        send(
+          prompt
+            ? { type: 'prompt_refused', message: text }
+            : { type: 'request_error', message: text },
+        );
+      };
       if (!message) {
-        send({ type: 'request_error', message: 'Invalid message' });
+        refuse('Invalid message', raw !== null && looksLikePrompt(raw));
       } else if (
         switching &&
         message.type !== 'list_directories' &&
@@ -409,7 +441,7 @@ export function createApp(config: Config, options: AppOptions = {}): App {
         message.type !== 'rename_conversation' &&
         message.type !== 'search_files'
       ) {
-        send({ type: 'request_error', message: 'The session is not ready yet' });
+        refuse('The session is not ready yet', message.type === 'prompt');
       } else if (message.type === 'search_files') {
         void sendFiles(message.query);
       } else if (message.type === 'list_past_sessions') {
@@ -440,7 +472,7 @@ export function createApp(config: Config, options: AppOptions = {}): App {
         endConversation(target);
         if (wasShown) void openLatest(target);
       } else if (!conversation) {
-        send({ type: 'request_error', message: 'No conversation is open' });
+        refuse('No conversation is open', message.type === 'prompt');
       } else {
         conversation.handle(message);
       }
@@ -448,7 +480,9 @@ export function createApp(config: Config, options: AppOptions = {}): App {
 
     send(conversationList());
     const existing = requestedId === null ? undefined : conversations.get(requestedId);
-    if (existing) {
+    // Not taken from a tab that still shows it (a duplicated tab asks for the
+    // same one); a reloaded page's old connection is closed or dead.
+    if (existing && !(await existing.shownInLiveTab())) {
       await show(() => Promise.resolve(existing));
     } else {
       await openEmpty();
@@ -490,10 +524,24 @@ export function createApp(config: Config, options: AppOptions = {}): App {
   };
 }
 
+/** How long a tab has to answer a ping before its conversation is taken. */
+const ALIVE_TIMEOUT_MS = 1000;
 const SESSION_GONE = 'This session no longer exists';
 
 function rawDataToString(data: WebSocket.RawData): string {
   if (Array.isArray(data)) return Buffer.concat(data).toString('utf8');
   if (data instanceof ArrayBuffer) return Buffer.from(data).toString('utf8');
   return data.toString('utf8');
+}
+
+/** An invalid message that was meant as a prompt (e.g. too many images). */
+function looksLikePrompt(raw: string): boolean {
+  try {
+    const value: unknown = JSON.parse(raw);
+    return (
+      typeof value === 'object' && value !== null && 'type' in value && value.type === 'prompt'
+    );
+  } catch {
+    return false;
+  }
 }

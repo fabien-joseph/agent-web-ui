@@ -37,11 +37,14 @@ export interface ComposerProps {
   /** Latest answer to `onSearchFiles`. */
   fileResults?: { query: string; entries: string[] } | null;
   /**
-   * Counters of messages the server took (echoed) and of refused requests:
-   * a message refused (missing file, blocked command…) comes back as the draft.
+   * Counters of messages the server took (echoed) and refused: the server
+   * answers prompts in order, so each answer settles the oldest one sent. A
+   * refused message (missing file, blocked command…) comes back as the draft.
    */
   promptEchoes?: number;
-  requestErrors?: number;
+  promptRefusals?: number;
+  /** Changes when another conversation is shown: messages in flight are forgotten. */
+  conversationShown?: number;
 }
 
 interface Pending {
@@ -130,7 +133,8 @@ export function Composer({
   onSearchFiles,
   fileResults = null,
   promptEchoes = 0,
-  requestErrors = 0,
+  promptRefusals = 0,
+  conversationShown = 0,
 }: ComposerProps) {
   const uid = useId();
   const [text, setText] = useState('');
@@ -154,12 +158,14 @@ export function Composer({
   const nextKey = useRef(1);
   // Mirrors `pending` (updated with it) so async adds see the latest count and unmount can revoke.
   const pendingRef = useRef<Pending[]>([]);
-  /** The last message sent, until the server takes it or refuses it. */
-  const draftRef = useRef<{ text: string; pending: Pending[] } | null>(null);
-  const dropDraft = () => {
-    for (const p of draftRef.current?.pending ?? []) URL.revokeObjectURL(p.previewUrl);
-    draftRef.current = null;
-  };
+  /** Messages sent, oldest first, until the server takes or refuses them. */
+  const draftsRef = useRef<{ text: string; pending: Pending[] }[]>([]);
+  /** The counters already accounted for. */
+  const seenRef = useRef({
+    echoes: promptEchoes,
+    refusals: promptRefusals,
+    shown: conversationShown,
+  });
   /** Images being read: their slots are taken, so quick pastes stay within the limit. */
   const readingRef = useRef(0);
   const input = useRef<HTMLTextAreaElement>(null);
@@ -213,28 +219,41 @@ export function Composer({
   useEffect(
     () => () => {
       for (const p of pendingRef.current) URL.revokeObjectURL(p.previewUrl);
-      for (const p of draftRef.current?.pending ?? []) URL.revokeObjectURL(p.previewUrl);
+      for (const d of draftsRef.current)
+        for (const p of d.pending) URL.revokeObjectURL(p.previewUrl);
     },
     [],
   );
 
-  // Taken: the draft is no longer needed.
   useEffect(() => {
-    dropDraft();
-  }, [promptEchoes]);
-  // Refused: back in the input, unless the user has started another message.
-  useEffect(() => {
-    const draft = draftRef.current;
-    if (!draft) return;
-    draftRef.current = null;
-    if (textRef.current === '' && pendingRef.current.length === 0) {
-      setText(draft.text);
-      pendingRef.current = draft.pending;
-      setPending(draft.pending);
+    const seen = seenRef.current;
+    const revoke = (pending: Pending[]) => {
+      for (const p of pending) URL.revokeObjectURL(p.previewUrl);
+    };
+    if (conversationShown !== seen.shown) {
+      // Another conversation (its history replays prompts): start over.
+      for (const d of draftsRef.current) revoke(d.pending);
+      draftsRef.current = [];
     } else {
-      for (const p of draft.pending) URL.revokeObjectURL(p.previewUrl);
+      // Taken: no longer needed.
+      for (let n = seen.echoes; n < promptEchoes; n++)
+        revoke(draftsRef.current.shift()?.pending ?? []);
+      // Refused: back in the input, unless the user has started another message.
+      for (let n = seen.refusals; n < promptRefusals; n++) {
+        const draft = draftsRef.current.shift();
+        if (!draft) continue;
+        if (textRef.current === '' && pendingRef.current.length === 0) {
+          textRef.current = draft.text;
+          setText(draft.text);
+          pendingRef.current = draft.pending;
+          setPending(draft.pending);
+        } else {
+          revoke(draft.pending);
+        }
+      }
     }
-  }, [requestErrors]);
+    seenRef.current = { echoes: promptEchoes, refusals: promptRefusals, shown: conversationShown };
+  }, [promptEchoes, promptRefusals, conversationShown]);
 
   const addFiles = async (files: File[]) => {
     if (files.length === 0) return;
@@ -362,8 +381,7 @@ export function Composer({
     if (mentioned.length > 0) onSend(text.trim(), images, mentioned);
     else onSend(text.trim(), images);
     // Kept (previews included) until the server takes or refuses it.
-    dropDraft();
-    draftRef.current = { text, pending };
+    draftsRef.current.push({ text, pending });
     pendingRef.current = [];
     setPending([]);
     setNotice(null);

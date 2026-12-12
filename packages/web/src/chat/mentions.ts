@@ -20,9 +20,12 @@ export function findMention(text: string, caret: number): MentionQuery | null {
   return null;
 }
 
-/** How a path is written in the text: `@path`, or `@"path"` when it contains whitespace or a quote. */
+/**
+ * How a path is written in the text: `@path`, or `@"path"` when it contains
+ * whitespace or a quote (quotes and backslashes then escaped with `\`).
+ */
 export function formatMention(path: string): string {
-  return /[\s"]/.test(path) ? `@"${path}"` : `@${path}`;
+  return /[\s"]/.test(path) ? `@"${path.replace(/["\\]/g, '\\$&')}"` : `@${path}`;
 }
 
 /** Replaces the mention being typed (up to the caret) with the chosen path. */
@@ -45,12 +48,15 @@ export interface MentionToken {
 /** Every `@path` / `@"path"` token of a text. */
 export function parseMentions(text: string): MentionToken[] {
   const tokens: MentionToken[] = [];
-  const re = /(^|\s)@(?:"([^"\n]+)"|(\S+))/g;
+  const re = /(^|\s)@(?:"((?:[^"\\\n]|\\.)+)"|(\S+))/g;
   for (let m = re.exec(text); m !== null; m = re.exec(text)) {
-    const quoted = m[2] !== undefined;
+    const start = m.index + (m[1]?.length ?? 0);
     let end = m.index + m[0].length;
-    let path = m[2] ?? m[3] ?? '';
-    if (!quoted) {
+    let path: string;
+    if (m[2] !== undefined) {
+      path = m[2].replace(/\\(.)/g, '$1');
+    } else {
+      path = m[3] ?? '';
       // "see @a.ts, then": the punctuation ends the sentence, not the path.
       const trimmed = path.replace(/[,;:!?.)\]}'"]+$/, '');
       if (trimmed !== '') {
@@ -58,7 +64,7 @@ export function parseMentions(text: string): MentionToken[] {
         path = trimmed;
       }
     }
-    tokens.push({ start: end - path.length - (quoted ? 3 : 1), end, path });
+    tokens.push({ start, end, path });
   }
   return tokens;
 }

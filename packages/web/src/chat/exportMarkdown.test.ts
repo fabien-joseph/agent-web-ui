@@ -81,6 +81,34 @@ describe('toMarkdown', () => {
     expect(md).not.toContain('line 30\n');
   });
 
+  it('puts a tool call right after a user message under the agent heading', () => {
+    const md = toMarkdown(
+      [
+        { kind: 'user', id: '1', text: 'run the tests' },
+        {
+          kind: 'tool',
+          id: '2',
+          toolCall: {
+            id: 't',
+            title: 'Run tests',
+            kind: 'execute',
+            status: 'completed',
+            content: [],
+            locations: [],
+          },
+        },
+        { kind: 'agent', id: '3', text: 'All green.' },
+      ],
+      meta,
+    );
+    const you = md.indexOf('## You');
+    const agent = md.indexOf('## Agent');
+    expect(you).toBeGreaterThan(-1);
+    expect(agent).toBeGreaterThan(you);
+    expect(md.indexOf('Run tests')).toBeGreaterThan(agent);
+    expect(md.match(/## Agent/g)).toHaveLength(1);
+  });
+
   it('renders edits as a diff', () => {
     const md = toMarkdown(
       [

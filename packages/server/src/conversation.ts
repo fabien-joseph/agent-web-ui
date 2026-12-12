@@ -19,6 +19,8 @@ export interface ConversationView {
   send(message: ServerMessage): void;
   /** The conversation is no longer shown by this view (opened elsewhere, ended). */
   close(reason: string): void;
+  /** The tab behind the view still answers (not a closed or dead connection). */
+  alive(): Promise<boolean>;
 }
 
 type ReadyMessage = Extract<ServerMessage, { type: 'session_ready' }>;
@@ -225,6 +227,11 @@ export class Conversation {
     return this.view !== null;
   }
 
+  /** Shown in a tab that still answers. */
+  async shownInLiveTab(): Promise<boolean> {
+    return (await this.view?.alive()) ?? false;
+  }
+
   /** Shows the conversation in a tab: sends `session_ready`, then the history. */
   attach(view: ConversationView): void {
     if (this.view && this.view !== view) {
@@ -272,7 +279,16 @@ export class Conversation {
         break;
       case 'permission_response': {
         const resolve = this.pendingPermissions.get(message.requestId);
-        if (resolve) {
+        // Only an option the agent offered (or null: refused) is passed on.
+        const offered =
+          message.optionId === null ||
+          (this.permissionRequests
+            .get(message.requestId)
+            ?.options.some((o) => o.id === message.optionId) ??
+            false);
+        if (resolve && !offered) {
+          this.sendNow({ type: 'request_error', message: 'Unknown permission option' });
+        } else if (resolve) {
           this.pendingPermissions.delete(message.requestId);
           this.emit({
             type: 'permission_answered',
@@ -394,28 +410,32 @@ export class Conversation {
   ): Promise<void> {
     const session = this.session;
     if (!session || this.ended) {
-      this.sendNow({ type: 'request_error', message: 'The session is not ready yet' });
+      this.sendNow({ type: 'prompt_refused', message: 'The session is not ready yet' });
       return;
     }
     const refused = refusedCommand(text);
     if (refused !== null) {
-      this.sendNow({ type: 'request_error', message: refused });
+      this.sendNow({ type: 'prompt_refused', message: refused });
       return;
     }
     if (images.length > 0 && this.ready?.capabilities.images !== true) {
-      this.sendNow({ type: 'request_error', message: 'This agent does not accept images' });
+      this.sendNow({ type: 'prompt_refused', message: 'This agent does not accept images' });
       return;
     }
     const cwd = this.ready?.cwd ?? '';
     const resolved = await Promise.all(files.map((file) => resolveFileInside(cwd, file)));
     const missing = files.filter((_, i) => resolved[i] === null);
     if (missing.length > 0) {
-      this.sendNow({ type: 'request_error', message: `File not found: ${missing.join(', ')}` });
+      this.sendNow({ type: 'prompt_refused', message: `File not found: ${missing.join(', ')}` });
       return;
     }
     // Ended, or stopped by the user, while the files were checked.
     // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
-    if (this.ended || number <= this.cancelledUpTo) return;
+    if (this.ended) return;
+    if (number <= this.cancelledUpTo) {
+      this.sendNow({ type: 'prompt_refused' });
+      return;
+    }
     // Sent during a turn, it redirects the agent: the running turn is
     // cancelled by the agent, and its pending permission requests refused.
     if (this.turnActive) this.dismissPermissions();

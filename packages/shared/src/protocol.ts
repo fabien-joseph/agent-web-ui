@@ -92,6 +92,12 @@ export type ServerMessage =
    * conversation…). Unlike `turn_error`, a running turn goes on.
    */
   | { type: 'request_error'; message: string }
+  /**
+   * A `prompt` was not sent to the agent: refused (`message` says why), or
+   * dropped silently because Stop was clicked before it went out. Answers
+   * prompts in the order sent, like `user_prompt` does for the taken ones.
+   */
+  | { type: 'prompt_refused'; message?: string }
   /** Answer to `search_files`: relative paths, best match first. */
   | { type: 'files'; query: string; entries: string[] }
   | { type: 'agent_event'; event: AgentEvent }

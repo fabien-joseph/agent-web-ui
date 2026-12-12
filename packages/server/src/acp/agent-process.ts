@@ -123,6 +123,8 @@ interface SessionEntry {
 
 const STOP_TIMEOUT_MS = 3000;
 /** Most past sessions listed (pages are followed up to this). */
+/** At most this many `session/list` requests for one listing. */
+const MAX_PAST_SESSION_PAGES = 20;
 const MAX_PAST_SESSIONS = 200;
 const DEFAULT_INIT_TIMEOUT_MS = 60_000;
 
@@ -223,9 +225,12 @@ export async function startAgent(options: AgentLaunchOptions): Promise<AgentProc
   const stop = async (): Promise<AgentExit> => {
     if (child.exitCode === null && child.signalCode === null) {
       child.stdin.end();
-      const timer = setTimeout(() => child.kill('SIGTERM'), STOP_TIMEOUT_MS);
+      // Closing stdin should be enough; then SIGTERM, then SIGKILL.
+      const term = setTimeout(() => child.kill('SIGTERM'), STOP_TIMEOUT_MS);
+      const kill = setTimeout(() => child.kill('SIGKILL'), 2 * STOP_TIMEOUT_MS);
       const exit = await exited;
-      clearTimeout(timer);
+      clearTimeout(term);
+      clearTimeout(kill);
       return exit;
     }
     return exited;
@@ -373,14 +378,21 @@ export async function startAgent(options: AgentLaunchOptions): Promise<AgentProc
       if (!pastSessions.list) return [];
       const found: PastSession[] = [];
       let cursor: string | undefined;
-      do {
+      const seen = new Set<string>();
+      // Bounded even for an agent that keeps returning a cursor.
+      for (let pages = 0; pages < MAX_PAST_SESSION_PAGES; pages++) {
         debug(`-> session/list${cursor ? ` cursor=${cursor}` : ''}`);
         const page = await connection.agent.request(methods.agent.session.list, {
           ...(cursor ? { cursor } : {}),
         });
-        found.push(...page.sessions.map(toPastSession));
+        for (const session of page.sessions.map(toPastSession)) {
+          if (!found.some((s) => s.sessionId === session.sessionId)) found.push(session);
+        }
         cursor = page.nextCursor ?? undefined;
-      } while (cursor && found.length < MAX_PAST_SESSIONS);
+        if (!cursor || seen.has(cursor) || page.sessions.length === 0) break;
+        if (found.length >= MAX_PAST_SESSIONS) break;
+        seen.add(cursor);
+      }
       return found
         .sort((a, b) => (b.updatedAt ?? '').localeCompare(a.updatedAt ?? ''))
         .slice(0, MAX_PAST_SESSIONS);

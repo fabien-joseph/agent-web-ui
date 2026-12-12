@@ -95,7 +95,7 @@ export interface ChatState {
   readyCount: number;
   /** Counters the composer watches to know if its last message was taken or refused. */
   promptEchoCount: number;
-  requestErrorCount: number;
+  promptRefusedCount: number;
   /** What the user allowed with "Always allow" in the shown conversation. */
   grants: SessionGrant[];
 }
@@ -129,7 +129,7 @@ export const initialChatState: ChatState = {
   turnErrorCount: 0,
   readyCount: 0,
   promptEchoCount: 0,
-  requestErrorCount: 0,
+  promptRefusedCount: 0,
   grants: [],
 };
 
@@ -340,12 +340,23 @@ function reduceServer(state: ChatState, message: ServerMessage): ChatState {
           text: message.message,
         }),
       );
+    case 'prompt_refused': {
+      const refused = { ...state, promptRefusedCount: state.promptRefusedCount + 1 };
+      if (message.message === undefined) return refused;
+      return push(
+        {
+          ...refused,
+          turnErrorCount: state.turnErrorCount + 1,
+          lastTurnError: { n: state.turnErrorCount + 1, text: message.message },
+        },
+        (id) => ({ kind: 'notice', id, level: 'error', text: message.message ?? '' }),
+      );
+    }
     case 'request_error':
       // A refused request: shown like an error, but a running turn goes on.
       return push(
         {
           ...state,
-          requestErrorCount: state.requestErrorCount + 1,
           turnErrorCount: state.turnErrorCount + 1,
           lastTurnError: { n: state.turnErrorCount + 1, text: message.message },
         },

@@ -111,10 +111,13 @@ export function toMarkdown(items: readonly ChatItem[], meta: ExportMeta): string
         break;
       case 'thought':
         break;
+      // Done by the agent: under its heading, even before any text.
       case 'tool':
+        heading('agent');
         blocks.push(toolBlock(item));
         break;
       case 'permission':
+        heading('agent');
         blocks.push(permissionBlock(item));
         break;
       case 'notice':

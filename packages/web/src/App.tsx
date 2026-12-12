@@ -214,7 +214,8 @@ export function App() {
                 onSearchFiles={searchFiles}
                 fileResults={state.fileSearch}
                 promptEchoes={state.promptEchoCount}
-                requestErrors={state.requestErrorCount}
+                promptRefusals={state.promptRefusedCount}
+                conversationShown={state.readyCount}
                 imagesSupported={session?.imagesSupported ?? false}
                 toolbar={
                   <>

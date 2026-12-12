@@ -35,14 +35,15 @@ const setup = (
 describe('Composer', () => {
   it('gives back a refused message, and forgets a taken one', async () => {
     const onSend = vi.fn();
-    const view = (echoes: number, errors: number) => (
+    const view = (echoes: number, refusals: number, shown = 1) => (
       <Composer
         onSend={onSend}
         onStop={vi.fn()}
         busy={false}
         disabled={false}
         promptEchoes={echoes}
-        requestErrors={errors}
+        promptRefusals={refusals}
+        conversationShown={shown}
       />
     );
     const { rerender } = render(view(0, 0));
@@ -52,10 +53,20 @@ describe('Composer', () => {
     rerender(view(0, 1));
     expect(input).toHaveValue('/yolo');
 
+    // Answers come in the order sent: the first is taken, the second refused.
     await userEvent.clear(input);
-    await userEvent.type(input, 'hello{Enter}');
+    await userEvent.type(input, 'first{Enter}');
+    await userEvent.type(input, 'second{Enter}');
     rerender(view(1, 1));
+    expect(input).toHaveValue('');
     rerender(view(1, 2));
+    expect(input).toHaveValue('second');
+
+    // Another conversation shown: messages in flight are forgotten.
+    await userEvent.clear(input);
+    await userEvent.type(input, 'lost{Enter}');
+    rerender(view(1, 2, 2));
+    rerender(view(1, 3, 2));
     expect(input).toHaveValue('');
   });
 

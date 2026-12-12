@@ -27,6 +27,8 @@ export interface MockAgentOptions {
   onCrash?: () => void;
   /** Advertise image support in prompts (default true). */
   images?: boolean;
+  /** `session/list` always returns a next cursor (a misbehaving agent). */
+  endlessList?: boolean;
 }
 
 /** Mirrors the config options of GitHub Copilot CLI, including the unsafe ones. */
@@ -143,6 +145,7 @@ class TurnCancelled extends Error {}
 
 export function createMockAgent(options: MockAgentOptions = {}): AgentApp {
   const chunkDelayMs = options.chunkDelayMs ?? 0;
+  let nextListPage = 1;
   const onCrash =
     options.onCrash ??
     (() => {
@@ -171,6 +174,7 @@ export function createMockAgent(options: MockAgentOptions = {}): AgentApp {
           title: s.title,
           updatedAt: s.updatedAt,
         })),
+      ...(options.endlessList ? { nextCursor: `page-${String(nextListPage++)}` } : {}),
     }))
     .onRequest(methods.agent.session.close, ({ params }) => {
       // Like Copilot: the session stays listed and can be loaded again.

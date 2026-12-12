@@ -18,12 +18,12 @@ afterEach(async () => {
   await Promise.all(agents.splice(0).map((agent) => agent.stop()));
 });
 
-async function start(delayMs = 0) {
+async function start(delayMs = 0, env: Record<string, string> = {}) {
   const agent = await startAgent({
     command: process.execPath,
     args: [MOCK_AGENT],
     cwd: process.cwd(),
-    env: { ...process.env, MOCK_AGENT_DELAY_MS: String(delayMs) },
+    env: { ...process.env, MOCK_AGENT_DELAY_MS: String(delayMs), ...env },
   });
   agents.push(agent);
   return agent;
@@ -174,6 +174,14 @@ describe('startAgent (with the mock agent)', () => {
   it('stops the agent by closing stdin', async () => {
     const agent = await start();
     await expect(agent.stop()).resolves.toEqual({ code: 0, signal: null });
+  });
+
+  it('stops listing past sessions when the agent keeps returning a cursor', async () => {
+    const agent = await start(0, { MOCK_AGENT_ENDLESS_LIST: '1' });
+    const session = await agent.newSession(process.cwd(), recorder().handlers);
+    await session.prompt('hello');
+    const listed = await agent.listSessions();
+    expect(listed.map((s) => s.sessionId)).toEqual([session.id]);
   });
 
   it('fails clearly when the agent command does not exist', async () => {

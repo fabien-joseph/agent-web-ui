@@ -17,9 +17,12 @@ describe('DiffView', () => {
     expect(container.querySelectorAll('.diff-add')).toHaveLength(1);
   });
 
-  it('labels a new empty file instead of an empty block', () => {
-    const { container, getByText } = render(<DiffView oldText={null} newText="" />);
-    expect(getByText('New empty file')).toBeInTheDocument();
-    expect(container.querySelector('pre')).toBeNull();
+  it('labels an empty file instead of an empty block (Copilot sends oldText "")', () => {
+    for (const oldText of [null, '']) {
+      const { container, getByText, unmount } = render(<DiffView oldText={oldText} newText="" />);
+      expect(getByText('Empty file')).toBeInTheDocument();
+      expect(container.querySelector('pre')).toBeNull();
+      unmount();
+    }
   });
 });

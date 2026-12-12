@@ -17,7 +17,7 @@ function toLines(text: string | null): string[] {
 export function DiffView({ oldText, newText }: { oldText: string | null; newText: string }) {
   const lines = [...toLines(oldText).map((l) => `-${l}`), ...toLines(newText).map((l) => `+${l}`)];
   if (lines.length === 0) {
-    return <div className="diff-empty">{oldText === null ? 'New empty file' : 'No change'}</div>;
+    return <div className="diff-empty">Empty file</div>;
   }
   return (
     <pre className="diff">

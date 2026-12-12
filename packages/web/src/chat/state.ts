@@ -52,7 +52,6 @@ export interface ChatState {
 
 export type ChatAction =
   | { type: 'server'; message: ServerMessage }
-  | { type: 'user_prompt'; text: string }
   | { type: 'connection'; status: ConnectionStatus }
   | { type: 'permission_answered'; requestId: string; optionId: string }
   | { type: 'setting_requested' };
@@ -158,11 +157,32 @@ function updatePermission(
 function reduceServer(state: ChatState, message: ServerMessage): ChatState {
   switch (message.type) {
     case 'session_ready':
+      // The conversation history (if any) follows: start from a clean slate.
       return {
         ...state,
+        items: [],
+        nextId: 1,
+        turnActive: false,
+        fatalError: null,
+        settingError: null,
+        settingPending: false,
         session: { agent: message.agent, cwd: message.cwd },
         settings: message.settings,
       };
+    case 'user_prompt':
+      return push({ ...state, turnActive: true }, (id) => ({
+        kind: 'user',
+        id,
+        text: message.text,
+      }));
+    case 'permission_answered':
+      return updatePermission(
+        state,
+        message.requestId,
+        message.optionId === null
+          ? { status: 'dismissed', chosenOptionId: null }
+          : { status: 'answered', chosenOptionId: message.optionId },
+      );
     case 'agent_event': {
       const event = message.event;
       switch (event.type) {
@@ -225,12 +245,6 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
   switch (action.type) {
     case 'server':
       return reduceServer(state, action.message);
-    case 'user_prompt':
-      return push({ ...state, turnActive: true }, (id) => ({
-        kind: 'user',
-        id,
-        text: action.text,
-      }));
     case 'connection':
       return {
         ...state,

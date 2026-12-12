@@ -41,6 +41,7 @@ describe('chatReducer', () => {
       server({
         type: 'session_ready',
         protocolVersion: 1,
+        conversationId: 'c1',
         sessionId: 's',
         agent: { name: 'Copilot', version: '1.0' },
         cwd: '/work',
@@ -51,9 +52,84 @@ describe('chatReducer', () => {
   });
 
   it('adds a user message and starts a turn', () => {
-    const s = run([{ type: 'user_prompt', text: 'hi' }]);
+    const s = run([server({ type: 'user_prompt', text: 'hi' })]);
     expect(s.items).toEqual([{ kind: 'user', id: 'item-1', text: 'hi' }]);
     expect(s.turnActive).toBe(true);
+  });
+
+  it('resets the conversation on session_ready', () => {
+    const ready = server({
+      type: 'session_ready',
+      protocolVersion: 1,
+      conversationId: 'c2',
+      sessionId: 's',
+      agent: null,
+      cwd: '/w',
+      settings: [],
+    });
+    const s = run([
+      server({ type: 'user_prompt', text: 'x' }),
+      permission(),
+      { type: 'setting_requested' },
+      server({ type: 'setting_error', message: 'bad' }),
+      { type: 'setting_requested' },
+      ready,
+    ]);
+    expect(s.items).toEqual([]);
+    expect(s.turnActive).toBe(false);
+    expect(s.settingPending).toBe(false);
+    expect(s.settingError).toBeNull();
+    expect(s.session).toEqual({ agent: null, cwd: '/w' });
+  });
+
+  it('applies permission_answered from the server', () => {
+    const answered = run([
+      permission(),
+      server({ type: 'permission_answered', requestId: 'r1', optionId: 'a' }),
+    ]);
+    expect(answered.items[0]).toMatchObject({ status: 'answered', chosenOptionId: 'a' });
+    const dismissed = run([
+      permission(),
+      server({ type: 'permission_answered', requestId: 'r1', optionId: null }),
+    ]);
+    expect(dismissed.items[0]).toMatchObject({ status: 'dismissed', chosenOptionId: null });
+  });
+
+  it('is idempotent with a local optimistic answer', () => {
+    const s = run([
+      permission(),
+      { type: 'permission_answered', requestId: 'r1', optionId: 'a' },
+      server({ type: 'permission_answered', requestId: 'r1', optionId: 'a' }),
+    ]);
+    expect(s.items).toHaveLength(1);
+    expect(s.items[0]).toMatchObject({ status: 'answered', chosenOptionId: 'a' });
+  });
+
+  it('renders a replayed history like the live one', () => {
+    const history: ChatAction[] = [
+      server({ type: 'user_prompt', text: 'go' }),
+      thought('hmm'),
+      chunk('Hel'),
+      chunk('lo'),
+      toolCall(),
+      permission(),
+      server({ type: 'permission_answered', requestId: 'r1', optionId: 'a' }),
+      server({ type: 'turn_end', stopReason: 'cancelled' }),
+    ];
+    const ready = server({
+      type: 'session_ready',
+      protocolVersion: 1,
+      conversationId: 'c1',
+      sessionId: 's',
+      agent: null,
+      cwd: '/w',
+      settings: [],
+    });
+    const live = run([ready, ...history]);
+    const replayed = run([ready, ...history], run([ready, chunk('stale')]));
+    expect(replayed.items).toEqual(live.items);
+    expect(live.items.find((i) => i.kind === 'tool')).toMatchObject({ interrupted: 'cancelled' });
+    expect(live.turnActive).toBe(false);
   });
 
   it('appends consecutive message chunks', () => {
@@ -161,7 +237,7 @@ describe('chatReducer', () => {
 
   it('ends the turn silently on end_turn', () => {
     const s = run([
-      { type: 'user_prompt', text: 'x' },
+      server({ type: 'user_prompt', text: 'x' }),
       server({ type: 'turn_end', stopReason: 'end_turn' }),
     ]);
     expect(s.turnActive).toBe(false);
@@ -170,7 +246,7 @@ describe('chatReducer', () => {
 
   it('adds a Cancelled notice', () => {
     const s = run([
-      { type: 'user_prompt', text: 'x' },
+      server({ type: 'user_prompt', text: 'x' }),
       server({ type: 'turn_end', stopReason: 'cancelled' }),
     ]);
     expect(s.turnActive).toBe(false);
@@ -184,7 +260,7 @@ describe('chatReducer', () => {
 
   it('adds an error notice on turn_error and ends the turn', () => {
     const s = run([
-      { type: 'user_prompt', text: 'x' },
+      server({ type: 'user_prompt', text: 'x' }),
       server({ type: 'turn_error', message: 'boom' }),
     ]);
     expect(s.turnActive).toBe(false);
@@ -193,7 +269,7 @@ describe('chatReducer', () => {
 
   it('records fatal errors', () => {
     const s = run([
-      { type: 'user_prompt', text: 'x' },
+      server({ type: 'user_prompt', text: 'x' }),
       server({ type: 'fatal_error', message: 'dead' }),
     ]);
     expect(s.fatalError).toBe('dead');
@@ -203,7 +279,7 @@ describe('chatReducer', () => {
   it('tracks connection status and stops the turn when closed', () => {
     const s = run([
       { type: 'connection', status: 'open' },
-      { type: 'user_prompt', text: 'x' },
+      server({ type: 'user_prompt', text: 'x' }),
       { type: 'connection', status: 'closed' },
     ]);
     expect(s.connection).toBe('closed');
@@ -211,7 +287,7 @@ describe('chatReducer', () => {
   });
 
   it('generates deterministic unique ids', () => {
-    const s = run([{ type: 'user_prompt', text: 'a' }, chunk('b'), toolCall()]);
+    const s = run([server({ type: 'user_prompt', text: 'a' }), chunk('b'), toolCall()]);
     expect(s.items.map((i) => i.id)).toEqual(['item-1', 'item-2', 'item-3']);
   });
 
@@ -262,6 +338,7 @@ describe('chatReducer', () => {
       server({
         type: 'session_ready',
         protocolVersion: 1,
+        conversationId: 'c1',
         sessionId: 's',
         agent: null,
         cwd: '/w',

@@ -37,8 +37,13 @@ async function startApp(agentArgs: string[] = [MOCK_AGENT]) {
 }
 
 /** Opens a WebSocket and records every server message. */
-function connect(port: number, origin = `http://127.0.0.1:${String(port)}`) {
-  const ws = new WebSocket(`ws://127.0.0.1:${String(port)}/ws`, { origin });
+function connect(
+  port: number,
+  origin = `http://127.0.0.1:${String(port)}`,
+  conversationId?: string,
+) {
+  const query = conversationId === undefined ? '' : `?conversation=${conversationId}`;
+  const ws = new WebSocket(`ws://127.0.0.1:${String(port)}/ws${query}`, { origin });
   const messages: ServerMessage[] = [];
   const waiters: {
     predicate: (m: ServerMessage) => boolean;
@@ -121,6 +126,96 @@ describe('server (with the mock agent)', () => {
       message: 'Settings cannot change during a turn',
     });
     client.ws.close();
+  });
+
+  it('resumes a conversation with its history after a reconnection', async () => {
+    const { port } = await startApp();
+    const first = connect(port);
+    const { conversationId } = await first.next('session_ready');
+    first.send({ type: 'prompt', text: 'hello' });
+    await first.next('turn_end');
+    first.ws.close();
+
+    const second = connect(port, undefined, conversationId);
+    await expect(second.next('session_ready')).resolves.toMatchObject({ conversationId });
+    await expect(second.next('user_prompt')).resolves.toEqual({
+      type: 'user_prompt',
+      text: 'hello',
+    });
+    await second.next('turn_end');
+    const chunks = second.messages.filter((m) => m.type === 'agent_event');
+    // Chunks of one message are merged in the history.
+    expect(chunks).toHaveLength(1);
+    expect(chunks[0]).toMatchObject({
+      event: {
+        type: 'message_chunk',
+        text: expect.stringContaining('You said: **hello**') as string,
+      },
+    });
+    second.ws.close();
+  });
+
+  it('starts a new conversation for an unknown id', async () => {
+    const { port } = await startApp();
+    const client = connect(port, undefined, 'unknown');
+    const ready = await client.next('session_ready');
+    expect(ready.conversationId).not.toBe('unknown');
+    client.ws.close();
+  });
+
+  it('keeps a permission request waiting while no tab is connected', async () => {
+    const { port } = await startApp();
+    const first = connect(port);
+    const { conversationId } = await first.next('session_ready');
+    first.send({ type: 'prompt', text: 'permission' });
+    await first.next('permission_request');
+    first.ws.close();
+
+    const second = connect(port, undefined, conversationId);
+    await second.next('session_ready');
+    const request = await second.next('permission_request');
+    second.send({
+      type: 'permission_response',
+      requestId: request.requestId,
+      optionId: 'allow-once',
+    });
+    await expect(second.next('permission_answered')).resolves.toMatchObject({
+      requestId: request.requestId,
+      optionId: 'allow-once',
+    });
+    await expect(second.next('turn_end')).resolves.toMatchObject({ stopReason: 'end_turn' });
+    expect(second.messages.some((m) => m.type === 'permission_dismissed')).toBe(false);
+    second.ws.close();
+  });
+
+  it('moves a conversation opened in a second tab', async () => {
+    const { port } = await startApp();
+    const first = connect(port);
+    const { conversationId } = await first.next('session_ready');
+    const second = connect(port, undefined, conversationId);
+    await second.next('session_ready');
+    await expect(first.next('fatal_error')).resolves.toMatchObject({
+      message: 'This conversation was opened in another tab.',
+    });
+    second.ws.close();
+  });
+
+  it('ends the conversation and starts another on new_conversation', async () => {
+    const { port } = await startApp();
+    const client = connect(port);
+    const first = await client.next('session_ready');
+    client.send({ type: 'new_conversation' });
+    const second = await client.next('session_ready');
+    expect(second.conversationId).not.toBe(first.conversationId);
+    expect(second.sessionId).not.toBe(first.sessionId);
+    client.ws.close();
+
+    // The ended conversation cannot be resumed.
+    const again = connect(port, undefined, first.conversationId);
+    await expect(again.next('session_ready')).resolves.not.toMatchObject({
+      conversationId: first.conversationId,
+    });
+    again.ws.close();
   });
 
   it('relays a permission request and the answer', async () => {

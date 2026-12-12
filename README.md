@@ -30,6 +30,8 @@ but it works on any Linux or macOS machine.
 
 - Chat with streamed responses and Markdown rendering (code blocks, diffs)
 - Tool calls and the agent's reasoning shown as they happen
+- The conversation survives a page reload (a turn keeps running and a permission request keeps waiting
+  meanwhile); start a fresh one with **New conversation**
 - Approve or reject each action the agent asks permission for; stop a turn at any time
 - Choose the agent's model and mode (e.g. Agent or Plan) when the agent offers them. Settings that let the
   agent act without asking (such as Copilot's Autopilot or "Allow All") are never offered, and the server
@@ -75,7 +77,7 @@ agent-web-ui [options] [-- <agent command>...]
 ```
 
 The agent command defaults to `copilot --acp --stdio`. Anything after `--` replaces it, for example
-`agent-web-ui -- copilot --acp --stdio --model gpt-5`. Each browser tab is a separate agent session.
+`agent-web-ui -- copilot --acp --stdio --model gpt-5`. Each browser tab has its own conversation; conversations are kept in memory until the server stops.
 
 ## Development
 

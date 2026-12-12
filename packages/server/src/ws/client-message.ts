@@ -6,6 +6,7 @@ const MAX_PROMPT_LENGTH = 200_000;
 const clientMessageSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('prompt'), text: z.string().min(1).max(MAX_PROMPT_LENGTH) }),
   z.object({ type: z.literal('cancel') }),
+  z.object({ type: z.literal('new_conversation') }),
   z.object({
     type: z.literal('permission_response'),
     requestId: z.string().min(1).max(100),

@@ -8,6 +8,9 @@ describe('parseClientMessage', () => {
       text: 'hi',
     });
     expect(parseClientMessage('{"type":"cancel"}')).toEqual({ type: 'cancel' });
+    expect(parseClientMessage('{"type":"new_conversation"}')).toEqual({
+      type: 'new_conversation',
+    });
     expect(
       parseClientMessage('{"type":"permission_response","requestId":"p1","optionId":null}'),
     ).toEqual({ type: 'permission_response', requestId: 'p1', optionId: null });

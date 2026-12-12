@@ -41,6 +41,8 @@ describe('App', () => {
     vi.stubGlobal('WebSocket', FakeWebSocket);
   });
   afterEach(() => {
+    sessionStorage.clear();
+    vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });
 
@@ -63,6 +65,7 @@ describe('App', () => {
       ws?.receive({
         type: 'session_ready',
         protocolVersion: 1,
+        conversationId: 'c1',
         sessionId: 's',
         agent: { name: 'Copilot', version: '2' },
         cwd: '/work',
@@ -74,6 +77,9 @@ describe('App', () => {
 
     await userEvent.type(screen.getByLabelText('Message'), 'hi{Enter}');
     expect(ws?.sent.map((s) => JSON.parse(s) as unknown)).toEqual([{ type: 'prompt', text: 'hi' }]);
+    act(() => {
+      ws?.receive({ type: 'user_prompt', text: 'hi' });
+    });
     expect(screen.getByTestId('user-message')).toHaveTextContent('hi');
     expect(screen.getByTestId('status')).toHaveTextContent('Agent is working…');
 
@@ -119,5 +125,77 @@ describe('App', () => {
     });
     expect(screen.getByTestId('fatal-error')).toHaveTextContent('agent died');
     expect(screen.getByLabelText('Message')).toBeDisabled();
+  });
+
+  const ready = (conversationId: string) => ({
+    type: 'session_ready',
+    protocolVersion: 1,
+    conversationId,
+    sessionId: 's',
+    agent: null,
+    cwd: '/work',
+    settings: [],
+  });
+
+  it('connects without a conversation parameter on a fresh tab and stores the id', () => {
+    render(<App />);
+    const ws = live();
+    expect(ws?.url).not.toContain('conversation=');
+    act(() => {
+      ws?.open();
+      ws?.receive(ready('abc'));
+    });
+    expect(sessionStorage.getItem('agent-web-ui.conversation')).toBe('abc');
+  });
+
+  it('resumes the stored conversation', () => {
+    sessionStorage.setItem('agent-web-ui.conversation', 'a b/1');
+    render(<App />);
+    expect(live()?.url).toMatch(/\/ws\?conversation=a%20b%2F1$/);
+  });
+
+  it('still works when sessionStorage throws', () => {
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new Error('denied');
+    });
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('denied');
+    });
+    render(<App />);
+    const ws = live();
+    act(() => {
+      ws?.open();
+      ws?.receive(ready('abc'));
+    });
+    expect(screen.getByTestId('status')).toHaveTextContent('Ready');
+  });
+
+  it('starts a new conversation, confirming first when a turn is running', async () => {
+    render(<App />);
+    const ws = live();
+    const button = screen.getByTestId('new-conversation');
+    expect(button).toBeDisabled();
+    act(() => {
+      ws?.open();
+      ws?.receive(ready('c1'));
+      ws?.receive({ type: 'user_prompt', text: 'hi' });
+    });
+    expect(button).toBeEnabled();
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValue(true);
+    await userEvent.click(button);
+    expect(confirm).toHaveBeenCalledWith(
+      'Start a new conversation? The current turn will be stopped.',
+    );
+    expect(ws?.sent).toEqual([]);
+    await userEvent.click(button);
+    expect(ws?.sent.map((s) => JSON.parse(s) as unknown)).toEqual([{ type: 'new_conversation' }]);
+
+    act(() => {
+      ws?.receive(ready('c2'));
+    });
+    expect(screen.queryByTestId('user-message')).toBeNull();
+    expect(sessionStorage.getItem('agent-web-ui.conversation')).toBe('c2');
+    await userEvent.click(button);
+    expect(confirm).toHaveBeenCalledTimes(2);
   });
 });

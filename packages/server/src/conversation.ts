@@ -1,0 +1,224 @@
+import { randomUUID } from 'node:crypto';
+import type {
+  ClientMessage,
+  PermissionDecision,
+  PermissionRequest,
+  ServerMessage,
+} from '@agent-web-ui/shared';
+import { SettingNotAllowedError, type AgentSession, type SessionHandlers } from './acp/index.js';
+
+/** A browser tab showing the conversation. */
+export interface ConversationView {
+  send(message: ServerMessage): void;
+  /** The conversation was opened elsewhere or ended: tell the tab and disconnect it. */
+  close(reason: string): void;
+}
+
+type ReadyMessage = Extract<ServerMessage, { type: 'session_ready' }>;
+
+/**
+ * One agent session and its history. It outlives browser connections: a tab
+ * attaches to it, and a reloaded tab attaches again and receives the history.
+ * Nothing is decided while no tab is attached: a running turn goes on, and a
+ * permission request waits for an answer.
+ *
+ * Create it, pass `handlers` to `newSession`, then call `start`.
+ */
+export class Conversation {
+  readonly id = randomUUID();
+  /** Last time a tab attached or detached, in ms (to evict old detached conversations). */
+  lastSeen = Date.now();
+  private session: AgentSession | null = null;
+  private ready: ReadyMessage | null = null;
+  private view: ConversationView | null = null;
+  private readonly history: ServerMessage[] = [];
+  private turnRunning = false;
+  private ended = false;
+  private nextPermissionId = 1;
+  private readonly pendingPermissions = new Map<string, (decision: PermissionDecision) => void>();
+
+  readonly handlers: SessionHandlers = {
+    onEvent: (event) => {
+      this.emit({ type: 'agent_event', event });
+    },
+    onPermissionRequest: (request, signal) => this.askPermission(request, signal),
+  };
+
+  start(session: AgentSession, ready: Omit<ReadyMessage, 'type' | 'conversationId'>): void {
+    this.session = session;
+    this.ready = { type: 'session_ready', conversationId: this.id, ...ready };
+  }
+
+  get attached(): boolean {
+    return this.view !== null;
+  }
+
+  /** Shows the conversation in a tab: sends `session_ready`, then the history. */
+  attach(view: ConversationView): void {
+    if (this.view && this.view !== view) {
+      this.view.close('This conversation was opened in another tab.');
+    }
+    this.view = view;
+    this.lastSeen = Date.now();
+    if (this.ready) {
+      view.send({ ...this.ready, settings: this.session?.settings ?? this.ready.settings });
+    }
+    for (const message of this.history) view.send(message);
+  }
+
+  detach(view: ConversationView): void {
+    if (this.view === view) {
+      this.view = null;
+      this.lastSeen = Date.now();
+    }
+  }
+
+  handle(message: Exclude<ClientMessage, { type: 'new_conversation' }>): void {
+    switch (message.type) {
+      case 'prompt':
+        this.prompt(message.text);
+        break;
+      case 'cancel':
+        if (this.turnRunning) {
+          void this.session?.cancel().catch(() => undefined);
+        }
+        break;
+      case 'permission_response': {
+        const resolve = this.pendingPermissions.get(message.requestId);
+        if (resolve) {
+          this.pendingPermissions.delete(message.requestId);
+          this.emit({
+            type: 'permission_answered',
+            requestId: message.requestId,
+            optionId: message.optionId,
+          });
+          resolve(message.optionId === null ? null : { optionId: message.optionId });
+        }
+        break;
+      }
+      case 'set_setting':
+        this.setSetting(message.settingId, message.value);
+        break;
+    }
+  }
+
+  /** Ends the conversation: dismisses pending requests and stops the turn. */
+  end(reason?: string): void {
+    if (this.ended) return;
+    this.ended = true;
+    for (const resolve of this.pendingPermissions.values()) resolve(null);
+    this.pendingPermissions.clear();
+    if (this.turnRunning) {
+      void this.session?.cancel().catch(() => undefined);
+    }
+    if (reason !== undefined) this.view?.close(reason);
+    this.view = null;
+  }
+
+  /** Sends to the attached tab, if any, without recording. */
+  private sendNow(message: ServerMessage): void {
+    this.view?.send(message);
+  }
+
+  /** Records a message in the history and sends it to the attached tab. */
+  private emit(message: ServerMessage): void {
+    if (this.ended) return;
+    this.record(message);
+    this.sendNow(message);
+  }
+
+  /** Consecutive chunks of the same message are merged to keep the history small. */
+  private record(message: ServerMessage): void {
+    const last = this.history.at(-1);
+    if (
+      message.type === 'agent_event' &&
+      (message.event.type === 'message_chunk' || message.event.type === 'thought_chunk') &&
+      last?.type === 'agent_event' &&
+      last.event.type === message.event.type &&
+      last.event.messageId === message.event.messageId
+    ) {
+      this.history[this.history.length - 1] = {
+        ...last,
+        event: { ...last.event, text: last.event.text + message.event.text },
+      };
+      return;
+    }
+    this.history.push(message);
+  }
+
+  private prompt(text: string): void {
+    const session = this.session;
+    if (!session || this.ended) {
+      this.sendNow({ type: 'turn_error', message: 'The session is not ready yet' });
+      return;
+    }
+    if (this.turnRunning) {
+      this.sendNow({ type: 'turn_error', message: 'A turn is already running' });
+      return;
+    }
+    this.turnRunning = true;
+    this.emit({ type: 'user_prompt', text });
+    session
+      .prompt(text)
+      .then((stopReason) => {
+        this.emit({ type: 'turn_end', stopReason });
+      })
+      .catch((error: unknown) => {
+        this.emit({
+          type: 'turn_error',
+          message: error instanceof Error ? error.message : String(error),
+        });
+      })
+      .finally(() => {
+        this.turnRunning = false;
+      });
+  }
+
+  private setSetting(settingId: string, value: string): void {
+    const session = this.session;
+    if (!session) {
+      this.sendNow({ type: 'setting_error', message: 'The session is not ready yet' });
+      return;
+    }
+    if (this.turnRunning) {
+      this.sendNow({ type: 'setting_error', message: 'Settings cannot change during a turn' });
+      return;
+    }
+    session
+      .setSetting(settingId, value)
+      .then((settings) => {
+        this.emit({ type: 'agent_event', event: { type: 'settings_update', settings } });
+      })
+      .catch((error: unknown) => {
+        this.sendNow({
+          type: 'setting_error',
+          message:
+            error instanceof SettingNotAllowedError
+              ? error.message
+              : `The agent refused the change: ${error instanceof Error ? error.message : String(error)}`,
+        });
+      });
+  }
+
+  private askPermission(
+    request: PermissionRequest,
+    signal: AbortSignal,
+  ): Promise<PermissionDecision> {
+    if (this.ended) return Promise.resolve(null);
+    const requestId = `permission-${String(this.nextPermissionId++)}`;
+    return new Promise((resolve) => {
+      const onAbort = () => {
+        if (this.pendingPermissions.delete(requestId)) {
+          this.emit({ type: 'permission_dismissed', requestId });
+          resolve(null);
+        }
+      };
+      this.pendingPermissions.set(requestId, (decision) => {
+        signal.removeEventListener('abort', onAbort);
+        resolve(decision);
+      });
+      signal.addEventListener('abort', onAbort, { once: true });
+      this.emit({ type: 'permission_request', requestId, request });
+    });
+  }
+}

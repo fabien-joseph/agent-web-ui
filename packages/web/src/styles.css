@@ -60,6 +60,20 @@ body {
 .status {
   margin-left: auto;
 }
+.new-conversation {
+  font: inherit;
+  font-size: 13px;
+  padding: 3px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--card);
+  color: inherit;
+  cursor: pointer;
+}
+.new-conversation:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
 .banner {
   margin-top: 12px;
   padding: 10px 12px;

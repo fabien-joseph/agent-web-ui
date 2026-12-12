@@ -4,7 +4,7 @@ import { SettingsBar } from './components/SettingsBar.tsx';
 import { MessageList } from './components/MessageList.tsx';
 
 export function App() {
-  const { state, sendPrompt, cancel, answerPermission, setSetting } = useChat();
+  const { state, sendPrompt, cancel, answerPermission, setSetting, newConversation } = useChat();
   const { connection, session, turnActive, fatalError, settings, settingError, settingPending } =
     state;
   const permissionPending = state.items.some(
@@ -21,6 +21,15 @@ export function App() {
             ? 'Agent is working…'
             : 'Ready';
   const agent = session?.agent;
+  const onNewConversation = () => {
+    if (
+      (turnActive || permissionPending) &&
+      !window.confirm('Start a new conversation? The current turn will be stopped.')
+    ) {
+      return;
+    }
+    newConversation();
+  };
   return (
     <main className="app">
       <header className="header">
@@ -33,6 +42,15 @@ export function App() {
         <div className="status" data-testid="status">
           {status}
         </div>
+        <button
+          type="button"
+          className="new-conversation"
+          data-testid="new-conversation"
+          disabled={connection !== 'open' || session === null}
+          onClick={onNewConversation}
+        >
+          New conversation
+        </button>
       </header>
       <SettingsBar
         settings={settings}

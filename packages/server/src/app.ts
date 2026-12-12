@@ -1,15 +1,22 @@
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { PROTOCOL_VERSION, WS_PATH, type ServerMessage } from '@agent-web-ui/shared';
+import {
+  CONVERSATION_PARAM,
+  PROTOCOL_VERSION,
+  WS_PATH,
+  type ServerMessage,
+} from '@agent-web-ui/shared';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { AgentManager } from './agent-manager.js';
-import { ChatSession } from './chat-session.js';
 import type { Config } from './config.js';
+import { Conversation, type ConversationView } from './conversation.js';
 import { createStaticHandler } from './static-files.js';
 import { parseClientMessage } from './ws/client-message.js';
 import { isAllowedHost, isAllowedOrigin } from './ws/request-guard.js';
 
 const MAX_MESSAGE_BYTES = 1024 * 1024;
+/** Conversations kept in memory; beyond it, the oldest one no tab shows is ended. */
+const MAX_CONVERSATIONS = 20;
 
 export interface App {
   server: Server;
@@ -65,7 +72,8 @@ export function createApp(config: Config, options: AppOptions = {}): App {
   });
 
   server.on('upgrade', (req, socket, head) => {
-    const path = new URL(req.url ?? '/', 'http://localhost').pathname;
+    const url = new URL(req.url ?? '/', 'http://localhost');
+    const path = url.pathname;
     if (
       path !== WS_PATH ||
       !isAllowedHost(req.headers.host, port()) ||
@@ -76,52 +84,106 @@ export function createApp(config: Config, options: AppOptions = {}): App {
       return;
     }
     wss.handleUpgrade(req, socket, head, (ws) => {
-      void handleConnection(ws);
+      void handleConnection(ws, url.searchParams.get(CONVERSATION_PARAM));
     });
   });
 
-  async function handleConnection(ws: WebSocket): Promise<void> {
+  const conversations = new Map<string, Conversation>();
+
+  /** Starts a new agent session; the agent process is started if needed. */
+  async function startConversation(): Promise<Conversation> {
+    const agent = await agents.get();
+    const conversation = new Conversation();
+    const session = await agent.newSession(config.cwd, conversation.handlers);
+    conversation.start(session, {
+      protocolVersion: PROTOCOL_VERSION,
+      sessionId: session.id,
+      agent: agent.info,
+      cwd: config.cwd,
+      settings: session.settings,
+    });
+    evictDetachedConversations();
+    conversations.set(conversation.id, conversation);
+    void agent.exited.then(({ code, signal }) => {
+      conversations.delete(conversation.id);
+      conversation.end(
+        `The agent exited (code ${String(code)}, signal ${String(signal)}). Reload the page to restart it.`,
+      );
+    });
+    return conversation;
+  }
+
+  function endConversation(conversation: Conversation): void {
+    conversations.delete(conversation.id);
+    conversation.end();
+  }
+
+  function evictDetachedConversations(): void {
+    const detached = [...conversations.values()]
+      .filter((conversation) => !conversation.attached)
+      .sort((a, b) => a.lastSeen - b.lastSeen);
+    while (conversations.size >= MAX_CONVERSATIONS && detached.length > 0) {
+      const oldest = detached.shift();
+      if (oldest) endConversation(oldest);
+    }
+  }
+
+  async function handleConnection(ws: WebSocket, requestedId: string | null): Promise<void> {
     const send = (message: ServerMessage) => {
       if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(message));
     };
-    const chat = new ChatSession(send);
+    const view: ConversationView = {
+      send,
+      close: (reason) => {
+        send({ type: 'fatal_error', message: reason });
+        ws.close();
+      },
+    };
+    let conversation: Conversation | null = null;
+    let switching = false;
+    let closed = false;
+
+    const show = async (start: () => Promise<Conversation>) => {
+      switching = true;
+      try {
+        const next = await start();
+        conversation = next;
+        if (closed) {
+          next.detach(view);
+        } else {
+          next.attach(view);
+        }
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        log(`agent start failed: ${message}`);
+        view.close(message);
+      } finally {
+        switching = false;
+      }
+    };
+
     ws.on('close', () => {
-      chat.close();
+      closed = true;
+      // The conversation goes on without the tab, ready to be resumed.
+      conversation?.detach(view);
     });
     ws.on('message', (data, isBinary) => {
       const message = isBinary ? null : parseClientMessage(rawDataToString(data));
-      if (message) {
-        chat.handle(message);
-      } else {
+      if (!message) {
         send({ type: 'turn_error', message: 'Invalid message' });
+      } else if (!conversation || switching) {
+        send({ type: 'turn_error', message: 'The session is not ready yet' });
+      } else if (message.type === 'new_conversation') {
+        endConversation(conversation);
+        conversation = null;
+        void show(startConversation);
+      } else {
+        conversation.handle(message);
       }
     });
 
-    try {
-      const agent = await agents.get();
-      const session = await agent.newSession(config.cwd, chat.handlers);
-      chat.attach(session);
-      void agent.exited.then(({ code, signal }) => {
-        send({
-          type: 'fatal_error',
-          message: `The agent exited (code ${String(code)}, signal ${String(signal)}). Reload the page to restart it.`,
-        });
-        ws.close();
-      });
-      send({
-        type: 'session_ready',
-        protocolVersion: PROTOCOL_VERSION,
-        sessionId: session.id,
-        agent: agent.info,
-        cwd: config.cwd,
-        settings: session.settings,
-      });
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      log(`agent start failed: ${message}`);
-      send({ type: 'fatal_error', message });
-      ws.close();
-    }
+    const existing = requestedId === null ? undefined : conversations.get(requestedId);
+    await show(() => Promise.resolve(existing ?? startConversation()));
   }
 
   return {
@@ -136,6 +198,8 @@ export function createApp(config: Config, options: AppOptions = {}): App {
         });
       }),
     close: async () => {
+      for (const conversation of conversations.values()) conversation.end();
+      conversations.clear();
       for (const client of wss.clients) client.terminate();
       wss.close();
       await new Promise<void>((resolve) => {

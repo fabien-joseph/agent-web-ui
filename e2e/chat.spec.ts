@@ -113,3 +113,60 @@ test('follows a mode change made by the agent', async ({ page }) => {
   await expect(page.getByTestId('agent-message')).toContainText('Switched to Plan mode.');
   await expect(page.getByTestId('setting-mode').locator('option:checked')).toHaveText('Plan');
 });
+
+test('keeps the conversation after a reload', async ({ page }) => {
+  await openChat(page);
+  await send(page, 'hello');
+  await expect(page.getByTestId('agent-message')).toContainText('You said: hello');
+
+  await page.reload();
+  await expect(page.getByTestId('status')).toHaveText('Ready');
+  await expect(page.getByTestId('user-message')).toHaveText(/hello/);
+  await expect(page.getByTestId('agent-message')).toContainText('You said: hello');
+});
+
+test('resumes a pending permission request after a reload', async ({ page }) => {
+  await openChat(page);
+  await send(page, 'permission');
+  const request = page.getByTestId('permission-request');
+  await expect(request.getByRole('button', { name: 'Allow', exact: true })).toBeVisible();
+
+  await page.reload();
+  await expect(request).toHaveCount(1);
+  await expect(request.getByRole('button', { name: 'Allow', exact: true })).toBeVisible();
+  await request.getByRole('button', { name: 'Allow', exact: true }).click();
+  await expect(request).toContainText('Answered: Allow');
+  await expect(page.getByTestId('agent-message').last()).toContainText('Done:');
+  await expect(page.getByTestId('status')).toHaveText('Ready');
+});
+
+test('starts a new conversation', async ({ page }) => {
+  await openChat(page);
+  await send(page, 'hello');
+  await expect(page.getByTestId('agent-message')).toContainText('You said: hello');
+
+  await expect(page.getByTestId('status')).toHaveText('Ready');
+
+  await page.getByTestId('new-conversation').click();
+  await expect(page.getByTestId('user-message')).toHaveCount(0);
+  await expect(page.getByTestId('agent-message')).toHaveCount(0);
+
+  await send(page, 'again');
+  await expect(page.getByTestId('agent-message')).toContainText('You said: again');
+  await expect(page.getByTestId('user-message')).toHaveCount(1);
+});
+
+test('confirms before replacing a running turn', async ({ page }) => {
+  await openChat(page);
+  await send(page, 'slow');
+  await expect(page.getByTestId('agent-message')).toContainText('Slow chunk 1.');
+
+  page.once('dialog', (dialog) => void dialog.dismiss());
+  await page.getByTestId('new-conversation').click();
+  await expect(page.getByTestId('user-message')).toHaveCount(1);
+
+  page.once('dialog', (dialog) => void dialog.accept());
+  await page.getByTestId('new-conversation').click();
+  await expect(page.getByTestId('user-message')).toHaveCount(0);
+  await expect(page.getByTestId('status')).toHaveText('Ready');
+});

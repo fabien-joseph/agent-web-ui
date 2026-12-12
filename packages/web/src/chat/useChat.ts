@@ -1,4 +1,4 @@
-import { WS_PATH } from '@agent-web-ui/shared';
+import { CONVERSATION_PARAM, WS_PATH } from '@agent-web-ui/shared';
 import type { ClientMessage, ServerMessage } from '@agent-web-ui/shared';
 import { useCallback, useEffect, useReducer, useRef } from 'react';
 import { chatReducer, initialChatState } from './state.ts';
@@ -10,6 +10,25 @@ export interface UseChat {
   cancel: () => void;
   answerPermission: (requestId: string, optionId: string) => void;
   setSetting: (settingId: string, value: string) => void;
+  newConversation: () => void;
+}
+
+export const CONVERSATION_STORAGE_KEY = 'agent-web-ui.conversation';
+
+function readStoredConversation(): string | null {
+  try {
+    return sessionStorage.getItem(CONVERSATION_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function storeConversation(id: string): void {
+  try {
+    sessionStorage.setItem(CONVERSATION_STORAGE_KEY, id);
+  } catch {
+    // storage unavailable: the conversation just won't survive a reload
+  }
 }
 
 function parseServerMessage(data: unknown): ServerMessage | null {
@@ -31,7 +50,9 @@ export function useChat(): UseChat {
 
   useEffect(() => {
     const scheme = location.protocol === 'https:' ? 'wss' : 'ws';
-    const socket = new WebSocket(`${scheme}://${location.host}${WS_PATH}`);
+    const stored = readStoredConversation();
+    const query = stored ? `?${CONVERSATION_PARAM}=${encodeURIComponent(stored)}` : '';
+    const socket = new WebSocket(`${scheme}://${location.host}${WS_PATH}${query}`);
     socketRef.current = socket;
     let disposed = false;
     dispatch({ type: 'connection', status: 'connecting' });
@@ -44,7 +65,11 @@ export function useChat(): UseChat {
     socket.onmessage = (event: MessageEvent) => {
       if (disposed) return;
       const message = parseServerMessage(event.data);
-      if (message) dispatch({ type: 'server', message });
+      if (!message) return;
+      if (message.type === 'session_ready' && typeof message.conversationId === 'string') {
+        storeConversation(message.conversationId);
+      }
+      dispatch({ type: 'server', message });
     };
     return () => {
       disposed = true;
@@ -62,10 +87,14 @@ export function useChat(): UseChat {
 
   const sendPrompt = useCallback(
     (text: string) => {
-      if (send({ type: 'prompt', text })) dispatch({ type: 'user_prompt', text });
+      // The server echoes the prompt as `user_prompt`; the item is added then.
+      send({ type: 'prompt', text });
     },
     [send],
   );
+  const newConversation = useCallback(() => {
+    send({ type: 'new_conversation' });
+  }, [send]);
   const cancel = useCallback(() => {
     send({ type: 'cancel' });
   }, [send]);
@@ -85,5 +114,5 @@ export function useChat(): UseChat {
     [send],
   );
 
-  return { state, sendPrompt, cancel, answerPermission, setSetting };
+  return { state, sendPrompt, cancel, answerPermission, setSetting, newConversation };
 }

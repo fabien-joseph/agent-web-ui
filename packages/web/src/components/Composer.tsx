@@ -2,6 +2,7 @@ import type { Usage } from '@agent-web-ui/shared';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
 import { ArrowUpIcon, StopIcon } from './icons.tsx';
+import { Tooltip } from './Tooltip.tsx';
 import { UsageIndicator } from './UsageIndicator.tsx';
 
 export interface ComposerProps {
@@ -76,25 +77,27 @@ export function Composer({ onSend, onStop, busy, disabled, usage = null, toolbar
         <div className="composer-tools">{toolbar}</div>
         <UsageIndicator usage={usage} />
         {busy && !disabled ? (
-          <button
-            type="button"
-            className="send-btn send-btn-stop"
-            aria-label="Stop"
-            title="Stop"
-            onClick={onStop}
-          >
-            <StopIcon size={14} />
-          </button>
+          <Tooltip content="Stop">
+            <button
+              type="button"
+              className="send-btn send-btn-stop"
+              aria-label="Stop"
+              onClick={onStop}
+            >
+              <StopIcon size={12} />
+            </button>
+          </Tooltip>
         ) : (
-          <button
-            type="submit"
-            className="send-btn"
-            aria-label="Send"
-            title="Send"
-            disabled={locked || text.trim() === ''}
-          >
-            <ArrowUpIcon size={16} />
-          </button>
+          <Tooltip content="Send">
+            <button
+              type="submit"
+              className="send-btn"
+              aria-label="Send"
+              disabled={locked || text.trim() === ''}
+            >
+              <ArrowUpIcon size={14} />
+            </button>
+          </Tooltip>
         )}
       </div>
     </form>

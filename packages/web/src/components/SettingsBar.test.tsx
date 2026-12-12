@@ -46,22 +46,23 @@ describe('SettingsBar', () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it('renders a labelled select per setting with its options', () => {
+  it('renders a labelled dropdown per setting with its options', async () => {
     setup();
     const model = screen.getByLabelText('Model');
-    expect(model).toHaveValue('fast');
-    expect(screen.getByTestId('setting-mode')).toHaveValue('agent');
-    expect(screen.getByRole('option', { name: 'Fast' })).toHaveAttribute('title', 'Quick answers');
+    expect(model).toHaveTextContent('Fast');
+    expect(screen.getByTestId('setting-mode')).toHaveTextContent('Agent');
+    await userEvent.click(screen.getByTestId('setting-mode'));
     expect(screen.getByRole('option', { name: 'Plan' })).toBeInTheDocument();
   });
 
   it('reports a change with the setting id and value', async () => {
     const { onChange } = setup();
-    await userEvent.selectOptions(screen.getByTestId('setting-model'), 'smart');
+    await userEvent.click(screen.getByTestId('setting-model'));
+    await userEvent.click(screen.getByRole('option', { name: 'Smart' }));
     expect(onChange).toHaveBeenCalledWith('model', 'smart');
   });
 
-  it('disables the selects', () => {
+  it('disables the dropdowns', () => {
     setup({ disabled: true });
     expect(screen.getByTestId('setting-model')).toBeDisabled();
     expect(screen.getByTestId('setting-mode')).toBeDisabled();
@@ -81,7 +82,7 @@ describe('SettingsBar', () => {
       },
     ];
     setup({ settings: unsafe });
-    expect(screen.getByTestId('setting-mode')).toHaveValue('auto');
+    expect(screen.getByTestId('setting-mode')).toHaveTextContent('Autopilot');
     expect(screen.getByRole('alert')).toHaveTextContent(
       '⚠ Autopilot: the agent may act without asking',
     );

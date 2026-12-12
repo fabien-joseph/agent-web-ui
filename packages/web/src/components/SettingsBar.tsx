@@ -1,5 +1,5 @@
 import type { SessionSetting } from '@agent-web-ui/shared';
-import { ChevronIcon } from './icons.tsx';
+import { Select } from './Select.tsx';
 
 interface SettingsBarProps {
   settings: SessionSetting[];
@@ -8,45 +8,36 @@ interface SettingsBarProps {
   onChange: (settingId: string, value: string) => void;
 }
 
-/** Compact pill selects for the session settings (model, mode, effort). */
+/** Compact pill dropdowns for the session settings (model, mode, effort). */
 export function SettingsBar({ settings, disabled, onChange }: Omit<SettingsBarProps, 'error'>) {
   if (settings.length === 0) return null;
   return (
     <div className="settings-bar">
       {settings.map((setting) => {
         const current = setting.options.find((o) => o.value === setting.currentValue);
+        const hint = [setting.name, current?.name ?? setting.currentValue, current?.cost]
+          .filter((part) => part !== undefined)
+          .join(' · ');
         return (
-          <span
-            className={`pill${current?.unsafe === true ? ' pill-unsafe' : ''}`}
+          <Select
             key={setting.id}
-          >
-            <select
-              id={`setting-${setting.id}`}
-              data-testid={`setting-${setting.id}`}
-              aria-label={setting.name}
-              title={setting.name}
-              value={setting.currentValue}
-              disabled={disabled}
-              onChange={(e) => {
-                onChange(setting.id, e.target.value);
-              }}
-            >
-              {current ? null : (
-                <option value={setting.currentValue}>{setting.currentValue}</option>
-              )}
-              {setting.options.map((option) => (
-                <option
-                  key={option.value}
-                  value={option.value}
-                  title={option.description}
-                  disabled={option.unsafe === true && option.value !== setting.currentValue}
-                >
-                  {option.name}
-                </option>
-              ))}
-            </select>
-            <ChevronIcon className="pill-chevron" size={12} />
-          </span>
+            testId={`setting-${setting.id}`}
+            label={setting.name}
+            tooltip={hint}
+            className={`pill${current?.unsafe === true ? ' pill-unsafe' : ''}`}
+            value={setting.currentValue}
+            disabled={disabled}
+            options={setting.options.map((option) => ({
+              value: option.value,
+              name: option.name,
+              description: option.description,
+              cost: option.cost,
+              disabled: option.unsafe === true && option.value !== setting.currentValue,
+            }))}
+            onChange={(value) => {
+              onChange(setting.id, value);
+            }}
+          />
         );
       })}
     </div>

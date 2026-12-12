@@ -119,6 +119,7 @@ export function MessageList({ items, onAnswer, turnActive = false }: MessageList
     (last.kind === 'thought' || (last.kind === 'agent' && !isNotice(last)));
   const waitingForUser = items.some((i) => i.kind === 'permission' && i.status === 'pending');
   const showWorking = turnActive && !lastStreams && !waitingForUser;
+  const label = last?.kind === 'thought' ? 'Thinking' : 'Working';
   return (
     <div className="messages">
       {items.map((item) => (
@@ -131,10 +132,20 @@ export function MessageList({ items, onAnswer, turnActive = false }: MessageList
         />
       ))}
       {showWorking ? (
-        <div className="working" data-testid="working" role="status" aria-label="Working">
-          <span />
-          <span />
-          <span />
+        <div className="working" data-testid="working" role="status" aria-label={label}>
+          <svg
+            className="working-orb"
+            width="18"
+            height="18"
+            viewBox="0 0 18 18"
+            aria-hidden="true"
+          >
+            <circle className="working-ring" cx="9" cy="9" r="6.5" />
+            <circle className="working-dot" cx="9" cy="9" r="2" />
+          </svg>
+          <span className="working-text" aria-hidden="true">
+            {label}…
+          </span>
         </div>
       ) : null}
     </div>

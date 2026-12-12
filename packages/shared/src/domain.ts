@@ -51,6 +51,11 @@ export interface SettingOption {
   name: string;
   description?: string;
   /**
+   * Relative cost reported by the agent, as it gives it (Copilot: premium
+   * request multiplier such as "1x" or "0.33x"). Absent when unknown.
+   */
+  cost?: string;
+  /**
    * The option lets the agent act without asking (e.g. Copilot's Autopilot).
    * It is never offered; it only appears when the agent is already using it.
    */

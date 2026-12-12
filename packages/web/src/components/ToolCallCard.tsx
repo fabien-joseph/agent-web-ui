@@ -2,6 +2,7 @@ import type { ToolCallContent } from '@agent-web-ui/shared';
 import type { ReactNode } from 'react';
 import { useId, useState } from 'react';
 import { Collapsible } from './Collapsible.tsx';
+import { Tooltip } from './Tooltip.tsx';
 import {
   ChevronIcon,
   CheckIcon,
@@ -132,14 +133,16 @@ export function ToolCallCard({
   const expandable = content.length > 0;
   const header = (
     <>
-      <span className="tool-kind-icon" title={kind}>
-        <KindIcon kind={kind} />
-      </span>
+      <Tooltip content={kind}>
+        <span className="tool-kind-icon">
+          <KindIcon kind={kind} />
+        </span>
+      </Tooltip>
       <span className={`tool-title${kind === 'execute' ? ' mono' : ''}`}>{toolCall.title}</span>
       {locations.length > 0 ? (
-        <span className="tool-locations" title={locations.join(', ')}>
-          {locations.join(', ')}
-        </span>
+        <Tooltip content={locations.join(', ')}>
+          <span className="tool-locations">{locations.join(', ')}</span>
+        </Tooltip>
       ) : null}
       {status ? (
         <span className={`tool-status tool-status-${status}`}>

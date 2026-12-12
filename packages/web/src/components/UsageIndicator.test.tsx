@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { UsageIndicator } from './UsageIndicator.tsx';
 
@@ -8,7 +9,7 @@ describe('UsageIndicator', () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it('shows percent, tokens and cost with an exact tooltip', () => {
+  it('shows percent, tokens and cost with an exact tooltip', async () => {
     render(
       <UsageIndicator
         usage={{
@@ -20,7 +21,10 @@ describe('UsageIndicator', () => {
     );
     const el = screen.getByTestId('usage');
     expect(el).toHaveTextContent('12% · 15k/128k · $0.02');
-    expect(el).toHaveAttribute('title', '15,360 of 128,000 tokens used (12%) · cost $0.02');
+    await userEvent.hover(el);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(
+      '15,360 of 128,000 tokens used (12%) · cost $0.02',
+    );
     expect(el).toHaveClass('usage-ok');
   });
 

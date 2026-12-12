@@ -6,6 +6,7 @@ import { Composer } from './components/Composer.tsx';
 import { ArrowDownIcon, PenIcon } from './components/icons.tsx';
 import { MessageList } from './components/MessageList.tsx';
 import { SettingsBar, SettingsNotices } from './components/SettingsBar.tsx';
+import { Tooltip } from './components/Tooltip.tsx';
 
 export function App() {
   const { state, sendPrompt, cancel, answerPermission, setSetting, newConversation } = useChat();
@@ -69,24 +70,25 @@ export function App() {
               <div className="empty-agent">
                 {agent ? `${agent.name} ${agent.version}` : 'Unknown agent'}
               </div>
-              <div className="empty-cwd" title={session.cwd}>
-                {session.cwd}
-              </div>
+              <Tooltip content={session.cwd}>
+                <div className="empty-cwd">{session.cwd}</div>
+              </Tooltip>
             </div>
           ) : (
             <MessageList items={state.items} onAnswer={answerPermission} turnActive={turnActive} />
           )}
           <div className="dock">
             {atBottom ? null : (
-              <button
-                type="button"
-                className="jump-btn"
-                aria-label="Scroll to bottom"
-                title="Scroll to bottom"
-                onClick={scrollToBottom}
-              >
-                <ArrowDownIcon size={16} />
-              </button>
+              <Tooltip content="Scroll to bottom">
+                <button
+                  type="button"
+                  className="jump-btn"
+                  aria-label="Scroll to bottom"
+                  onClick={scrollToBottom}
+                >
+                  <ArrowDownIcon size={16} />
+                </button>
+              </Tooltip>
             )}
             {connection === 'closed' ? (
               <div className="banner">Disconnected — reload the page</div>
@@ -105,17 +107,18 @@ export function App() {
               usage={state.usage}
               toolbar={
                 <>
-                  <button
-                    type="button"
-                    className="icon-btn new-conversation-btn"
-                    data-testid="new-conversation"
-                    aria-label="New conversation"
-                    title="New conversation"
-                    disabled={connection !== 'open' || session === null}
-                    onClick={onNewConversation}
-                  >
-                    <PenIcon size={16} />
-                  </button>
+                  <Tooltip content="New conversation">
+                    <button
+                      type="button"
+                      className="icon-btn new-conversation-btn"
+                      data-testid="new-conversation"
+                      aria-label="New conversation"
+                      disabled={connection !== 'open' || session === null}
+                      onClick={onNewConversation}
+                    >
+                      <PenIcon size={14} />
+                    </button>
+                  </Tooltip>
                   <SettingsBar
                     settings={settings}
                     disabled={settingsDisabled}

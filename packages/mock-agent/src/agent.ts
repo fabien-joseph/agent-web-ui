@@ -36,8 +36,18 @@ const MODES = [
   },
 ];
 const MODELS = [
-  { value: 'mock-fast', name: 'Mock Fast', description: 'A quick model' },
-  { value: 'mock-smart', name: 'Mock Smart', description: 'A careful model' },
+  {
+    value: 'mock-fast',
+    name: 'Mock Fast',
+    description: 'A quick model',
+    _meta: { copilotUsage: '0.33x' },
+  },
+  {
+    value: 'mock-smart',
+    name: 'Mock Smart',
+    description: 'A careful model',
+    _meta: { copilotUsage: '3x' },
+  },
 ];
 const PERMISSIONS = [
   { value: 'off', name: 'Manual', description: 'Require approval' },

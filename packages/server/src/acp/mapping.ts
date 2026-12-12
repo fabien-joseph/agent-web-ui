@@ -137,6 +137,12 @@ function isUnsafeOption(option: acp.SessionConfigSelectOption): boolean {
   );
 }
 
+/** Copilot reports each model's premium request multiplier in `_meta.copilotUsage`. */
+function costOf(option: acp.SessionConfigSelectOption): string | undefined {
+  const usage = option._meta?.copilotUsage;
+  return typeof usage === 'string' && usage.trim() !== '' ? usage.trim().slice(0, 32) : undefined;
+}
+
 function flattenOptions(options: acp.SessionConfigSelectOptions): acp.SessionConfigSelectOption[] {
   return options.flatMap((item) => ('group' in item ? item.options : [item]));
 }
@@ -158,15 +164,23 @@ export function toSessionSettings(
     const options: SettingOption[] = [];
     const seen = new Set<string>();
     for (const choice of flattenOptions(option.options)) {
-      // Copilot CLI 1.0.124 lists its "auto" model twice.
-      if (seen.has(choice.value)) continue;
+      // Copilot CLI 1.0.124 lists its "auto" model twice; only the second
+      // entry carries the cost.
+      if (seen.has(choice.value)) {
+        const first = options.find((o) => o.value === choice.value);
+        const cost = costOf(choice);
+        if (first && first.cost === undefined && cost !== undefined) first.cost = cost;
+        continue;
+      }
       seen.add(choice.value);
+      const cost = costOf(choice);
       const unsafe = isUnsafeOption(choice);
       if (unsafe && choice.value !== option.currentValue) continue;
       options.push({
         value: choice.value,
         name: choice.name,
         ...(choice.description ? { description: choice.description } : {}),
+        ...(cost === undefined ? {} : { cost }),
         ...(unsafe ? { unsafe: true as const } : {}),
       });
     }

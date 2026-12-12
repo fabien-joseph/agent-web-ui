@@ -92,7 +92,7 @@ describe('App', () => {
     expect(screen.getByTestId('status')).toHaveTextContent('Ready');
   });
 
-  it('shows the usage indicator once the agent reports it, and the empty state before', () => {
+  it('shows the usage indicator once the agent reports it, and the empty state before', async () => {
     render(<App />);
     const ws = live();
     act(() => {
@@ -123,7 +123,8 @@ describe('App', () => {
       });
     });
     expect(screen.getByTestId('usage')).toHaveTextContent('60% · 77k/128k · $0.02');
-    expect(screen.getByTestId('usage')).toHaveAttribute('title', expect.stringContaining('76,800'));
+    await userEvent.hover(screen.getByTestId('usage'));
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('76,800');
   });
 
   it('does not render raw HTML from the agent', () => {

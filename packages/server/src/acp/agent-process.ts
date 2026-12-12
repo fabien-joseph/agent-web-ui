@@ -322,10 +322,12 @@ function describeConfigOptions(
     .map((option) => {
       const head = `${option.id}[${option.type}, ${option.category ?? 'no category'}]=${JSON.stringify(option.currentValue)}`;
       if (option.type !== 'select') return head;
+      const describe = (o: { value: string; name: string; _meta?: unknown }) =>
+        `${o.value}:"${o.name}"${o._meta ? ` ${JSON.stringify(o._meta)}` : ''}`;
       const choices = option.options.map((item) =>
         'group' in item
-          ? `group ${JSON.stringify(item.name)}{${item.options.map((o) => `${o.value}:"${o.name}"`).join(', ')}}`
-          : `${item.value}:"${item.name}"`,
+          ? `group ${JSON.stringify(item.name)}{${item.options.map(describe).join(', ')}}`
+          : describe(item),
       );
       return `${head} {${choices.join(', ')}}`;
     })

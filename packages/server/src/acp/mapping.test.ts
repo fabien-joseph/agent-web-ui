@@ -297,6 +297,29 @@ describe('toSessionSettings', () => {
     ]);
   });
 
+  it('passes on the cost Copilot reports, even from a duplicate entry', () => {
+    const [model] = toSessionSettings([
+      {
+        type: 'select',
+        id: 'model',
+        name: 'Model',
+        category: 'model',
+        currentValue: 'auto',
+        options: [
+          { value: 'auto', name: 'Auto', description: 'Let Copilot pick' },
+          { value: 'auto', name: 'Auto', _meta: { copilotUsage: '1x' } },
+          { value: 'opus', name: 'Opus', _meta: { copilotUsage: '3x' } },
+          { value: 'odd', name: 'Odd', _meta: { copilotUsage: 3 } },
+        ],
+      },
+    ]);
+    expect(model?.options).toEqual([
+      { value: 'auto', name: 'Auto', description: 'Let Copilot pick', cost: '1x' },
+      { value: 'opus', name: 'Opus', cost: '3x' },
+      { value: 'odd', name: 'Odd' },
+    ]);
+  });
+
   it('keeps an unsafe option that is already selected, flagged', () => {
     const [mode] = toSessionSettings(copilotOptions('acp#autopilot'));
     expect(mode?.options.at(-1)).toMatchObject({ value: 'acp#autopilot', unsafe: true });

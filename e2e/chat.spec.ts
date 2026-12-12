@@ -36,7 +36,8 @@ test('shows the context usage after a turn', async ({ page }) => {
   const usage = page.getByTestId('usage');
   await expect(usage).toBeVisible();
   await expect(usage).toContainText('/128k');
-  await expect(usage).toHaveAttribute('title', /of 128,000 tokens/);
+  await usage.hover();
+  await expect(page.getByRole('tooltip')).toContainText(/of 128,000 tokens/);
 });
 
 test('approves a file edit', async ({ page }) => {
@@ -110,12 +111,15 @@ test('picks the model and shows it to the agent', async ({ page }) => {
   await openChat(page);
   const model = page.getByTestId('setting-model');
   const mode = page.getByTestId('setting-mode');
-  await expect(model.locator('option:checked')).toHaveText('Mock Fast');
-  await expect(mode.locator('option:checked')).toHaveText('Agent');
-  await expect(mode.locator('option', { hasText: 'Autopilot' })).toHaveCount(0);
+  await expect(model).toHaveText('Mock Fast');
+  await expect(mode).toHaveText('Agent');
+  await mode.click();
+  await expect(page.getByRole('option', { name: 'Autopilot' })).toHaveCount(0);
+  await page.keyboard.press('Escape');
 
-  await model.selectOption({ label: 'Mock Smart' });
-  await expect(model.locator('option:checked')).toHaveText('Mock Smart');
+  await model.click();
+  await page.getByRole('option', { name: 'Mock Smart' }).click();
+  await expect(model).toHaveText('Mock Smart');
   await send(page, 'settings');
   await expect(page.getByTestId('agent-message')).toContainText('Model: Mock Smart.');
 });
@@ -124,7 +128,7 @@ test('follows a mode change made by the agent', async ({ page }) => {
   await openChat(page);
   await send(page, 'plan');
   await expect(page.getByTestId('agent-message')).toContainText('Switched to Plan mode.');
-  await expect(page.getByTestId('setting-mode').locator('option:checked')).toHaveText('Plan');
+  await expect(page.getByTestId('setting-mode')).toHaveText('Plan');
 });
 
 test('keeps the conversation after a reload', async ({ page }) => {

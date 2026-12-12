@@ -168,6 +168,20 @@ pre {
   color: var(--red);
   border-color: var(--red);
 }
+.badge-cancelled,
+.badge-interrupted {
+  color: var(--muted);
+  border-color: var(--border);
+}
+.agent-notice {
+  font-size: 12px;
+  color: var(--muted);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.agent-notice-error {
+  color: var(--red);
+}
 .badge-in_progress {
   color: #bf8700;
   border-color: #bf8700;

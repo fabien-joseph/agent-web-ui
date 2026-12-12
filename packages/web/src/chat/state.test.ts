@@ -75,16 +75,24 @@ describe('chatReducer', () => {
     ]);
   });
 
-  it('appends chunks without messageId to the current message', () => {
+  it('appends chunks without messageId to a message without messageId', () => {
+    const state = run([chunk('a'), chunk('b')]);
+    expect(state.items).toHaveLength(1);
+    expect(state.items[0]).toMatchObject({ kind: 'agent', text: 'ab' });
+  });
+
+  it('separates a chunk without messageId from a message that has one', () => {
     const state = run([
       server({
         type: 'agent_event',
-        event: { type: 'message_chunk', text: 'a', messageId: 'm1' },
+        event: { type: 'message_chunk', text: 'answer', messageId: 'm1' },
       }),
-      chunk('b'),
+      chunk('Info: notice'),
     ]);
-    expect(state.items).toHaveLength(1);
-    expect(state.items[0]).toMatchObject({ kind: 'agent', text: 'ab' });
+    expect(state.items.map((i) => i.kind === 'agent' && i.text)).toEqual([
+      'answer',
+      'Info: notice',
+    ]);
   });
 
   it('appends thought chunks separately from messages', () => {
@@ -204,5 +212,37 @@ describe('chatReducer', () => {
   it('generates deterministic unique ids', () => {
     const s = run([{ type: 'user_prompt', text: 'a' }, chunk('b'), toolCall()]);
     expect(s.items.map((i) => i.id)).toEqual(['item-1', 'item-2', 'item-3']);
+  });
+
+  describe('interrupted tool calls', () => {
+    const tools = (s: ChatState) => s.items.filter((i) => i.kind === 'tool');
+    const end = (stopReason: 'cancelled' | 'end_turn'): ChatAction =>
+      server({ type: 'turn_end', stopReason });
+
+    it('marks pending tools as cancelled on a cancelled turn', () => {
+      expect(tools(run([toolCall(), end('cancelled')]))[0]).toMatchObject({
+        interrupted: 'cancelled',
+      });
+    });
+
+    it('marks in-progress tools as interrupted on other stop reasons and errors', () => {
+      const update = server({
+        type: 'agent_event',
+        event: { type: 'tool_call_update', toolCall: { id: 't1', status: 'in_progress' } },
+      });
+      expect(tools(run([toolCall(), update, end('end_turn')]))[0]).toMatchObject({
+        interrupted: 'end_turn',
+      });
+      const failed = run([toolCall(), server({ type: 'turn_error', message: 'x' })]);
+      expect(tools(failed)[0]).toMatchObject({ interrupted: 'error' });
+    });
+
+    it('leaves completed and failed tools untouched', () => {
+      const done = server({
+        type: 'agent_event',
+        event: { type: 'tool_call_update', toolCall: { id: 't1', status: 'completed' } },
+      });
+      expect(tools(run([toolCall(), done, end('cancelled')]))[0]).not.toHaveProperty('interrupted');
+    });
   });
 });

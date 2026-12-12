@@ -9,6 +9,9 @@ export interface MessageListProps {
   onAnswer: (requestId: string, optionId: string) => void;
 }
 
+/** Copilot sends short status notices as message chunks without a messageId. */
+const NOTICE_PATTERN = /^(Info|Warning|Error):\s/;
+
 function Item({ item, items, onAnswer }: { item: ChatItem } & MessageListProps) {
   switch (item.kind) {
     case 'user':
@@ -18,6 +21,18 @@ function Item({ item, items, onAnswer }: { item: ChatItem } & MessageListProps) 
         </div>
       );
     case 'agent':
+      if (item.messageId === undefined && NOTICE_PATTERN.test(item.text)) {
+        const isError = item.text.startsWith('Error:');
+        return (
+          <div
+            className={`item agent-notice${isError ? ' agent-notice-error' : ''}`}
+            data-testid="agent-message"
+            data-variant="notice"
+          >
+            {item.text}
+          </div>
+        );
+      }
       return (
         <div className="item agent" data-testid="agent-message">
           <Markdown>{item.text}</Markdown>
@@ -31,7 +46,7 @@ function Item({ item, items, onAnswer }: { item: ChatItem } & MessageListProps) 
         </details>
       );
     case 'tool':
-      return <ToolCallCard toolCall={item.toolCall} />;
+      return <ToolCallCard toolCall={item.toolCall} interrupted={item.interrupted} />;
     case 'permission': {
       const known = items.find(
         (i) => i.kind === 'tool' && i.toolCall.id === item.request.toolCall.id,

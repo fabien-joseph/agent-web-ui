@@ -56,8 +56,19 @@ export function ToolContent({
   );
 }
 
-export function ToolCallCard({ toolCall }: { toolCall: ToolCallView }) {
-  const { status, kind, locations = [], content = [] } = toolCall;
+export function ToolCallCard({
+  toolCall,
+  interrupted,
+}: {
+  toolCall: ToolCallView;
+  interrupted?: string | undefined;
+}) {
+  const { kind, locations = [], content = [] } = toolCall;
+  const status = interrupted
+    ? interrupted === 'cancelled'
+      ? 'cancelled'
+      : 'interrupted'
+    : toolCall.status;
   return (
     <div className="item tool-call" data-testid="tool-call">
       <div className="tool-header">

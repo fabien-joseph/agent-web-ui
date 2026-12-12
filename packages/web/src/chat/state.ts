@@ -9,7 +9,13 @@ export type ChatItem =
   | { kind: 'user'; id: string; text: string }
   | { kind: 'agent'; id: string; text: string; messageId?: string }
   | { kind: 'thought'; id: string; text: string; messageId?: string }
-  | { kind: 'tool'; id: string; toolCall: ToolCall }
+  | {
+      kind: 'tool';
+      id: string;
+      toolCall: ToolCall;
+      /** UI-only: the turn ended while the call was still pending/in progress. */
+      interrupted?: StopReason | 'error';
+    }
   | {
       kind: 'permission';
       id: string;
@@ -63,8 +69,9 @@ function push(state: ChatState, build: (id: string) => ChatItem): ChatState {
 }
 
 /**
- * Appends a chunk to the last item of the same kind, unless the agent says it
- * belongs to another message (different `messageId`): then a new item starts.
+ * Appends a chunk to the last item of the same kind and the same `messageId`
+ * (both absent counts as the same); otherwise a new item starts. Copilot sends
+ * its "Info: …" notices without a messageId, between messages that have one.
  */
 function appendText(
   state: ChatState,
@@ -73,7 +80,7 @@ function appendText(
   messageId: string | undefined,
 ): ChatState {
   const last = state.items.at(-1);
-  if (last?.kind === kind && (messageId === undefined || last.messageId === messageId)) {
+  if (last?.kind === kind && last.messageId === messageId) {
     const items = [...state.items.slice(0, -1), { ...last, text: last.text + text }];
     return { ...state, items };
   }
@@ -105,6 +112,17 @@ function mergeToolCall(state: ChatState, patch: ToolCallPatch): ChatState {
   const items = state.items.map((item, i) =>
     i === index && item.kind === 'tool'
       ? { ...item, toolCall: { ...item.toolCall, ...clean } }
+      : item,
+  );
+  return { ...state, items };
+}
+
+/** Tool calls still active when a turn ends will never get a final update. */
+function interruptTools(state: ChatState, reason: StopReason | 'error'): ChatState {
+  const items = state.items.map((item) =>
+    item.kind === 'tool' &&
+    (item.toolCall.status === 'pending' || item.toolCall.status === 'in_progress')
+      ? { ...item, interrupted: reason }
       : item,
   );
   return { ...state, items };
@@ -159,13 +177,13 @@ function reduceServer(state: ChatState, message: ServerMessage): ChatState {
       });
     case 'turn_end': {
       const text = STOP_NOTICES[message.stopReason];
-      const next = { ...state, turnActive: false };
+      const next = interruptTools({ ...state, turnActive: false }, message.stopReason);
       return text === null
         ? next
         : push(next, (id) => ({ kind: 'notice', id, level: 'info', text }));
     }
     case 'turn_error':
-      return push({ ...state, turnActive: false }, (id) => ({
+      return push(interruptTools({ ...state, turnActive: false }, 'error'), (id) => ({
         kind: 'notice',
         id,
         level: 'error',

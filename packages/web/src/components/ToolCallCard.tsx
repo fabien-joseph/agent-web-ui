@@ -16,6 +16,9 @@ function toLines(text: string | null): string[] {
 
 export function DiffView({ oldText, newText }: { oldText: string | null; newText: string }) {
   const lines = [...toLines(oldText).map((l) => `-${l}`), ...toLines(newText).map((l) => `+${l}`)];
+  if (lines.length === 0) {
+    return <div className="diff-empty">{oldText === null ? 'New empty file' : 'No change'}</div>;
+  }
   return (
     <pre className="diff">
       {lines.map((line, i) => (
@@ -27,7 +30,14 @@ export function DiffView({ oldText, newText }: { oldText: string | null; newText
   );
 }
 
-export function ToolContent({ content }: { content: ToolCallContent[] }) {
+/** `locations` already shown by the card: diff paths among them are not repeated. */
+export function ToolContent({
+  content,
+  locations = [],
+}: {
+  content: ToolCallContent[];
+  locations?: readonly string[];
+}) {
   return (
     <>
       {content.map((c, i) =>
@@ -37,7 +47,7 @@ export function ToolContent({ content }: { content: ToolCallContent[] }) {
           </pre>
         ) : (
           <div key={i} className="tool-diff">
-            <div className="tool-path">{c.path}</div>
+            {locations.includes(c.path) ? null : <div className="tool-path">{c.path}</div>}
             <DiffView oldText={c.oldText} newText={c.newText} />
           </div>
         ),
@@ -56,7 +66,7 @@ export function ToolCallCard({ toolCall }: { toolCall: ToolCallView }) {
         {status ? <span className={`badge badge-${status}`}>{status}</span> : null}
       </div>
       {locations.length > 0 ? <div className="tool-locations">{locations.join(', ')}</div> : null}
-      <ToolContent content={content} />
+      <ToolContent content={content} locations={locations} />
     </div>
   );
 }

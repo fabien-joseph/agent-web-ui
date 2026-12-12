@@ -63,6 +63,7 @@ real agent account is needed for development or tests.
 | `AGENT_CWD`             | current directory       | Working directory of the agent                                         |
 | `WEB_ROOT`              | `packages/web/dist`     | Directory of the built web UI                                          |
 | `EXTRA_ALLOWED_ORIGINS` | _(none)_                | Comma-separated extra origins allowed to open the WebSocket (dev only) |
+| `AGENT_WEB_UI_DEBUG`    | _(unset)_               | Set to `1` to log a summary of every ACP message (prefix `[acp]`)      |
 
 The agent command can also be given as arguments, which take precedence over `AGENT_COMMAND`:
 `npm start -- node path/to/agent.js` or `agent-web-ui -- node path/to/agent.js`.

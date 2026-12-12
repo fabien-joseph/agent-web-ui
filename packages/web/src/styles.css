@@ -243,3 +243,10 @@ pre {
   background: var(--bg);
   color: var(--fg);
 }
+
+.diff-empty {
+  font-size: 0.85em;
+  font-style: italic;
+  opacity: 0.7;
+  padding: 0.25rem 0;
+}

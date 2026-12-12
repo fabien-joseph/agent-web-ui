@@ -36,7 +36,7 @@ export function PermissionCard({
       {tool.locations && tool.locations.length > 0 ? (
         <div className="tool-locations">{tool.locations.join(', ')}</div>
       ) : null}
-      {tool.content ? <ToolContent content={tool.content} /> : null}
+      {tool.content ? <ToolContent content={tool.content} locations={tool.locations} /> : null}
       {status === 'pending' ? (
         <div className="permission-actions">
           {request.options.map((option) => (

@@ -44,7 +44,8 @@ export interface PermissionRequest {
 export type PermissionDecision = { optionId: string } | null;
 
 export type AgentEvent =
-  | { type: 'message_chunk'; text: string }
-  | { type: 'thought_chunk'; text: string }
+  /** Chunks sharing a `messageId` belong to the same message; a new id starts a new one. */
+  | { type: 'message_chunk'; text: string; messageId?: string }
+  | { type: 'thought_chunk'; text: string; messageId?: string }
   | { type: 'tool_call'; toolCall: ToolCall }
   | { type: 'tool_call_update'; toolCall: ToolCallPatch };

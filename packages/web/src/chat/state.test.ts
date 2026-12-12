@@ -61,6 +61,32 @@ describe('chatReducer', () => {
     expect(s.items[0]).toMatchObject({ kind: 'agent', text: 'Hello' });
   });
 
+  it('starts a new agent message when the messageId changes', () => {
+    const withId = (text: string, messageId: string): ChatAction =>
+      server({ type: 'agent_event', event: { type: 'message_chunk', text, messageId } });
+    const state = run([
+      withId('Info: retrying', 'm1'),
+      withId('Le fichier ', 'm2'),
+      withId('est créé.', 'm2'),
+    ]);
+    expect(state.items.map((item) => (item.kind === 'agent' ? item.text : item.kind))).toEqual([
+      'Info: retrying',
+      'Le fichier est créé.',
+    ]);
+  });
+
+  it('appends chunks without messageId to the current message', () => {
+    const state = run([
+      server({
+        type: 'agent_event',
+        event: { type: 'message_chunk', text: 'a', messageId: 'm1' },
+      }),
+      chunk('b'),
+    ]);
+    expect(state.items).toHaveLength(1);
+    expect(state.items[0]).toMatchObject({ kind: 'agent', text: 'ab' });
+  });
+
   it('appends thought chunks separately from messages', () => {
     const s = run([thought('a'), thought('b'), chunk('c')]);
     expect(s.items.map((i) => i.kind)).toEqual(['thought', 'agent']);

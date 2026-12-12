@@ -71,11 +71,11 @@ export function toAgentEvent(update: acp.SessionUpdate): AgentEvent | null {
   switch (update.sessionUpdate) {
     case 'agent_message_chunk':
       return update.content.type === 'text'
-        ? { type: 'message_chunk', text: update.content.text }
+        ? { type: 'message_chunk', text: update.content.text, ...messageIdOf(update) }
         : null;
     case 'agent_thought_chunk':
       return update.content.type === 'text'
-        ? { type: 'thought_chunk', text: update.content.text }
+        ? { type: 'thought_chunk', text: update.content.text, ...messageIdOf(update) }
         : null;
     case 'tool_call':
       return { type: 'tool_call', toolCall: toToolCall(update) };
@@ -84,6 +84,10 @@ export function toAgentEvent(update: acp.SessionUpdate): AgentEvent | null {
     default:
       return null;
   }
+}
+
+function messageIdOf(chunk: acp.ContentChunk): { messageId?: string } {
+  return chunk.messageId ? { messageId: chunk.messageId } : {};
 }
 
 export function toPermissionRequest(request: acp.RequestPermissionRequest): PermissionRequest {

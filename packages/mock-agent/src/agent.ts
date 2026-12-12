@@ -108,9 +108,11 @@ async function runTurn(turn: TurnContext): Promise<StopReason> {
       turn.onCrash();
       throw new Error('Mock agent crashed');
     case 'slow':
-      for (let i = 1; i <= 1000; i++) {
-        await streamText(turn, `Slow chunk ${String(i)}. `, Math.max(turn.chunkDelayMs, 50));
-      }
+      await streamText(
+        turn,
+        Array.from({ length: 1000 }, (_, i) => `Slow chunk ${String(i + 1)}. `).join(''),
+        Math.max(turn.chunkDelayMs, 50),
+      );
       return 'end_turn';
   }
 }
@@ -172,12 +174,20 @@ async function runPermission(turn: TurnContext): Promise<StopReason> {
   return 'end_turn';
 }
 
+let nextMessageId = 1;
+
+/** Streams one message: all its chunks share a messageId, like Copilot CLI. */
 async function streamText(turn: TurnContext, text: string, delayMs = turn.chunkDelayMs) {
+  const messageId = `mock-message-${String(nextMessageId++)}`;
   for (const chunk of chunkText(text)) {
     throwIfCancelled(turn.signal);
     await turn.client.notify(methods.client.session.update, {
       sessionId: turn.params.sessionId,
-      update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: chunk } },
+      update: {
+        sessionUpdate: 'agent_message_chunk',
+        messageId,
+        content: { type: 'text', text: chunk },
+      },
     });
     await sleep(delayMs, turn.signal);
   }

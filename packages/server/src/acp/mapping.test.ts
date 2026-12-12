@@ -11,6 +11,21 @@ describe('toAgentEvent', () => {
     expect(toAgentEvent(update)).toEqual({ type: 'message_chunk', text: 'hello' });
   });
 
+  it('keeps the messageId of message and thought chunks', () => {
+    const message = {
+      sessionUpdate: 'agent_message_chunk',
+      content: { type: 'text', text: 'hi' },
+      messageId: 'm1',
+    } satisfies acp.SessionUpdate;
+    expect(toAgentEvent(message)).toEqual({ type: 'message_chunk', text: 'hi', messageId: 'm1' });
+    const thought = {
+      sessionUpdate: 'agent_thought_chunk',
+      content: { type: 'text', text: 'hmm' },
+      messageId: null,
+    } satisfies acp.SessionUpdate;
+    expect(toAgentEvent(thought)).toEqual({ type: 'thought_chunk', text: 'hmm' });
+  });
+
   it('returns null for non-text message content', () => {
     const update = {
       sessionUpdate: 'agent_message_chunk',

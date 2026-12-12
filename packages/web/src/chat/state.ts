@@ -7,8 +7,8 @@ export type PermissionStatus = 'pending' | 'answered' | 'dismissed';
 
 export type ChatItem =
   | { kind: 'user'; id: string; text: string }
-  | { kind: 'agent'; id: string; text: string }
-  | { kind: 'thought'; id: string; text: string }
+  | { kind: 'agent'; id: string; text: string; messageId?: string }
+  | { kind: 'thought'; id: string; text: string; messageId?: string }
   | { kind: 'tool'; id: string; toolCall: ToolCall }
   | {
       kind: 'permission';
@@ -62,13 +62,24 @@ function push(state: ChatState, build: (id: string) => ChatItem): ChatState {
   return { ...state, items: [...state.items, build(id)], nextId: state.nextId + 1 };
 }
 
-function appendText(state: ChatState, kind: 'agent' | 'thought', text: string): ChatState {
+/**
+ * Appends a chunk to the last item of the same kind, unless the agent says it
+ * belongs to another message (different `messageId`): then a new item starts.
+ */
+function appendText(
+  state: ChatState,
+  kind: 'agent' | 'thought',
+  text: string,
+  messageId: string | undefined,
+): ChatState {
   const last = state.items.at(-1);
-  if (last?.kind === kind) {
+  if (last?.kind === kind && (messageId === undefined || last.messageId === messageId)) {
     const items = [...state.items.slice(0, -1), { ...last, text: last.text + text }];
     return { ...state, items };
   }
-  return push(state, (id) => ({ kind, id, text }));
+  return push(state, (id) =>
+    messageId === undefined ? { kind, id, text } : { kind, id, text, messageId },
+  );
 }
 
 function definedOnly(patch: ToolCallPatch): ToolCallPatch {
@@ -120,9 +131,9 @@ function reduceServer(state: ChatState, message: ServerMessage): ChatState {
       const event = message.event;
       switch (event.type) {
         case 'message_chunk':
-          return appendText(state, 'agent', event.text);
+          return appendText(state, 'agent', event.text, event.messageId);
         case 'thought_chunk':
-          return appendText(state, 'thought', event.text);
+          return appendText(state, 'thought', event.text, event.messageId);
         case 'tool_call': {
           const { toolCall } = event;
           return push(state, (id) => ({ kind: 'tool', id, toolCall }));

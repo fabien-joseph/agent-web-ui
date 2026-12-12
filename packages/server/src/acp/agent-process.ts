@@ -7,6 +7,7 @@ import {
   PROTOCOL_VERSION,
   type ClientConnection,
   type RequestPermissionResponse,
+  type SessionUpdate,
 } from '@agentclientprotocol/sdk';
 import type {
   AgentEvent,
@@ -26,6 +27,8 @@ export interface AgentLaunchOptions {
   onLog?: (line: string) => void;
   /** Maximum time to wait for the `initialize` response. Default: 60 s. */
   initTimeoutMs?: number;
+  /** Receives a one-line summary of every ACP message (debugging). */
+  onDebug?: (line: string) => void;
 }
 
 export interface SessionHandlers {
@@ -101,9 +104,11 @@ export async function startAgent(options: AgentLaunchOptions): Promise<AgentProc
   }
 
   const sessions = new Map<string, SessionEntry>();
+  const debug = options.onDebug ?? (() => undefined);
 
   const connection: ClientConnection = client({ name: 'agent-web-ui' })
     .onNotification(methods.client.session.update, ({ params }) => {
+      debug(`<- session/update ${describeUpdate(params.update)}`);
       const event = toAgentEvent(params.update);
       if (event) {
         sessions.get(params.sessionId)?.handlers.onEvent(event);
@@ -112,6 +117,11 @@ export async function startAgent(options: AgentLaunchOptions): Promise<AgentProc
     .onRequest(
       methods.client.session.requestPermission,
       async ({ params, signal }): Promise<RequestPermissionResponse> => {
+        debug(
+          `<- session/request_permission tool=${params.toolCall.toolCallId} options=${params.options
+            .map((o) => `${o.optionId}:${o.kind}:"${o.name}"`)
+            .join(', ')}`,
+        );
         const session = sessions.get(params.sessionId);
         if (!session) {
           return { outcome: { outcome: 'cancelled' } };
@@ -207,20 +217,48 @@ export async function startAgent(options: AgentLaunchOptions): Promise<AgentProc
       return {
         id: sessionId,
         async prompt(text) {
-          const response = await connection.agent.request(methods.agent.session.prompt, {
-            sessionId,
-            prompt: [{ type: 'text', text }],
-          });
-          return toStopReason(response.stopReason);
+          const started = Date.now();
+          debug(`-> session/prompt (${String(text.length)} chars)`);
+          try {
+            const response = await connection.agent.request(methods.agent.session.prompt, {
+              sessionId,
+              prompt: [{ type: 'text', text }],
+            });
+            debug(
+              `<- session/prompt stopReason=${response.stopReason} after ${String(Date.now() - started)} ms`,
+            );
+            return toStopReason(response.stopReason);
+          } catch (error) {
+            debug(
+              `<- session/prompt error after ${String(Date.now() - started)} ms: ${errorMessage(error)}`,
+            );
+            throw error;
+          }
         },
         async cancel() {
           // ACP: the client answers pending permission requests with `cancelled`.
           for (const pending of entry.pendingPermissions) pending.abort();
+          debug('-> session/cancel');
           await connection.agent.notify(methods.agent.session.cancel, { sessionId });
         },
       };
     },
   };
+}
+
+function describeUpdate(update: SessionUpdate): string {
+  const parts: string[] = [update.sessionUpdate];
+  if ('messageId' in update && update.messageId) parts.push(`messageId=${update.messageId}`);
+  if ('toolCallId' in update) parts.push(`tool=${update.toolCallId}`);
+  if ('status' in update && update.status) parts.push(`status=${update.status}`);
+  if (
+    (update.sessionUpdate === 'agent_message_chunk' ||
+      update.sessionUpdate === 'agent_thought_chunk') &&
+    update.content.type === 'text'
+  ) {
+    parts.push(JSON.stringify(update.content.text.slice(0, 80)));
+  }
+  return parts.join(' ');
 }
 
 function aborted(signal: AbortSignal): Promise<null> {

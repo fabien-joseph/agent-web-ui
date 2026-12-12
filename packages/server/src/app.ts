@@ -21,6 +21,8 @@ export interface App {
 
 export interface AppOptions {
   log?: (line: string) => void;
+  /** Logs a summary of every ACP message. */
+  debug?: boolean;
 }
 
 export function createApp(config: Config, options: AppOptions = {}): App {
@@ -33,6 +35,13 @@ export function createApp(config: Config, options: AppOptions = {}): App {
     command: config.agent.command,
     args: config.agent.args,
     cwd: config.cwd,
+    ...(options.debug
+      ? {
+          onDebug: (line: string) => {
+            log(`[acp] ${line}`);
+          },
+        }
+      : {}),
     onLog: (line) => {
       log(`[agent] ${line}`);
     },

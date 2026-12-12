@@ -22,6 +22,12 @@ export interface ConversationView {
 
 type ReadyMessage = Extract<ServerMessage, { type: 'session_ready' }>;
 
+/** The client messages a conversation handles; the app handles the others. */
+export type ConversationMessage = Extract<
+  ClientMessage,
+  { type: 'prompt' | 'cancel' | 'permission_response' | 'set_setting' }
+>;
+
 /** Messages after which the conversation's summary may differ. */
 const SUMMARY_CHANGES = new Set<ServerMessage['type']>([
   'user_prompt',
@@ -173,14 +179,7 @@ export class Conversation {
     }
   }
 
-  handle(
-    message: Exclude<
-      ClientMessage,
-      {
-        type: 'new_conversation' | 'open_conversation' | 'close_conversation' | 'list_directories';
-      }
-    >,
-  ): void {
+  handle(message: ConversationMessage): void {
     switch (message.type) {
       case 'prompt':
         void this.prompt(message.text, message.images ?? [], message.files ?? []);

@@ -28,14 +28,23 @@ but it works on any Linux or macOS machine.
 
 ### Features
 
-- Chat with streamed responses and Markdown rendering (code blocks, diffs)
-- Tool calls and the agent's reasoning shown as they happen
-- The conversation survives a page reload (a turn keeps running and a permission request keeps waiting
-  meanwhile); start a fresh one with **New conversation**
-- Approve or reject each action the agent asks permission for; stop a turn at any time
-- Choose the agent's model and mode (e.g. Agent or Plan) when the agent offers them. Settings that let the
-  agent act without asking (such as Copilot's Autopilot or "Allow All") are never offered, and the server
-  refuses them
+- Chat with streamed responses and Markdown rendering (code blocks, diffs); web links open in a new
+  tab
+- Tool calls and the agent's reasoning shown as they happen; shell commands stream their output live
+- Several conversations at once, in a sidebar, each in its own working directory; a background
+  conversation that finishes or needs a permission notifies you
+- Conversations survive a page reload (a turn keeps running and a permission request keeps waiting
+  meanwhile); with Copilot CLI, past sessions (including those started in its terminal UI) can be
+  resumed from the History
+- Approve or reject each action the agent asks permission for; see what you allowed for the rest of
+  the conversation ("Always allow"); stop a turn at any time, or send a message to redirect the agent
+- Attach images (paste, drop or pick), mention files with `@`, use the agent's slash commands with
+  completion, recall previous messages with ↑
+- The agent's plan, context usage and model prices (Copilot CLI) are shown
+- Choose the agent's model, mode (e.g. Agent or Plan), reasoning effort and context size when the
+  agent offers them. Settings that let the agent act without asking (such as Copilot's Autopilot or
+  "Allow All") are never offered, and the server refuses them
+- Export a conversation as Markdown; light, dark or system theme
 
 ## Requirements
 

@@ -86,7 +86,32 @@ function CodeBlock({ node, children }: { node?: HastLike | undefined; children?:
   );
 }
 
-const components: Options['components'] = { pre: CodeBlock };
+const EXTERNAL = /^(https?:|mailto:)/i;
+
+/**
+ * Web links open in a new tab, without access to this page. Other targets
+ * (relative paths, file:, anchors) would leave the app or go nowhere: they are
+ * shown as plain text, with the target as a tooltip.
+ */
+function Link({ href, children }: { href?: string | undefined; children?: ReactNode }) {
+  if (href && EXTERNAL.test(href)) {
+    return (
+      <a href={href} target="_blank" rel="noopener noreferrer">
+        {children}
+      </a>
+    );
+  }
+  return (
+    <span className="markdown-link-inert" title={href}>
+      {children}
+    </span>
+  );
+}
+
+const components: Options['components'] = {
+  pre: CodeBlock,
+  a: ({ href, children }) => <Link href={href}>{children}</Link>,
+};
 
 /** Renders agent-provided Markdown. Raw HTML is never interpreted. */
 export function Markdown({ children }: { children: string }) {

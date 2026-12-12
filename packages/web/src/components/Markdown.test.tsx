@@ -54,4 +54,22 @@ describe('Markdown', () => {
       }
     });
   });
+
+  it('opens web links in a new tab, without opener', () => {
+    render(<Markdown>{'See [the docs](https://example.com/docs).'}</Markdown>);
+    const link = screen.getByRole('link', { name: 'the docs' });
+    expect(link).toHaveAttribute('href', 'https://example.com/docs');
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+  });
+
+  it('does not make links out of relative paths, files or scripts', () => {
+    render(
+      <Markdown>
+        {'[a](src/app.ts) [b](file:///etc/hosts) [c](javascript:alert(1)) [d](#top)'}
+      </Markdown>,
+    );
+    expect(screen.queryAllByRole('link')).toHaveLength(0);
+    expect(screen.getByText('a')).toHaveAttribute('title', 'src/app.ts');
+  });
 });

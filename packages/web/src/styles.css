@@ -2093,3 +2093,9 @@ pre.tool-text.command-output {
 .exit-code + .tool-status {
   margin-left: 0;
 }
+
+.markdown-link-inert {
+  text-decoration: underline dotted;
+  text-underline-offset: 2px;
+  cursor: help;
+}

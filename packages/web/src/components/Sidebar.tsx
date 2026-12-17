@@ -1,4 +1,4 @@
-import type { ConversationSummary } from '@agent-web-ui/shared';
+import type { AccountUsage as AccountUsageData, ConversationSummary } from '@agent-web-ui/shared';
 import type { PastSessions } from '../chat/state.ts';
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { useResizableWidth, type WidthLimits } from '../chat/useResizableWidth.ts';
@@ -14,6 +14,7 @@ import {
   SidebarIcon,
 } from './icons.tsx';
 import { ResizeHandle } from './ResizeHandle.tsx';
+import { AccountUsage } from './AccountUsage.tsx';
 import { ThemeToggle } from './ThemeToggle.tsx';
 import { Tooltip } from './Tooltip.tsx';
 
@@ -89,6 +90,8 @@ interface SidebarProps {
   turnErrorCount: number;
   onListPast: () => void;
   onResume: (sessionId: string) => void;
+  /** The account's quotas (Copilot), shown at the bottom; null when unknown. */
+  account?: AccountUsageData | null;
 }
 
 export function Sidebar({
@@ -105,6 +108,7 @@ export function Sidebar({
   turnErrorCount,
   onListPast,
   onResume,
+  account = null,
 }: SidebarProps) {
   const [open, setOpenState] = useState(readInitialOpen);
   const [width, setWidth] = useResizableWidth(SIDEBAR_WIDTH);
@@ -422,6 +426,7 @@ export function Sidebar({
             )}
           </div>
           <div className="sidebar-bottom">
+            {account ? <AccountUsage usage={account} now={now} /> : null}
             <ThemeToggle />
           </div>
         </div>

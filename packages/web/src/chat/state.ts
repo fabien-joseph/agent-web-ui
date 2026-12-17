@@ -1,4 +1,5 @@
 import type {
+  AccountUsage,
   ConversationSummary,
   FileAttachment,
   ImageAttachment,
@@ -127,6 +128,8 @@ export interface ChatState {
   promptRefusedCount: number;
   /** What the user allowed with "Always allow" in the shown conversation. */
   grants: SessionGrant[];
+  /** The account's quotas across conversations (Copilot), once read. */
+  accountUsage: AccountUsage | null;
 }
 
 export type ChatAction =
@@ -162,6 +165,7 @@ export const initialChatState: ChatState = {
   promptEchoCount: 0,
   promptRefusedCount: 0,
   grants: [],
+  accountUsage: null,
 };
 
 const STOP_NOTICES: Record<StopReason, string | null> = {
@@ -484,6 +488,8 @@ function reduceServer(state: ChatState, message: ServerMessage): ChatState {
       return state;
     case 'conversations':
       return { ...state, conversations: message.items };
+    case 'account_usage':
+      return { ...state, accountUsage: message.usage };
     case 'past_sessions':
       return { ...state, pastSessions: { supported: message.supported, items: message.items } };
     case 'conversation_closed':

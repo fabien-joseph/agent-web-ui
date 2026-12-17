@@ -8,6 +8,7 @@
  * conversation's history, as the same messages that were sent live.
  */
 import type {
+  AccountUsage,
   AgentEvent,
   ConversationSummary,
   FileAttachment,
@@ -146,6 +147,11 @@ export type ServerMessage =
   | { type: 'past_sessions'; supported: boolean; items: PastSession[] }
   /** Answer to `list_directories`: `path` resolved, or `error`. */
   | { type: 'directories'; request: string; path: string; entries: string[]; error?: string }
+  /**
+   * The account's quotas (Copilot only): sent on connection when known, and
+   * whenever they are read again (after turns, and every few minutes).
+   */
+  | { type: 'account_usage'; usage: AccountUsage }
   /** Every conversation, most recent activity first; sent on connection and on every change. */
   | { type: 'conversations'; items: ConversationSummary[] }
   /**

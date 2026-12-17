@@ -158,6 +158,7 @@ export function App() {
         turnErrorCount={state.turnErrorCount}
         onListPast={listPastSessions}
         onResume={resumeSession}
+        account={state.accountUsage}
       />
       <main className="app">
         {/* No visible top bar: the state shows through the composer; kept for screen readers and tests. */}

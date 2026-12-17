@@ -4,21 +4,24 @@ import {
   CONVERSATION_PARAM,
   PROTOCOL_VERSION,
   WS_PATH,
+  type AccountUsage,
   type ClientMessage,
   type PastSession,
   type ServerMessage,
 } from '@agent-web-ui/shared';
 import { WebSocketServer, type WebSocket } from 'ws';
 import type { AgentProcess, AgentSession, SessionHandlers } from './acp/index.js';
+import { AccountWatcher } from './account-watcher.js';
 import { AgentManager } from './agent-manager.js';
 import type { Config } from './config.js';
 import { Conversation, type ConversationView } from './conversation.js';
 import {
+  fetchCopilotAccount,
   fetchCopilotPrices,
   isCopilotCommand,
   withPrices,
   type ModelPrices,
-} from './model-prices/index.js';
+} from './copilot/index.js';
 import { expandPath, listDirectories, resolveDirectory } from './directories.js';
 import { listFiles, searchFiles } from './files.js';
 import { createStaticHandler } from './static-files.js';
@@ -50,6 +53,13 @@ export interface AppOptions {
    * Default: read from the Copilot CLI catalog when the agent is Copilot.
    */
   loadModelPrices?: (() => Promise<ModelPrices>) | null;
+  /**
+   * Reads the account's quotas, at start and after turns.
+   * Default: from the Copilot CLI when the agent is Copilot.
+   */
+  loadAccountUsage?: (() => Promise<AccountUsage | null>) | null;
+  /** Wait after a turn ends before reading the account's quotas again (default 10 s). */
+  accountAfterTurnMs?: number;
   /** Most conversations kept (default 20); the oldest idle hidden ones are ended. */
   maxConversations?: number;
   /** Folder under which this server keeps uploaded files (default: the user's cache). */
@@ -136,6 +146,35 @@ export function createApp(config: Config, options: AppOptions = {}): App {
                 : {}),
             })
         : null;
+  const loadAccountUsage =
+    options.loadAccountUsage !== undefined
+      ? options.loadAccountUsage
+      : isCopilotCommand(config.agent.command)
+        ? () =>
+            fetchCopilotAccount({
+              command: config.agent.command,
+              cwd: config.cwd,
+              ...(options.debug
+                ? {
+                    debug: (line: string) => {
+                      log(`[account] ${line}`);
+                    },
+                  }
+                : {}),
+            })
+        : null;
+  const account = loadAccountUsage
+    ? new AccountWatcher({
+        load: loadAccountUsage,
+        onUpdate: (usage) => {
+          for (const send of listeners) send({ type: 'account_usage', usage });
+        },
+        watched: () => listeners.size > 0,
+        ...(options.accountAfterTurnMs === undefined
+          ? {}
+          : { afterTurnMs: options.accountAfterTurnMs, minIntervalMs: 0 }),
+      })
+    : null;
   const decorateSettings = (settings: Parameters<typeof withPrices>[0]) =>
     withPrices(settings, modelPrices);
 
@@ -256,7 +295,14 @@ export function createApp(config: Config, options: AppOptions = {}): App {
   }
 
   function register(conversation: Conversation): void {
-    conversation.onChange = broadcastList;
+    let state = conversation.summary.state;
+    conversation.onChange = () => {
+      // A turn ended: the account's usage changed.
+      const next = conversation.summary.state;
+      if (state !== 'idle' && next === 'idle') account?.turnEnded();
+      state = next;
+      broadcastList();
+    };
     broadcastList();
   }
 
@@ -569,6 +615,7 @@ export function createApp(config: Config, options: AppOptions = {}): App {
     });
 
     send(conversationList());
+    if (account?.latest) send({ type: 'account_usage', usage: account.latest });
     const existing = requestedId === null ? undefined : conversations.get(requestedId);
     // Not taken from a tab that still shows it (a duplicated tab asks for the
     // same one); a reloaded page's old connection is closed or dead.
@@ -589,6 +636,7 @@ export function createApp(config: Config, options: AppOptions = {}): App {
           server.off('error', reject);
           resolve(port());
           void uploads.pruneStale().catch(() => undefined);
+          account?.start();
           loadModelPrices?.()
             .then((prices) => {
               modelPrices = prices;
@@ -601,6 +649,7 @@ export function createApp(config: Config, options: AppOptions = {}): App {
       }),
     close: async () => {
       clearInterval(sleepTimer);
+      account?.stop();
       for (const conversation of conversations.values()) conversation.end();
       conversations.clear();
       for (const client of wss.clients) client.terminate();

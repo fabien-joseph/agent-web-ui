@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type {
+  AccountUsage,
   AgentEvent,
   ConversationSummary,
   ServerMessage,
@@ -188,6 +189,45 @@ describe('server (with the mock agent)', () => {
       again.settings.find((s) => s.id === 'model')?.options.find((o) => o.value === 'mock-smart')
         ?.pricing,
     ).toEqual({ input: 200, output: 1000 });
+    client.ws.close();
+    second.ws.close();
+  });
+
+  it('sends the account usage to every tab, and reads it again after a turn', async () => {
+    let reads = 0;
+    const usage = (used: number): AccountUsage => ({
+      login: 'someone',
+      quotas: [
+        {
+          id: 'chat',
+          unlimited: false,
+          entitlement: 200,
+          used,
+          remainingPercent: 100 - used / 2,
+          overage: 0,
+        },
+      ],
+      updatedAt: 1,
+    });
+    const { port } = await startApp([MOCK_AGENT], {
+      loadAccountUsage: () => Promise.resolve(usage(10 * ++reads)),
+      accountAfterTurnMs: 0,
+    });
+    const client = connect(port);
+    await client.next('session_ready');
+    const first = await client.next('account_usage');
+    expect(first.usage.quotas[0]?.used).toBe(10);
+
+    client.send({ type: 'prompt', text: 'hello' });
+    await client.next('turn_end');
+    const after = await client.next('account_usage');
+    expect(after.usage.quotas[0]?.used).toBe(20);
+
+    // A tab opened later gets the latest at once.
+    const second = connect(port);
+    await expect(second.next('account_usage')).resolves.toMatchObject({
+      usage: { quotas: [{ used: 20 }] },
+    });
     client.ws.close();
     second.ws.close();
   });

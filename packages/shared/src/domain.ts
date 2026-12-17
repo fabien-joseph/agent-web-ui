@@ -214,3 +214,31 @@ export interface PastSession {
   /** ISO 8601, or null if the agent does not say. */
   updatedAt: string | null;
 }
+
+/**
+ * One quota of the user's account (Copilot: chat, completions, premium
+ * requests), for the whole account, not one conversation.
+ */
+export interface AccountQuota {
+  /** As the agent names it (Copilot: `chat`, `completions`, `premium_interactions`). */
+  id: string;
+  unlimited: boolean;
+  /** What the plan includes for the period (0 when unlimited). */
+  entitlement: number;
+  used: number;
+  /** 0 to 100. */
+  remainingPercent: number;
+  /** Used beyond the entitlement, when the plan allows it. */
+  overage: number;
+  /** When the quota starts again (ISO date), if known. */
+  resetDate?: string;
+}
+
+/** The account's usage across every conversation and tool, as the agent's provider reports it. */
+export interface AccountUsage {
+  /** Who is signed in, if known. */
+  login?: string;
+  quotas: AccountQuota[];
+  /** Epoch milliseconds. */
+  updatedAt: number;
+}

@@ -1683,6 +1683,9 @@ pre.diff {
 .sidebar-bottom {
   flex: none;
   display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
   padding: 8px 10px 10px;
   border-top: 1px solid var(--border);
 }
@@ -2740,4 +2743,73 @@ body[data-resizing] {
 body[data-resizing] .sidebar,
 body[data-resizing] .alerts-panel {
   transition: none;
+}
+
+/* ---------- account usage (bottom left) ---------- */
+.account-usage {
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 2px 2px 0;
+  font-size: 12px;
+}
+.account-head {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+.account-title {
+  font-weight: 600;
+}
+.account-login {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--muted);
+}
+.account-quotas {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.account-quota {
+  border-radius: 6px;
+  outline-offset: 2px;
+}
+.account-quota-line {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 3px;
+}
+.account-quota-value {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.account-bar {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--subtle);
+  overflow: hidden;
+}
+.account-bar-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+  transition: width 0.4s ease;
+}
+.account-quota.usage-warn .account-bar-fill {
+  background: var(--warning);
+}
+.account-quota.usage-danger .account-bar-fill {
+  background: var(--danger);
+}
+.account-foot {
+  color: var(--muted);
+  font-size: 11.5px;
 }

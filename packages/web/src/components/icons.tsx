@@ -204,3 +204,10 @@ export const MoonIcon = (p: IconProps) => (
     <path d="M21 12.8A9 9 0 1111.2 3a7 7 0 009.8 9.8z" />
   </Svg>
 );
+/** A panel on the right: the mirror of SidebarIcon. */
+export const PanelRightIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <rect x="3" y="4" width="18" height="16" rx="3" />
+    <path d="M15 4v16" />
+  </Svg>
+);

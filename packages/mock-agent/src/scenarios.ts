@@ -5,6 +5,7 @@
 export const SCENARIOS = {
   markdown: 'Streams a Markdown answer with a code block and a diff (default)',
   permission: 'Asks permission to edit a file, then reports the outcome',
+  permissions: 'Asks permission to edit two files at once, then reports the outcome',
   error: 'Fails the prompt with a JSON-RPC error',
   crash: 'Exits the agent process abruptly',
   slow: 'Streams slowly for a long time, until cancelled',

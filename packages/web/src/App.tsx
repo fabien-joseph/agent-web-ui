@@ -2,13 +2,17 @@ import type { ImageAttachment } from '@agent-web-ui/shared';
 import { useCallback, useRef, useState } from 'react';
 import { requestNotificationPermission, useAttention } from './chat/useAttention.ts';
 import { downloadText, exportFileName, toMarkdown } from './chat/exportMarkdown.ts';
+import { pendingPermissions, showPermissionInChat } from './chat/permissions.ts';
 import { useAutoScroll } from './chat/useAutoScroll.ts';
+import { isWideScreen, usePanelOpen } from './chat/usePanelOpen.ts';
 import { useChat } from './chat/useChat.ts';
+import { AlertsPanel, PanelToggle } from './components/AlertsPanel.tsx';
 import { Composer } from './components/Composer.tsx';
 import { GrantsIndicator } from './components/GrantsIndicator.tsx';
 import { FolderPicker } from './components/FolderPicker.tsx';
 import { ArrowDownIcon, FolderIcon, PenIcon, SpinnerIcon } from './components/icons.tsx';
 import { MessageList } from './components/MessageList.tsx';
+import { PermissionBubbles } from './components/PermissionBubbles.tsx';
 import { PlanPanel } from './components/PlanPanel.tsx';
 import { SettingsBar, SettingsNotices } from './components/SettingsBar.tsx';
 import { Sidebar } from './components/Sidebar.tsx';
@@ -41,9 +45,25 @@ export function App() {
     opening?.kind === 'resume'
       ? (state.pastSessions?.items.find((p) => p.sessionId === opening.sessionId)?.title ?? null)
       : null;
-  const permissionPending = state.items.some(
-    (i) => i.kind === 'permission' && i.status === 'pending',
-  );
+  const pending = pendingPermissions(state.items);
+  const permissionPending = pending.length > 0;
+  const [panelOpen, setPanelOpen] = usePanelOpen();
+  // Requests read in the panel or put away: no floating bubble for them.
+  const [seen, setSeen] = useState<ReadonlySet<string>>(() => new Set());
+  const unseen = pending.filter((i) => !seen.has(i.requestId));
+  const markSeen = () => {
+    setSeen(new Set([...seen, ...unseen.map((i) => i.requestId)]));
+  };
+  // An open panel shows every request with its details: bubbles would repeat it.
+  if (panelOpen && unseen.length > 0) markSeen();
+  const showInChat = (requestId: string) => {
+    // Narrow screens: the open panel covers the chat.
+    if (panelOpen && !isWideScreen()) setPanelOpen(false);
+    showPermissionInChat(requestId);
+  };
+  const togglePanel = () => {
+    setPanelOpen(!panelOpen);
+  };
   const status =
     connection === 'connecting'
       ? 'Connecting…'
@@ -291,6 +311,26 @@ export function App() {
           </div>
         </div>
       </main>
+      {panelOpen ? null : (
+        <div className="alerts-reveal">
+          <PanelToggle open={false} pending={pending.length} onToggle={togglePanel} />
+          {unseen.length > 0 && !opening ? (
+            <PermissionBubbles
+              requests={unseen}
+              onAnswer={answerPermission}
+              onShow={showInChat}
+              onDismiss={markSeen}
+            />
+          ) : null}
+        </div>
+      )}
+      <AlertsPanel
+        items={state.items}
+        open={panelOpen}
+        onToggle={togglePanel}
+        onAnswer={answerPermission}
+        onShow={showInChat}
+      />
       {pickerOpen ? (
         <FolderPicker
           initialPath={session?.cwd ?? ''}

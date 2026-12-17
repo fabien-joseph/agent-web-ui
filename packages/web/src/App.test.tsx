@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -48,6 +48,7 @@ describe('App', () => {
   });
   afterEach(() => {
     sessionStorage.clear();
+    localStorage.clear();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });
@@ -290,5 +291,54 @@ describe('App', () => {
       type: 'open_conversation',
       conversationId: 'c1',
     });
+  });
+
+  it('shows a floating bubble for new requests until the panel is opened', async () => {
+    render(<App />);
+    const ws = live();
+    const ask = (requestId: string, title: string) => {
+      ws?.receive({
+        type: 'permission_request',
+        requestId,
+        request: {
+          toolCall: { id: requestId, title },
+          options: [
+            { id: 'once', label: 'Allow', kind: 'allow_once' },
+            { id: 'no', label: 'Reject', kind: 'reject_once' },
+          ],
+        },
+      });
+    };
+    act(() => {
+      ws?.open();
+      ws?.receive(ready('c1'));
+      ask('p1', 'Edit a.ts');
+    });
+    const bubble = screen.getByTestId('permission-bubble');
+    expect(bubble).toHaveTextContent('Edit a.ts');
+    expect(screen.getByTestId('alerts-badge')).toHaveTextContent('1');
+
+    // Opening the panel shows it there instead; closing it does not bring the bubble back.
+    await userEvent.click(screen.getByTestId('show-alerts'));
+    expect(screen.queryByTestId('permission-bubble')).not.toBeInTheDocument();
+    expect(screen.getByTestId('alerts-panel')).toHaveTextContent('Edit a.ts');
+    await userEvent.click(screen.getByTestId('hide-alerts'));
+    expect(screen.queryByTestId('permission-bubble')).not.toBeInTheDocument();
+    expect(screen.getByTestId('alerts-badge')).toHaveTextContent('1');
+
+    // A new request gets its own bubble; answering it there answers the agent.
+    act(() => {
+      ask('p2', 'Edit b.ts');
+    });
+    const next = screen.getByTestId('permission-bubble');
+    expect(next).toHaveTextContent('Edit b.ts');
+    expect(next).not.toHaveTextContent('Edit a.ts');
+    await userEvent.click(within(next).getByRole('button', { name: 'Reject' }));
+    expect(ws?.sent.map((m) => JSON.parse(m) as unknown).at(-1)).toEqual({
+      type: 'permission_response',
+      requestId: 'p2',
+      optionId: 'no',
+    });
+    expect(screen.queryByTestId('permission-bubble')).not.toBeInTheDocument();
   });
 });

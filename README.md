@@ -46,6 +46,13 @@ but it works on any Linux or macOS machine.
   resumed from the History
 - Approve or reject each action the agent asks permission for; see what you allowed for the rest of
   the conversation ("Always allow"); stop a turn at any time, or send a message to redirect the agent
+- Answer permissions without scrolling back down: a floating bubble (top right) shows new requests
+  with Allow, Reject and a link to their place in the chat, several requests folding into one; a
+  panel on the right (its button counts the waiting requests) shows each with what the agent said
+  before asking (a long message shows its end, and unfolds) and every detail, and replaces the
+  bubbles while it is open
+- Both side panels can be resized by dragging their edge (or with the arrow keys once focused;
+  double click for the default width); their widths are remembered
 - Attach images and files of any type (paste, drop or pick; up to 10 files of 25 MB each): text
   files go in the message, PDFs as content, other files as a link to a copy the agent opens with
   its own tools

@@ -9,7 +9,9 @@ import {
 import { describe, expect, it, vi } from 'vitest';
 import { createMockAgent } from './agent.js';
 
-type PermissionAnswer = (request: RequestPermissionRequest) => RequestPermissionResponse;
+type PermissionAnswer = (
+  request: RequestPermissionRequest,
+) => RequestPermissionResponse | Promise<RequestPermissionResponse>;
 
 async function connect(answer: PermissionAnswer = () => ({ outcome: { outcome: 'cancelled' } })) {
   const updates: SessionUpdate[] = [];
@@ -97,6 +99,33 @@ describe('mock agent', () => {
       expect.objectContaining({ sessionUpdate: 'tool_call_update', status: 'failed' }),
     );
     expect(messageText()).toContain('did not change');
+  });
+
+  it('asks two permissions at once in the permissions scenario', async () => {
+    let bothAsked: () => void = () => undefined;
+    const asked = new Promise<void>((resolve) => {
+      bothAsked = resolve;
+    });
+    let count = 0;
+    const { prompt, permissionRequests, messageText } = await connect(async (params) => {
+      count += 1;
+      if (count === 2) bothAsked();
+      // Each answer waits for the other request: they are pending together.
+      await asked;
+      return {
+        outcome: {
+          outcome: 'selected',
+          optionId: params.toolCall.title === 'Edit src/a.ts' ? 'allow-once' : 'reject-once',
+        },
+      };
+    });
+    const response = await prompt('permissions');
+    expect(response.stopReason).toBe('end_turn');
+    expect(permissionRequests.map((p) => p.toolCall.title)).toEqual([
+      'Edit src/a.ts',
+      'Edit src/b.ts',
+    ]);
+    expect(messageText()).toContain('Done: src/a.ts updated.');
   });
 
   it('ends the turn as cancelled when the permission request is cancelled', async () => {

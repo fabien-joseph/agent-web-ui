@@ -54,7 +54,11 @@ export function PermissionCard({
     const result =
       status === 'answered' ? (chosen?.label ?? String(chosenOptionId)) : 'No longer needed';
     return (
-      <div className={`item permission permission-${status}`} data-testid="permission-request">
+      <div
+        className={`item permission permission-${status}`}
+        data-testid="permission-request"
+        data-request-id={requestId}
+      >
         <button
           type="button"
           className="tool-header permission-summary"
@@ -81,7 +85,11 @@ export function PermissionCard({
   }
 
   return (
-    <div className={`item permission permission-${status}`} data-testid="permission-request">
+    <div
+      className={`item permission permission-${status}`}
+      data-testid="permission-request"
+      data-request-id={requestId}
+    >
       <div className="permission-head">
         <span className="permission-icon">
           <ShieldIcon size={16} />

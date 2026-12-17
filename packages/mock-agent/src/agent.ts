@@ -424,6 +424,8 @@ async function runTurn(turn: TurnContext): Promise<StopReason> {
     }
     case 'permission':
       return runPermission(turn);
+    case 'permissions':
+      return runPermissions(turn);
     case 'error':
       throw RequestError.internalError(undefined, 'Mock agent error (scenario "error")');
     case 'crash':
@@ -675,23 +677,52 @@ async function runTodo(turn: TurnContext): Promise<StopReason> {
 }
 
 async function runPermission(turn: TurnContext): Promise<StopReason> {
+  await streamText(turn, 'I need to edit a file.\n\n');
+  const allowed = await askToEdit(turn, PERMISSION_FILE);
+  if (allowed === null) return 'cancelled';
+  await streamText(
+    turn,
+    allowed ? `Done: ${PERMISSION_FILE} updated.` : 'Understood, I did not change the file.',
+  );
+  return 'end_turn';
+}
+
+/** Files the `permissions` scenario edits at the same time. */
+const PARALLEL_FILES = ['src/a.ts', 'src/b.ts'];
+
+/** Two requests wait at once, like sub-agents running in parallel. */
+async function runPermissions(turn: TurnContext): Promise<StopReason> {
+  await streamText(turn, 'I need to edit two files at once.\n\n');
+  const answers = await Promise.all(PARALLEL_FILES.map((file) => askToEdit(turn, file)));
+  if (answers.includes(null)) return 'cancelled';
+  const edited = PARALLEL_FILES.filter((_, i) => answers[i] === true);
+  await streamText(
+    turn,
+    edited.length === 0 ? 'I did not change any file.' : `Done: ${edited.join(', ')} updated.`,
+  );
+  return 'end_turn';
+}
+
+/**
+ * Reports an edit of `file` and asks permission for it, then completes or
+ * fails the call. Returns whether it was allowed, or null when cancelled.
+ */
+async function askToEdit(turn: TurnContext, file: string): Promise<boolean | null> {
   const { client, params } = turn;
   const toolCallId = `mock-tool-${String(nextMessageId++)}`;
-
-  await streamText(turn, 'I need to edit a file.\n\n');
   await client.notify(methods.client.session.update, {
     sessionId: params.sessionId,
     update: {
       sessionUpdate: 'tool_call',
       toolCallId,
-      title: `Edit ${PERMISSION_FILE}`,
+      title: `Edit ${file}`,
       kind: 'edit',
       status: 'pending',
-      locations: [{ path: PERMISSION_FILE }],
+      locations: [{ path: file }],
       content: [
         {
           type: 'diff',
-          path: PERMISSION_FILE,
+          path: file,
           oldText: PERMISSION_OLD_TEXT,
           newText: PERMISSION_NEW_TEXT,
         },
@@ -701,7 +732,7 @@ async function runPermission(turn: TurnContext): Promise<StopReason> {
 
   const response = await client.request(methods.client.session.requestPermission, {
     sessionId: params.sessionId,
-    toolCall: { toolCallId, title: `Edit ${PERMISSION_FILE}`, kind: 'edit' },
+    toolCall: { toolCallId, title: `Edit ${file}`, kind: 'edit' },
     options: [
       { optionId: 'allow-once', name: 'Allow', kind: 'allow_once' },
       { optionId: 'allow-always', name: 'Always allow', kind: 'allow_always' },
@@ -711,9 +742,7 @@ async function runPermission(turn: TurnContext): Promise<StopReason> {
   throwIfCancelled(turn.signal);
 
   const { outcome } = response;
-  if (outcome.outcome === 'cancelled') {
-    return 'cancelled';
-  }
+  if (outcome.outcome === 'cancelled') return null;
 
   const allowed = outcome.optionId.startsWith('allow');
   await client.notify(methods.client.session.update, {
@@ -724,11 +753,7 @@ async function runPermission(turn: TurnContext): Promise<StopReason> {
       status: allowed ? 'completed' : 'failed',
     },
   });
-  await streamText(
-    turn,
-    allowed ? `Done: ${PERMISSION_FILE} updated.` : 'Understood, I did not change the file.',
-  );
-  return 'end_turn';
+  return allowed;
 }
 
 let nextMessageId = 1;

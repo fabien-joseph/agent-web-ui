@@ -1,6 +1,7 @@
 import type { ConversationSummary } from '@agent-web-ui/shared';
 import type { PastSessions } from '../chat/state.ts';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import { useResizableWidth, type WidthLimits } from '../chat/useResizableWidth.ts';
 import { MAX_TITLE_LENGTH } from '@agent-web-ui/shared';
 import { formatRelativeTime, MINUTE } from '../format.ts';
 import {
@@ -12,12 +13,19 @@ import {
   PencilIcon,
   SidebarIcon,
 } from './icons.tsx';
+import { ResizeHandle } from './ResizeHandle.tsx';
 import { ThemeToggle } from './ThemeToggle.tsx';
 import { Tooltip } from './Tooltip.tsx';
 
 const SIDEBAR_STORAGE_KEY = 'agent-web-ui.sidebar';
 const HISTORY_STORAGE_KEY = 'agent-web-ui.history-open';
 const WIDE_QUERY = '(min-width: 900px)';
+const SIDEBAR_WIDTH: WidthLimits = {
+  storageKey: 'agent-web-ui.sidebar-width',
+  initial: 260,
+  min: 200,
+  max: 480,
+};
 
 function isWide(): boolean {
   return typeof window.matchMedia === 'function' ? window.matchMedia(WIDE_QUERY).matches : true;
@@ -99,6 +107,7 @@ export function Sidebar({
   onResume,
 }: SidebarProps) {
   const [open, setOpenState] = useState(readInitialOpen);
+  const [width, setWidth] = useResizableWidth(SIDEBAR_WIDTH);
   const [now, setNow] = useState(() => Date.now());
   const [historyOpen, setHistoryOpenState] = useState(readHistoryOpen);
   const [filter, setFilter] = useState('');
@@ -185,6 +194,7 @@ export function Sidebar({
         data-open={open}
         data-testid="sidebar"
         inert={!open}
+        style={{ '--sidebar-width': `${String(width)}px` } as CSSProperties}
       >
         <div className="sidebar-inner">
           <div className="sidebar-top">
@@ -415,6 +425,15 @@ export function Sidebar({
             <ThemeToggle />
           </div>
         </div>
+        {open ? (
+          <ResizeHandle
+            label="Resize the conversations sidebar"
+            width={width}
+            limits={SIDEBAR_WIDTH}
+            edge="right"
+            onChange={setWidth}
+          />
+        ) : null}
       </nav>
     </>
   );

@@ -73,7 +73,7 @@ test('rejects a file edit', async ({ page }) => {
   await openChat(page);
   await send(page, 'permission');
 
-  await page.getByRole('button', { name: 'Reject' }).click();
+  await page.getByTestId('permission-request').getByRole('button', { name: 'Reject' }).click();
   await expect(page.getByTestId('agent-message').last()).toContainText('did not change the file');
   await expect(page.getByTestId('tool-call')).toContainText('failed');
 });
@@ -108,6 +108,95 @@ test('cancelling dismisses a pending permission request', async ({ page }) => {
   await page.getByRole('button', { name: 'Stop' }).click();
   await expect(request).toContainText('No longer needed');
   await expect(page.getByTestId('status')).toHaveText('Ready');
+});
+
+test('answers a permission from the floating bubble, or finds it in the chat', async ({ page }) => {
+  await openChat(page);
+  await send(page, 'permission');
+
+  const bubble = page.getByTestId('permission-bubble');
+  await expect(bubble).toContainText('Edit src/example.ts');
+  await expect(page.getByTestId('alerts-badge')).toHaveText('1');
+  // Always allow needs its explanation: only in the chat and the panel.
+  await expect(bubble.getByRole('button', { name: 'Always allow' })).toHaveCount(0);
+
+  await bubble.getByRole('button', { name: 'Show in chat' }).click();
+  const card = page.getByTestId('permission-request');
+  await expect(card).toHaveClass(/permission-flash/);
+  await expect(card.getByRole('button', { name: 'Allow', exact: true })).toBeFocused();
+
+  await bubble.getByRole('button', { name: 'Allow', exact: true }).click();
+  await expect(card).toContainText('Answered: Allow');
+  await expect(bubble).toBeHidden();
+  await expect(page.getByTestId('alerts-badge')).toBeHidden();
+  await expect(page.getByTestId('agent-message').last()).toContainText('src/example.ts updated');
+});
+
+test('folds several requests into one bubble, and the panel replaces it', async ({ page }) => {
+  await openChat(page);
+  await send(page, 'permissions');
+
+  const bubble = page.getByTestId('permission-bubble');
+  await expect(bubble).toContainText('2 permission requests');
+  await expect(page.getByTestId('alerts-badge')).toHaveText('2');
+  await bubble.getByRole('button', { name: /2 permission requests/ }).click();
+  const rows = bubble.getByTestId('bubble-request');
+  await expect(rows).toHaveCount(2);
+  await rows.filter({ hasText: 'Edit src/a.ts' }).getByRole('button', { name: 'Allow' }).click();
+  await expect(bubble).toContainText('Permission requested');
+  await expect(rows).toHaveCount(1);
+
+  // The panel shows the rest with what the agent said, and the bubble goes for good.
+  await page.getByTestId('show-alerts').click();
+  await expect(bubble).toBeHidden();
+  const panel = page.getByTestId('alerts-panel');
+  const entry = panel.getByTestId('alert-entry');
+  await expect(entry).toContainText('Edit src/b.ts');
+  await expect(entry.getByTestId('alert-context')).toContainText(
+    'I need to edit two files at once',
+  );
+  await expect(panel).toContainText('Answered: Allow');
+  await entry.getByRole('button', { name: 'Reject' }).click();
+  await expect(page.getByTestId('agent-message').last()).toContainText('Done: src/a.ts updated.');
+  await expect(panel.getByTestId('alert-entry')).toHaveCount(0);
+
+  await page.getByTestId('hide-alerts').click();
+  await expect(panel).toBeHidden();
+  await page.reload();
+  await expect(page.getByTestId('status')).toHaveText('Ready');
+  await expect(page.getByTestId('alerts-panel')).toBeHidden();
+});
+
+test('resizes both side panels by dragging their edge, and remembers it', async ({ page }) => {
+  await openChat(page);
+  await page.getByTestId('show-alerts').click();
+  const drag = async (name: string, dx: number) => {
+    const handle = page.getByRole('separator', { name });
+    const box = await handle.boundingBox();
+    if (!box) throw new Error('no handle');
+    const x = box.x + box.width / 2;
+    await page.mouse.move(x, box.y + 200);
+    await page.mouse.down();
+    await page.mouse.move(x + dx, box.y + 200, { steps: 5 });
+    await page.mouse.up();
+  };
+  const panel = page.getByTestId('alerts-panel');
+  const sidebar = page.getByTestId('sidebar');
+  const widthOf = async (locator: typeof panel) => (await locator.boundingBox())?.width ?? 0;
+  // Default widths, once the panel has finished opening.
+  await expect.poll(() => widthOf(panel)).toBe(360);
+  const panelBefore = 360;
+  const sidebarBefore = await widthOf(sidebar);
+
+  await drag('Resize the permissions panel', -60);
+  await drag('Resize the conversations sidebar', 40);
+  await expect.poll(() => widthOf(panel)).toBeCloseTo(panelBefore + 60, 0);
+  await expect.poll(() => widthOf(sidebar)).toBeCloseTo(sidebarBefore + 40, 0);
+
+  await page.reload();
+  await expect(page.getByTestId('status')).toHaveText('Ready');
+  await expect.poll(() => widthOf(panel)).toBeCloseTo(panelBefore + 60, 0);
+  await expect.poll(() => widthOf(sidebar)).toBeCloseTo(sidebarBefore + 40, 0);
 });
 
 test('shows an agent error and stays usable', async ({ page }) => {
@@ -541,7 +630,7 @@ test('mentions a file with @ and sends it as a link', async ({ page }) => {
 test('streams a shell command live, then collapses it', async ({ page }) => {
   await openChat(page);
   await send(page, 'run');
-  await page.getByRole('button', { name: 'Allow once' }).click();
+  await page.getByTestId('permission-request').getByRole('button', { name: 'Allow once' }).click();
 
   const output = page.getByTestId('command-output');
   await expect(page.getByTestId('tool-call')).toContainText('npm test');
@@ -577,7 +666,7 @@ test('remembers "Always allow" for a program and lists it', async ({ page }) => 
 test('keeps a failed command open', async ({ page }) => {
   await openChat(page);
   await send(page, 'run fail');
-  await page.getByRole('button', { name: 'Allow once' }).click();
+  await page.getByTestId('permission-request').getByRole('button', { name: 'Allow once' }).click();
 
   await expect(page.getByTestId('agent-message').last()).toContainText('The tests failed.');
   const output = page.getByTestId('command-output');

@@ -1,4 +1,5 @@
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { expect, test } from './fixtures.js';
 import type { Page } from '@playwright/test';
@@ -807,4 +808,33 @@ test.describe('scrolling', () => {
       .toBe(true);
     await page.getByRole('button', { name: 'Stop' }).click();
   });
+});
+
+test('shows a new conversation at once, while its agent starts', async ({ page }) => {
+  // The mock takes 1.5 s to create a session in a slow-start-* folder.
+  const folder = mkdtempSync(path.join(tmpdir(), 'slow-start-'));
+  await openChat(page);
+  await page.getByTestId('change-folder').click();
+  await page.getByTestId('folder-input').fill(folder);
+  await page.getByTestId('folder-input').press('Enter');
+  await expect(page.getByTestId('folder-picker')).toHaveCount(0, { timeout: 10_000 });
+  await expect(page.getByTestId('status')).toHaveText('Ready');
+  await send(page, 'first');
+  await expect(page.getByTestId('status')).toHaveText('Ready');
+
+  await page.getByTestId('new-conversation').click();
+  const starting = page.getByTestId('conversation-starting');
+  await expect(starting).toBeVisible({ timeout: 500 });
+  await expect(starting).toContainText('Starting a new conversation');
+  await expect(starting).toContainText(folder);
+  await expect(page.getByTestId('user-message')).toHaveCount(0);
+  await expect(page.getByTestId('status')).toHaveText('Starting agent…');
+  // Sent meanwhile: it goes by itself once the conversation is ready.
+  await send(page, 'early');
+  await expect(page.getByRole('button', { name: 'Send' })).toHaveAttribute('data-queued', 'true');
+  await expect(page.getByTestId('user-message')).toHaveCount(0);
+
+  await expect(starting).toHaveCount(0, { timeout: 10_000 });
+  await expect(page.getByTestId('user-message')).toHaveText('early');
+  await expect(page.getByTestId('agent-message')).toContainText('You said: early');
 });

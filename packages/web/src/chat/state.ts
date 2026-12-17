@@ -80,8 +80,16 @@ export interface PastSessions {
   items: PastSession[];
 }
 
+/**
+ * A conversation asked for and not shown yet: a new one (its agent starts),
+ * or a past session being loaded. The page shows it at once.
+ */
+export type Opening = { kind: 'new'; cwd: string | null } | { kind: 'resume'; sessionId: string };
+
 export interface ChatState {
   items: ChatItem[];
+  /** Set when the user asks for a conversation, until it is shown or refused. */
+  opening: Opening | null;
   nextId: number;
   connection: ConnectionStatus;
   session: SessionInfo | null;
@@ -125,10 +133,12 @@ export type ChatAction =
   | { type: 'server'; message: ServerMessage }
   | { type: 'connection'; status: ConnectionStatus }
   | { type: 'permission_answered'; requestId: string; optionId: string }
-  | { type: 'setting_requested' };
+  | { type: 'setting_requested' }
+  | { type: 'opening'; opening: Opening };
 
 export const initialChatState: ChatState = {
   items: [],
+  opening: null,
   nextId: 1,
   connection: 'connecting',
   session: null,
@@ -307,6 +317,7 @@ function reduceServer(state: ChatState, message: ServerMessage): ChatState {
       return {
         ...state,
         items: [],
+        opening: null,
         nextId: 1,
         turnActive: false,
         fatalError: null,
@@ -443,9 +454,11 @@ function reduceServer(state: ChatState, message: ServerMessage): ChatState {
     }
     case 'request_error':
       // A refused request: shown like an error, but a running turn goes on.
+      // A conversation being opened was refused: the shown one stays.
       return push(
         {
           ...state,
+          opening: null,
           turnErrorCount: state.turnErrorCount + 1,
           lastTurnError: { n: state.turnErrorCount + 1, text: message.message },
         },
@@ -454,7 +467,7 @@ function reduceServer(state: ChatState, message: ServerMessage): ChatState {
     case 'setting_error':
       return { ...state, settingError: message.message, settingPending: false };
     case 'fatal_error':
-      return { ...state, turnActive: false, fatalError: message.message };
+      return { ...state, opening: null, turnActive: false, fatalError: message.message };
     case 'directories': {
       const { request, path, entries, error } = message;
       const listing: DirectoryListing =
@@ -477,6 +490,7 @@ function reduceServer(state: ChatState, message: ServerMessage): ChatState {
       return {
         ...state,
         items: [],
+        opening: null,
         nextId: 1,
         turnActive: false,
         plan: null,
@@ -510,5 +524,7 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
       });
     case 'setting_requested':
       return { ...state, settingPending: true, settingError: null };
+    case 'opening':
+      return { ...state, opening: action.opening };
   }
 }

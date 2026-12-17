@@ -772,3 +772,43 @@ describe('Composer file attachments', () => {
     expect(screen.getByTestId('file-attachment')).toHaveAttribute('data-status', 'ready');
   });
 });
+
+describe('Composer waiting for the conversation', () => {
+  const view = (onSend: () => void, waitingFor: string | null) => (
+    <Composer
+      onSend={onSend}
+      onStop={vi.fn()}
+      busy={false}
+      disabled={false}
+      waitingFor={waitingFor}
+    />
+  );
+
+  it('sends a message written meanwhile as soon as it is ready', async () => {
+    const onSend = vi.fn();
+    const { rerender } = render(view(onSend, 'The conversation is starting…'));
+    const input = screen.getByLabelText('Message');
+    await userEvent.type(input, 'hello{Enter}');
+    expect(onSend).not.toHaveBeenCalled();
+    expect(input).toHaveValue('hello');
+    expect(screen.getByRole('button', { name: 'Send' })).toHaveAttribute('data-queued', 'true');
+    rerender(view(onSend, null));
+    expect(onSend).toHaveBeenCalledWith('hello', []);
+    expect(input).toHaveValue('');
+  });
+
+  it('forgets the queue when the message was cleared meanwhile', async () => {
+    const onSend = vi.fn();
+    const { rerender } = render(view(onSend, 'Starting…'));
+    const input = screen.getByLabelText('Message');
+    await userEvent.type(input, 'oops{Enter}');
+    await userEvent.clear(input);
+    rerender(view(onSend, null));
+    expect(onSend).not.toHaveBeenCalled();
+    // Not sent later by surprise either.
+    await userEvent.type(input, 'later');
+    rerender(view(onSend, 'Starting…'));
+    rerender(view(onSend, null));
+    expect(onSend).not.toHaveBeenCalled();
+  });
+});

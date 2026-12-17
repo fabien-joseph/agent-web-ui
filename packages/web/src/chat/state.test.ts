@@ -729,3 +729,37 @@ describe('chatReducer with attached files', () => {
     expect(s.items[1]).not.toHaveProperty('attachments');
   });
 });
+
+describe('chatReducer opening a conversation', () => {
+  const ready = server({
+    type: 'session_ready',
+    protocolVersion: 1,
+    conversationId: 'c2',
+    sessionId: 's2',
+    agent: null,
+    cwd: '/w',
+    settings: [],
+    capabilities: { images: false },
+  });
+  const opening = { type: 'opening', opening: { kind: 'new', cwd: '/w' } } as const;
+
+  it('shows the conversation being started until it is ready', () => {
+    const asked = run([server({ type: 'user_prompt', text: 'old' }), opening]);
+    expect(asked.opening).toEqual({ kind: 'new', cwd: '/w' });
+    // The conversation shown so far stays, behind the starting screen.
+    expect(asked.items).toHaveLength(1);
+    expect(run([ready], asked).opening).toBeNull();
+  });
+
+  it('gives up when the start is refused or the conversation goes away', () => {
+    for (const message of [
+      server({ type: 'request_error', message: 'Folder refused' }),
+      server({ type: 'fatal_error', message: 'boom' }),
+      server({ type: 'conversation_closed', conversationId: 'c1', reason: 'x' }),
+    ]) {
+      expect(run([opening, message]).opening).toBeNull();
+    }
+    const resume = { type: 'opening', opening: { kind: 'resume', sessionId: 'p1' } } as const;
+    expect(run([resume]).opening).toEqual({ kind: 'resume', sessionId: 'p1' });
+  });
+});

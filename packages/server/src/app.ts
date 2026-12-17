@@ -399,10 +399,14 @@ export function createApp(config: Config, options: AppOptions = {}): App {
 
     const sendPastSessions = async () => {
       try {
-        const supported = await agents.withAgent((agent) =>
-          Promise.resolve(agent.pastSessions.list && agent.pastSessions.load),
-        );
-        send({ type: 'past_sessions', supported, items: supported ? await pastSessions() : [] });
+        // One agent for both questions: a borrowed one, or one started for it.
+        const { supported, all } = await agents.withAgent(async (agent) => {
+          const can = agent.pastSessions.list && agent.pastSessions.load;
+          return { supported: can, all: can ? await agent.listSessions() : [] };
+        });
+        const open = new Set([...conversations.values()].map((c) => c.sessionId));
+        const items = all.filter((p) => !open.has(p.sessionId));
+        send({ type: 'past_sessions', supported, items });
       } catch (error) {
         send({
           type: 'request_error',

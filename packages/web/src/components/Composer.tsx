@@ -55,6 +55,11 @@ export interface ComposerProps {
   busy: boolean;
   /** Composer unusable (disconnected, fatal error). */
   disabled: boolean;
+  /**
+   * Why a message cannot be sent yet (e.g. the conversation is starting): the
+   * user can write, and a message sent meanwhile goes as soon as it is null.
+   */
+  waitingFor?: string | null;
   /** Context usage, shown next to the send button. */
   usage?: Usage | null;
   /** Left side of the bottom row: the session settings. */
@@ -186,6 +191,7 @@ export function Composer({
   onStop,
   busy,
   disabled,
+  waitingFor = null,
   usage = null,
   toolbar,
   imagesSupported = false,
@@ -489,9 +495,17 @@ export function Composer({
 
   const uploading = uploads.some((u) => u.attachment === null);
   const canSend = !uploading && (text.trim() !== '' || pending.length > 0 || uploads.length > 0);
+  // Sent while the conversation was starting: goes once it is ready.
+  const [queued, setQueued] = useState(false);
+  const showQueued = queued && waitingFor !== null && canSend;
 
   const submit = () => {
     if (locked || !canSend) return;
+    if (waitingFor !== null) {
+      setQueued(true);
+      return;
+    }
+    setQueued(false);
     history.add(text);
     const images = pending.map((p) => p.image);
     const mentioned = collectFiles(text, knownFiles.current, MAX_FILES_PER_PROMPT);
@@ -507,6 +521,19 @@ export function Composer({
     setNotice(null);
     setText('');
   };
+
+  const submitRef = useRef(submitLater);
+  /** Sends the queued message, if it is still there; the queue is over either way. */
+  function submitLater() {
+    setQueued(false);
+    submit();
+  }
+  useLayoutEffect(() => {
+    submitRef.current = submitLater;
+  });
+  useEffect(() => {
+    if (waitingFor === null && queued) submitRef.current();
+  }, [waitingFor, queued]);
 
   const onPaste = (e: ClipboardEvent) => {
     const files = Array.from(e.clipboardData.files).filter(
@@ -826,11 +853,13 @@ export function Composer({
         ) : (
           <Tooltip
             content={
-              uploading
-                ? 'Waiting for the files to upload'
-                : busy
-                  ? 'Send now (stops the current step)'
-                  : 'Send'
+              waitingFor !== null
+                ? `${waitingFor} ${showQueued ? 'Your message goes once it is ready.' : 'Send now and it goes once it is ready.'}`
+                : uploading
+                  ? 'Waiting for the files to upload'
+                  : busy
+                    ? 'Send now (stops the current step)'
+                    : 'Send'
             }
           >
             <button
@@ -838,8 +867,9 @@ export function Composer({
               className="send-btn"
               aria-label="Send"
               disabled={locked || !canSend}
+              data-queued={showQueued || undefined}
             >
-              <ArrowUpIcon size={14} />
+              {showQueued ? <SpinnerIcon size={14} /> : <ArrowUpIcon size={14} />}
             </button>
           </Tooltip>
         )}

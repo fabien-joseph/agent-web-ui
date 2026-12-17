@@ -170,7 +170,9 @@ export function useChat(): UseChat {
   );
   const newConversation = useCallback(
     (cwd?: string) => {
-      send(cwd ? { type: 'new_conversation', cwd } : { type: 'new_conversation' });
+      if (send(cwd ? { type: 'new_conversation', cwd } : { type: 'new_conversation' })) {
+        dispatch({ type: 'opening', opening: { kind: 'new', cwd: cwd ?? null } });
+      }
     },
     [send],
   );
@@ -205,7 +207,9 @@ export function useChat(): UseChat {
   }, [send]);
   const resumeSession = useCallback(
     (sessionId: string) => {
-      send({ type: 'resume_session', sessionId });
+      if (send({ type: 'resume_session', sessionId })) {
+        dispatch({ type: 'opening', opening: { kind: 'resume', sessionId } });
+      }
     },
     [send],
   );

@@ -130,6 +130,9 @@ interface Settings {
   allow_all: string;
 }
 
+/** How long `session/new` takes in a `slow-start-*` folder. */
+const SLOW_START_MS = 1500;
+
 /** Context window reported in `usage_update` (tokens). */
 const MOCK_CONTEXT_SIZE = 128_000;
 
@@ -255,10 +258,14 @@ export function createMockAgent(options: MockAgentOptions = {}): AgentApp {
       }
       return { configOptions: configOptions(session.settings) };
     })
-    .onRequest(methods.agent.session.new, ({ params, client }) => {
+    .onRequest(methods.agent.session.new, async ({ params, client }) => {
       // Like an agent that refuses a folder (e.g. not trusted).
       if (path.basename(params.cwd).startsWith('refused-')) {
         throw RequestError.invalidParams(undefined, `Folder refused: ${params.cwd}`);
+      }
+      // Like Copilot CLI, which takes about a second to create a session.
+      if (path.basename(params.cwd).startsWith('slow-start-')) {
+        await new Promise((resolve) => setTimeout(resolve, SLOW_START_MS));
       }
       // Unique across mock processes that share a sessions folder.
       const sessionId = `mock-session-${randomUUID().slice(0, 8)}`;

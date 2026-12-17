@@ -62,6 +62,9 @@ like a misbehaving agent.
 `session/new` fails for a folder whose name starts with `refused-`, like an
 agent that does not trust a folder.
 
+In a folder whose name starts with `slow-start-`, `session/new` takes 1.5 s, like
+Copilot CLI creating a session.
+
 ## Configuration
 
 | Variable                  | Default                                    | Description                                                                 |

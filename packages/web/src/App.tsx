@@ -7,7 +7,7 @@ import { useChat } from './chat/useChat.ts';
 import { Composer } from './components/Composer.tsx';
 import { GrantsIndicator } from './components/GrantsIndicator.tsx';
 import { FolderPicker } from './components/FolderPicker.tsx';
-import { ArrowDownIcon, FolderIcon, PenIcon } from './components/icons.tsx';
+import { ArrowDownIcon, FolderIcon, PenIcon, SpinnerIcon } from './components/icons.tsx';
 import { MessageList } from './components/MessageList.tsx';
 import { PlanPanel } from './components/PlanPanel.tsx';
 import { SettingsBar, SettingsNotices } from './components/SettingsBar.tsx';
@@ -35,6 +35,12 @@ export function App() {
   const { connection, session, turnActive, fatalError, settings, settingError, settingPending } =
     state;
   const closedReason = state.closedReason;
+  /** A conversation asked for and not shown yet: its agent is starting. */
+  const opening = state.opening;
+  const resumedTitle =
+    opening?.kind === 'resume'
+      ? (state.pastSessions?.items.find((p) => p.sessionId === opening.sessionId)?.title ?? null)
+      : null;
   const permissionPending = state.items.some(
     (i) => i.kind === 'permission' && i.status === 'pending',
   );
@@ -43,17 +49,19 @@ export function App() {
       ? 'Connecting…'
       : connection === 'closed'
         ? 'Disconnected'
-        : !session
-          ? closedReason !== null
-            ? 'No conversation open'
-            : 'Starting agent…'
-          : turnActive
-            ? 'Agent is working…'
-            : 'Ready';
+        : opening
+          ? 'Starting agent…'
+          : !session
+            ? closedReason !== null
+              ? 'No conversation open'
+              : 'Starting agent…'
+            : turnActive
+              ? 'Agent is working…'
+              : 'Ready';
   const statusState =
     connection === 'closed'
       ? 'error'
-      : connection === 'open' && session
+      : connection === 'open' && session && !opening
         ? turnActive
           ? 'busy'
           : 'ready'
@@ -108,12 +116,17 @@ export function App() {
     state.readyCount,
   );
   const settingsDisabled =
-    connection !== 'open' || session === null || turnActive || permissionPending || settingPending;
+    connection !== 'open' ||
+    session === null ||
+    opening !== null ||
+    turnActive ||
+    permissionPending ||
+    settingPending;
   return (
     <div className="shell">
       <Sidebar
         conversations={state.conversations}
-        currentId={state.currentConversationId}
+        currentId={opening ? null : state.currentConversationId}
         disabled={connection !== 'open'}
         onNew={newHere}
         onNewInFolder={openPicker}
@@ -133,7 +146,29 @@ export function App() {
         </div>
         <div className="scroll" ref={scrollRef} onScroll={onScroll}>
           <div className="column">
-            {closedReason !== null && connection === 'open' ? (
+            {opening && connection === 'open' ? (
+              <div className="empty-state opening-state" data-testid="conversation-starting">
+                <div className="empty-title opening-title">
+                  <SpinnerIcon size={18} />
+                  <span className="shimmer">
+                    {opening.kind === 'new'
+                      ? 'Starting a new conversation…'
+                      : 'Opening the session…'}
+                  </span>
+                </div>
+                <div className="empty-agent">
+                  {opening.kind === 'resume' && resumedTitle
+                    ? resumedTitle
+                    : `${agent?.name ?? 'The agent'} is starting. You can already write your message.`}
+                </div>
+                {opening.kind === 'new' ? (
+                  <div className="empty-cwd-btn opening-cwd">
+                    <FolderIcon size={14} />
+                    <span className="empty-cwd">{opening.cwd ?? session?.cwd ?? ''}</span>
+                  </div>
+                ) : null}
+              </div>
+            ) : closedReason !== null && connection === 'open' ? (
               <div className="empty-state closed-notice" data-testid="conversation-closed">
                 <div className="empty-title">{closedReason}</div>
                 {state.lastTurnError ? (
@@ -211,14 +246,15 @@ export function App() {
                   {fatalError}
                 </div>
               ) : null}
-              {state.plan ? <PlanPanel entries={state.plan} /> : null}
+              {state.plan && !opening ? <PlanPanel entries={state.plan} /> : null}
               <SettingsNotices settings={settings} error={settingError} />
               <Composer
                 onSend={onSend}
                 onStop={cancel}
-                busy={turnActive}
+                busy={turnActive && !opening}
                 disabled={connection !== 'open' || session === null || fatalError !== null}
-                usage={state.usage}
+                waitingFor={opening ? 'The conversation is starting…' : null}
+                usage={opening ? null : state.usage}
                 commands={state.commands}
                 onSearchFiles={searchFiles}
                 fileResults={state.fileSearch}
@@ -236,7 +272,7 @@ export function App() {
                         className="icon-btn new-conversation-btn"
                         data-testid="new-conversation"
                         aria-label="New conversation"
-                        disabled={connection !== 'open' || session === null}
+                        disabled={connection !== 'open' || session === null || opening !== null}
                         onClick={newHere}
                       >
                         <PenIcon size={14} />
@@ -247,7 +283,7 @@ export function App() {
                       disabled={settingsDisabled}
                       onChange={setSetting}
                     />
-                    <GrantsIndicator grants={state.grants} />
+                    <GrantsIndicator grants={opening ? [] : state.grants} />
                   </>
                 }
               />

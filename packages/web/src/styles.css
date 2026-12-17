@@ -2100,6 +2100,22 @@ pre.diff {
 .empty-cwd-btn .empty-cwd {
   min-width: 0;
 }
+/* A conversation being started or loaded: shown at once, until it is ready. */
+.opening-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.opening-title > svg {
+  flex: none;
+  color: var(--accent);
+}
+.opening-cwd,
+.opening-cwd:hover {
+  cursor: default;
+  background: transparent;
+  border-color: transparent;
+}
 .conv-folder {
   cursor: default;
 }

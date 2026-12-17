@@ -62,3 +62,17 @@ export function formatRelativeTime(timestamp: number, now: number): string {
   if (hours < 24) return `${String(hours)} h ago`;
   return new Date(timestamp).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 }
+
+/** A file size: "812 B", "4.2 KB", "13 MB". */
+export function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${String(bytes)} B`;
+  const units = ['KB', 'MB', 'GB'];
+  let value = bytes / 1024;
+  let unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit++;
+  }
+  const rounded = value < 10 ? value.toFixed(1).replace(/\.0$/, '') : String(Math.round(value));
+  return `${rounded} ${units[unit] ?? 'GB'}`;
+}

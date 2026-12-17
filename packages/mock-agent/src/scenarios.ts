@@ -12,6 +12,7 @@ export const SCENARIOS = {
   plan: 'Switches itself to Plan mode, like a /plan command',
   todo: 'Works through a three-step plan, updating it as it goes',
   run: 'Asks to run npm (unless always allowed), then streams its output ("run fail": exits 1)',
+  subagents: 'Two sub-agents work in parallel, like Copilot CLI: their updates interleave',
 } as const;
 
 export type Scenario = keyof typeof SCENARIOS;

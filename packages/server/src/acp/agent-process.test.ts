@@ -1,6 +1,10 @@
-import { fileURLToPath } from 'node:url';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import type { AgentEvent, PermissionDecision, PermissionRequest } from '@agent-web-ui/shared';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { attachmentBlock } from './agent-process.js';
 import {
   AgentStartError,
   SettingNotAllowedError,
@@ -248,5 +252,70 @@ describe('startAgent (with the mock agent)', () => {
     const update = events.find((e) => e.type === 'settings_update');
     expect(update?.settings.find((s) => s.id === 'mode')?.currentValue).toBe('mock-mode#plan');
     expect(session.settings.find((s) => s.id === 'mode')?.currentValue).toBe('mock-mode#plan');
+  });
+});
+
+describe('attachmentBlock', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'attachment-block-'));
+  const write = (name: string, data: string | Buffer) => {
+    const file = path.join(dir, name);
+    writeFileSync(file, data);
+    return file;
+  };
+  const accepts = { images: true, embeddedContext: true };
+
+  it('puts a text file in the message, with its name', async () => {
+    const file = write('say "hi".md', '# Hi\n');
+    await expect(
+      attachmentBlock(
+        { path: file, name: 'say "hi".md', mimeType: 'text/markdown', kind: 'text' },
+        accepts,
+      ),
+    ).resolves.toEqual({
+      type: 'text',
+      text: '<attached_file name="say &quot;hi&quot;.md" type="text/markdown">\n# Hi\n\n</attached_file>',
+    });
+  });
+
+  it('embeds a PDF, or links to it when the agent cannot take embedded content', async () => {
+    const file = write('a.pdf', '%PDF-1.4');
+    const pdf = { path: file, name: 'a.pdf', mimeType: 'application/pdf', kind: 'pdf' as const };
+    await expect(attachmentBlock(pdf, accepts)).resolves.toEqual({
+      type: 'resource',
+      resource: {
+        uri: pathToFileURL(file).href,
+        mimeType: 'application/pdf',
+        blob: Buffer.from('%PDF-1.4').toString('base64'),
+      },
+    });
+    await expect(
+      attachmentBlock(pdf, { images: true, embeddedContext: false }),
+    ).resolves.toMatchObject({
+      type: 'resource_link',
+      uri: pathToFileURL(file).href,
+      name: 'a.pdf',
+    });
+  });
+
+  it('sends an image as an image, and other files as a link to the copy', async () => {
+    const image = write('p.png', Buffer.from([0x89, 0x50]));
+    await expect(
+      attachmentBlock(
+        { path: image, name: 'p.png', mimeType: 'image/png', kind: 'image' },
+        accepts,
+      ),
+    ).resolves.toEqual({ type: 'image', mimeType: 'image/png', data: 'iVA=' });
+    const docx = write('r.docx', Buffer.from([0x50, 0x4b, 0x03, 0x04]));
+    await expect(
+      attachmentBlock(
+        { path: docx, name: 'r.docx', mimeType: 'application/vnd.openxmlformats', kind: 'file' },
+        accepts,
+      ),
+    ).resolves.toEqual({
+      type: 'resource_link',
+      uri: pathToFileURL(docx).href,
+      name: 'r.docx',
+      mimeType: 'application/vnd.openxmlformats',
+    });
   });
 });

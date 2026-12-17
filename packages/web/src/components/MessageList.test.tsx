@@ -269,3 +269,161 @@ describe('MessageList file mentions', () => {
     expect(screen.queryByTestId('file-mention')).toBeNull();
   });
 });
+
+describe('MessageList sub-agents', () => {
+  const tool = (id: string, title: string, extra: object = {}) => ({
+    id,
+    title,
+    kind: 'read' as const,
+    status: 'completed' as const,
+    content: [],
+    locations: [],
+    ...extra,
+  });
+  const items = [
+    {
+      kind: 'tool' as const,
+      id: 'item-1',
+      toolCall: tool('call_t', 'Explore the server', { kind: 'other', startedAgentId: 'a' }),
+    },
+    {
+      kind: 'tool' as const,
+      id: 'item-2',
+      toolCall: tool('call_s', 'search_code_subagent', { kind: 'search', status: 'in_progress' }),
+    },
+    {
+      kind: 'subagent' as const,
+      id: 'item-3',
+      agentId: 'a',
+      seq: 6,
+      items: [
+        {
+          kind: 'tool' as const,
+          id: 'item-4',
+          toolCall: tool('r1', 'Viewing app.ts', { agentId: 'a' }),
+        },
+        { kind: 'agent' as const, id: 'item-5', text: 'The server keeps state.', messageId: 'ma' },
+      ],
+    },
+    {
+      kind: 'subagent' as const,
+      id: 'item-6',
+      agentId: 'call_s',
+      seq: 8,
+      items: [
+        {
+          kind: 'tool' as const,
+          id: 'item-7',
+          toolCall: tool('r2', 'Viewing state.ts', { status: 'in_progress', agentId: 'call_s' }),
+        },
+      ],
+    },
+  ];
+
+  it('shows each sub-agent as one card in place of the call that started it', () => {
+    render(<MessageList items={items} onAnswer={noop} turnActive />);
+    const cards = screen.getAllByTestId('subagent');
+    expect(cards).toHaveLength(2);
+    expect(cards[0]).toHaveTextContent('Explore the server');
+    expect(cards[1]).toHaveTextContent('search_code_subagent');
+    expect(cards[1]).toHaveAttribute('data-status', 'in_progress');
+    expect(screen.getAllByTestId('subagent-activity')[1]).toHaveTextContent('Viewing state.ts');
+    // Nothing a sub-agent did is shown in the main flow.
+    for (const el of screen.queryAllByTestId('tool-call')) {
+      expect(el.closest('[data-testid="subagent"]')).not.toBeNull();
+    }
+    for (const el of screen.queryAllByTestId('agent-message')) {
+      expect(el.closest('[data-testid="subagent"]')).not.toBeNull();
+    }
+  });
+
+  it('opens a card to show what the sub-agent did, in order', async () => {
+    render(<MessageList items={items} onAnswer={noop} turnActive={false} />);
+    const [card] = screen.getAllByTestId('subagent');
+    expect(card).toHaveAttribute('data-status', 'completed');
+    const header = card?.querySelector('button.tool-header');
+    expect(header).toHaveAttribute('aria-expanded', 'false');
+    if (header) await userEvent.click(header);
+    expect(header).toHaveAttribute('aria-expanded', 'true');
+    expect(card).toHaveTextContent('Viewing app.ts');
+    expect(card).toHaveTextContent('The server keeps state.');
+  });
+
+  it('shows a sub-agent whose call is unknown on its own', () => {
+    render(
+      <MessageList
+        items={[
+          {
+            kind: 'subagent',
+            id: 'item-1',
+            agentId: 'x',
+            seq: 3,
+            items: [{ kind: 'agent', id: 'item-2', text: 'Error: 400' }],
+          },
+        ]}
+        onAnswer={noop}
+      />,
+    );
+    const card = screen.getByTestId('subagent');
+    expect(card).toHaveTextContent('Sub-agent');
+    expect(card).toHaveAttribute('data-status', 'failed');
+  });
+});
+
+describe('MessageList activity line', () => {
+  const tool = (id: string, status: 'completed' | 'in_progress', command?: string) => ({
+    kind: 'tool' as const,
+    id,
+    toolCall: {
+      id,
+      title: `Tool ${id}`,
+      kind: 'execute' as const,
+      status,
+      content: [],
+      locations: [],
+      ...(command ? { command } : {}),
+    },
+  });
+  const pending = {
+    kind: 'permission' as const,
+    id: 'item-4',
+    requestId: 'r1',
+    request: {
+      toolCall: { id: 'x', title: 'npm test' },
+      options: [{ id: 'a', label: 'Allow', kind: 'allow_once' as const }],
+    },
+    status: 'pending' as const,
+    chosenOptionId: null,
+  };
+
+  it('folds actions in a row into one line that says what runs, and keeps a request in view', async () => {
+    render(
+      <MessageList
+        items={[
+          { kind: 'user', id: 'item-1', text: 'go' },
+          tool('item-2', 'completed'),
+          tool('item-3', 'in_progress', 'npm test'),
+          pending,
+        ]}
+        onAnswer={noop}
+        turnActive
+      />,
+    );
+    const line = screen.getByTestId('activity');
+    expect(line).toHaveAttribute('data-status', 'in_progress');
+    expect(screen.getByTestId('activity-label')).toHaveTextContent('2 tool calls');
+    expect(screen.getByTestId('activity-current')).toHaveTextContent('npm test');
+    // The request comes after the folded line, outside of it.
+    const request = screen.getByTestId('permission-request');
+    expect(line.contains(request)).toBe(false);
+    expect(line.compareDocumentPosition(request) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // The line already says the agent works.
+    expect(screen.queryByTestId('working')).toBeNull();
+
+    const header = line.querySelector('button.tool-header');
+    expect(header).toHaveAttribute('aria-expanded', 'false');
+    if (header) await userEvent.click(header);
+    expect(header).toHaveAttribute('aria-expanded', 'true');
+    expect(line.querySelectorAll('[data-testid="tool-call"]')).toHaveLength(2);
+  });
+});

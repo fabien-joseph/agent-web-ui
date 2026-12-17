@@ -1,5 +1,5 @@
 import http from 'node:http';
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -35,10 +35,23 @@ async function startApp(agentArgs: string[] = [MOCK_AGENT], options: Partial<App
     debug: false,
   };
   process.env.MOCK_AGENT_DELAY_MS = '0';
-  const app = createApp(config, { log: () => undefined, ...options });
+  const app = createApp(config, {
+    log: () => undefined,
+    uploadsParent: path.join(webRoot, 'uploads'),
+    ...options,
+  });
   apps.push(app);
   const port = await app.listen();
   return { app, port };
+}
+
+/** Polls until `done` holds (at most 5 s). */
+async function waitFor(done: () => boolean): Promise<void> {
+  const deadline = Date.now() + 5000;
+  while (!done()) {
+    if (Date.now() > deadline) throw new Error('timed out');
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
 }
 
 /** Opens a WebSocket and records every server message. */
@@ -301,6 +314,112 @@ describe('server (with the mock agent)', () => {
       },
     });
     second.ws.close();
+  });
+
+  it('passes on which sub-agent did what, and keeps them apart in the history', async () => {
+    const { port } = await startApp();
+    const first = connect(port);
+    const { conversationId } = await first.next('session_ready');
+    first.send({ type: 'prompt', text: 'subagents' });
+    await first.next('turn_end');
+    first.ws.close();
+
+    const second = connect(port, undefined, conversationId);
+    await second.next('session_ready');
+    await second.next('turn_end');
+    const events = second.messages.flatMap((m) => (m.type === 'agent_event' ? [m.event] : []));
+    const answers = events.filter((e) => e.type === 'message_chunk' && e.agentId !== undefined);
+    // Their chunks arrived interleaved; each answer is still whole.
+    expect(answers).toHaveLength(2);
+    expect(answers.map((e) => (e.type === 'message_chunk' ? e.text : ''))).toEqual(
+      expect.arrayContaining([
+        'The server keeps conversations in memory.',
+        'The chat state lives in a reducer.',
+      ]),
+    );
+    expect(
+      events.find((e) => e.type === 'tool_call_update' && e.toolCall.startedAgentId !== undefined),
+    ).toMatchObject({
+      toolCall: { startedAgentId: expect.stringMatching(/^mock-agent-/) as string },
+    });
+    expect(
+      events.filter((e) => e.type === 'tool_call' && e.toolCall.agentId !== undefined),
+    ).toHaveLength(2);
+    second.ws.close();
+  });
+
+  it('attaches uploaded files of any type to a message', async () => {
+    const uploadsParent = mkdtempSync(path.join(tmpdir(), 'uploads-'));
+    const { port } = await startApp([MOCK_AGENT], { uploadsParent });
+    const client = connect(port);
+    await client.next('session_ready');
+    const ids = {
+      md: '0b6b1a3e-7d5f-4e3a-9c1d-2f4e6a8b0c11',
+      pdf: '1c7c2b4f-8e6a-4f4b-8d2e-3a5f7b9c1d22',
+      zip: '2d8d3c5a-9f7b-4a5c-9e3f-4b6a8c0d2e33',
+    };
+    const upload = (uploadId: string, name: string, data: Buffer, mimeType = '') => {
+      client.send({ type: 'upload_file', uploadId, name, mimeType, data: data.toString('base64') });
+      return client.next('file_uploaded');
+    };
+    await expect(
+      upload(ids.md, 'notes.md', Buffer.from('# Notes\n'), 'text/markdown'),
+    ).resolves.toMatchObject({ attachment: { name: 'notes.md', kind: 'text', size: 8 } });
+    await expect(upload(ids.pdf, 'doc.pdf', Buffer.from('%PDF-1.4\n'))).resolves.toMatchObject({
+      attachment: { kind: 'pdf', mimeType: 'application/pdf' },
+    });
+    await expect(
+      upload(ids.zip, '../x.zip', Buffer.from([0x50, 0x4b, 0, 0])),
+    ).resolves.toMatchObject({ attachment: { name: 'x.zip', kind: 'file' } });
+
+    client.send({ type: 'prompt', text: 'read these', attachments: Object.values(ids) });
+    await expect(client.next('user_prompt')).resolves.toMatchObject({
+      text: 'read these',
+      attachments: [{ name: 'notes.md' }, { name: 'doc.pdf' }, { name: 'x.zip' }],
+    });
+    await client.next('turn_end');
+    const answer = client.messages
+      .flatMap((m) =>
+        m.type === 'agent_event' && m.event.type === 'message_chunk' ? [m.event.text] : [],
+      )
+      .join('');
+    expect(answer).toContain('I received 1 embedded file(s): doc.pdf (application/pdf).');
+    expect(answer).toContain('I read 1 attached text file(s): notes.md.');
+    expect(answer).toMatch(/I received 1 file link\(s\): x\.zip \(file:\/\/.*\/x\.zip\)/);
+    // Not what the user typed: the file contents.
+    expect(answer).toContain('You said: **read these**');
+
+    // An upload not sent goes away with its tab; sent ones stay with the conversation.
+    const unsent = '3e9e4d6b-0a8c-4b6d-8f4a-5c7b9d1e3f44';
+    await upload(unsent, 'later.txt', Buffer.from('later'));
+    const kept = readdirSync(uploadsParent).map((dir) => path.join(uploadsParent, dir))[0] ?? '';
+    expect(readdirSync(kept).sort()).toEqual([...Object.values(ids), unsent].sort());
+    client.ws.close();
+    await waitFor(() => !readdirSync(kept).includes(unsent));
+    expect(readdirSync(kept)).toHaveLength(3);
+  });
+
+  it('refuses a message whose attached file is unknown, and discards an upload', async () => {
+    const { port } = await startApp();
+    const client = connect(port);
+    await client.next('session_ready');
+    const id = '4f0f5e7c-1b9d-4c7e-9a5b-6d8c0e2f4a55';
+    client.send({ type: 'prompt', text: 'hi', attachments: [id] });
+    await expect(client.next('prompt_refused')).resolves.toMatchObject({
+      message: expect.stringContaining('no longer available') as string,
+    });
+    client.send({ type: 'upload_file', uploadId: id, name: 'a.txt', mimeType: '', data: 'YQ==' });
+    await client.next('file_uploaded');
+    client.send({ type: 'discard_upload', uploadId: id });
+    client.send({ type: 'prompt', text: 'hi', attachments: [id] });
+    await expect(client.next('prompt_refused')).resolves.toMatchObject({
+      message: expect.stringContaining('no longer available') as string,
+    });
+    client.send({ type: 'upload_file', uploadId: 'not-a-uuid', name: 'a', mimeType: '', data: '' });
+    await expect(client.next('request_error')).resolves.toMatchObject({
+      message: 'Invalid message',
+    });
+    client.ws.close();
   });
 
   it('starts a new conversation for an unknown id', async () => {

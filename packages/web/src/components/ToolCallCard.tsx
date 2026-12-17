@@ -2,6 +2,7 @@ import type { ToolCallContent } from '@agent-web-ui/shared';
 import type { ReactNode } from 'react';
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { Collapsible } from './Collapsible.tsx';
+import { STATUS_LABELS } from './toolStatus.ts';
 import { Tooltip } from './Tooltip.tsx';
 import {
   ChevronIcon,
@@ -100,14 +101,7 @@ export function KindIcon({ kind }: { kind: string | undefined }) {
   }
 }
 
-const STATUS_LABELS: Record<string, string> = {
-  pending: 'pending',
-  in_progress: 'running',
-  completed: 'done',
-  failed: 'failed',
-};
-
-function StatusIcon({ status }: { status: string | undefined }): ReactNode {
+export function StatusIcon({ status }: { status: string | undefined }): ReactNode {
   switch (status) {
     case 'pending':
     case 'in_progress':

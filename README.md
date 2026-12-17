@@ -31,6 +31,10 @@ but it works on any Linux or macOS machine.
 - Chat with streamed responses and Markdown rendering (code blocks, diffs); web links open in a new
   tab
 - Tool calls and the agent's reasoning shown as they happen; shell commands stream their output live
+- Sub-agents working in parallel (Copilot CLI) each get their own card, with their current step,
+  tool calls and answer, instead of mixing into the conversation
+- What the agent does between two messages (tool calls, sub-agents, thinking) folds into one line
+  that says what runs now; open it for the details. A permission request always stays in view
 - Several conversations at once, in a sidebar, each in its own working directory; a background
   conversation that finishes or needs a permission notifies you
 - Conversations survive a page reload (a turn keeps running and a permission request keeps waiting
@@ -38,8 +42,11 @@ but it works on any Linux or macOS machine.
   resumed from the History
 - Approve or reject each action the agent asks permission for; see what you allowed for the rest of
   the conversation ("Always allow"); stop a turn at any time, or send a message to redirect the agent
-- Attach images (paste, drop or pick), mention files with `@`, use the agent's slash commands with
-  completion, recall previous messages with ↑
+- Attach images and files of any type (paste, drop or pick; up to 10 files of 25 MB each): text
+  files go in the message, PDFs as content, other files as a link to a copy the agent opens with
+  its own tools
+- Mention files with `@`, use the agent's slash commands with completion, recall previous messages
+  with ↑
 - The agent's plan, context usage and model prices (Copilot CLI) are shown
 - Choose the agent's model, mode (e.g. Agent or Plan), reasoning effort and context size when the
   agent offers them. Settings that let the agent act without asking (such as Copilot's Autopilot or
@@ -174,6 +181,10 @@ Environment variables (command-line options take precedence):
 | `WEB_ROOT`              | `packages/web/dist`     | Directory of the built web UI                                          |
 | `EXTRA_ALLOWED_ORIGINS` | _(none)_                | Comma-separated extra origins allowed to open the WebSocket (dev only) |
 | `AGENT_WEB_UI_DEBUG`    | _(unset)_               | Set to `1` to log a summary of every ACP message (prefix `[acp]`)      |
+
+Attached files are kept while their conversation lasts, in
+`$XDG_CACHE_HOME/agent-web-ui/uploads` (default `~/.cache/agent-web-ui/uploads`), outside your
+projects.
 
 With `npm start`, options go after an extra `--`: `npm start -- --cwd ~/dev -- node path/to/agent.js`.
 

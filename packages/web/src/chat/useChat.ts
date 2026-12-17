@@ -1,5 +1,10 @@
 import { CONVERSATION_PARAM, WS_PATH } from '@agent-web-ui/shared';
-import type { ClientMessage, ImageAttachment, ServerMessage } from '@agent-web-ui/shared';
+import type {
+  ClientMessage,
+  FileAttachment,
+  ImageAttachment,
+  ServerMessage,
+} from '@agent-web-ui/shared';
 import { useCallback, useEffect, useReducer, useRef } from 'react';
 import { addRecentFolder } from './recentFolders.ts';
 import { chatReducer, initialChatState } from './state.ts';
@@ -7,7 +12,17 @@ import type { ChatState } from './state.ts';
 
 export interface UseChat {
   state: ChatState;
-  sendPrompt: (text: string, images?: ImageAttachment[], files?: string[]) => void;
+  /** `attachments`: ids of files uploaded with `uploadFile`. */
+  sendPrompt: (
+    text: string,
+    images?: ImageAttachment[],
+    files?: string[],
+    attachments?: string[],
+  ) => void;
+  /** Uploads a file (base64 content) to attach to a message; rejects with the reason it was refused. */
+  uploadFile: (name: string, mimeType: string, data: string) => Promise<FileAttachment>;
+  /** Forgets an uploaded file that will not be sent. */
+  discardUpload: (uploadId: string) => void;
   searchFiles: (query: string) => void;
   cancel: () => void;
   answerPermission: (requestId: string, optionId: string) => void;
@@ -55,6 +70,10 @@ function parseServerMessage(data: unknown): ServerMessage | null {
 export function useChat(): UseChat {
   const [state, dispatch] = useReducer(chatReducer, initialChatState);
   const socketRef = useRef<WebSocket | null>(null);
+  /** Uploads waiting for the server's answer. */
+  const uploadsRef = useRef(
+    new Map<string, { resolve: (a: FileAttachment) => void; reject: (e: Error) => void }>(),
+  );
 
   useEffect(() => {
     const scheme = location.protocol === 'https:' ? 'wss' : 'ws';
@@ -67,13 +86,25 @@ export function useChat(): UseChat {
     socket.onopen = () => {
       if (!disposed) dispatch({ type: 'connection', status: 'open' });
     };
+    const failUploads = () => {
+      for (const { reject } of uploadsRef.current.values()) reject(new Error('Disconnected'));
+      uploadsRef.current.clear();
+    };
     socket.onclose = () => {
+      failUploads();
       if (!disposed) dispatch({ type: 'connection', status: 'closed' });
     };
     socket.onmessage = (event: MessageEvent) => {
       if (disposed) return;
       const message = parseServerMessage(event.data);
       if (!message) return;
+      if (message.type === 'file_uploaded' || message.type === 'upload_error') {
+        const waiting = uploadsRef.current.get(message.uploadId);
+        uploadsRef.current.delete(message.uploadId);
+        if (message.type === 'file_uploaded') waiting?.resolve(message.attachment);
+        else waiting?.reject(new Error(message.message));
+        return;
+      }
       if (message.type === 'session_ready' && typeof message.conversationId === 'string') {
         storeConversation(message.conversationId);
         if (message.cwd) addRecentFolder(message.cwd);
@@ -82,6 +113,7 @@ export function useChat(): UseChat {
     };
     return () => {
       disposed = true;
+      failUploads();
       if (socketRef.current === socket) socketRef.current = null;
       socket.close();
     };
@@ -95,14 +127,38 @@ export function useChat(): UseChat {
   }, []);
 
   const sendPrompt = useCallback(
-    (text: string, images: ImageAttachment[] = [], files: string[] = []) => {
+    (
+      text: string,
+      images: ImageAttachment[] = [],
+      files: string[] = [],
+      attachments: string[] = [],
+    ) => {
       // The server echoes the prompt as `user_prompt`; the item is added then.
       send({
         type: 'prompt',
         text,
         ...(images.length > 0 ? { images } : {}),
         ...(files.length > 0 ? { files } : {}),
+        ...(attachments.length > 0 ? { attachments } : {}),
       });
+    },
+    [send],
+  );
+  const uploadFile = useCallback(
+    (name: string, mimeType: string, data: string) =>
+      new Promise<FileAttachment>((resolve, reject) => {
+        const uploadId = crypto.randomUUID();
+        uploadsRef.current.set(uploadId, { resolve, reject });
+        if (!send({ type: 'upload_file', uploadId, name, mimeType, data })) {
+          uploadsRef.current.delete(uploadId);
+          reject(new Error('Disconnected'));
+        }
+      }),
+    [send],
+  );
+  const discardUpload = useCallback(
+    (uploadId: string) => {
+      send({ type: 'discard_upload', uploadId });
     },
     [send],
   );
@@ -175,6 +231,8 @@ export function useChat(): UseChat {
   return {
     state,
     sendPrompt,
+    uploadFile,
+    discardUpload,
     searchFiles,
     cancel,
     answerPermission,

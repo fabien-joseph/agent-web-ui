@@ -231,6 +231,99 @@ describe('toAgentEvent', () => {
   });
 });
 
+describe('toAgentEvent with sub-agents (Copilot CLI 1.0.128)', () => {
+  const meta = (agentId: string) => ({ 'github.com/copilot': { agentId } });
+
+  it('keeps the sub-agent of message and thought chunks', () => {
+    expect(
+      toAgentEvent({
+        sessionUpdate: 'agent_message_chunk',
+        messageId: 'm1',
+        content: { type: 'text', text: 'hi' },
+        _meta: meta('call_1'),
+      }),
+    ).toEqual({ type: 'message_chunk', text: 'hi', messageId: 'm1', agentId: 'call_1' });
+    expect(
+      toAgentEvent({
+        sessionUpdate: 'agent_thought_chunk',
+        content: { type: 'text', text: 'hmm' },
+        _meta: meta('a-1'),
+      }),
+    ).toEqual({ type: 'thought_chunk', text: 'hmm', agentId: 'a-1' });
+  });
+
+  it('keeps the sub-agent of tool calls and their updates', () => {
+    expect(
+      toAgentEvent({
+        sessionUpdate: 'tool_call',
+        toolCallId: 't1',
+        title: 'Viewing a.ts',
+        kind: 'read',
+        _meta: meta('a-1'),
+      }),
+    ).toMatchObject({ toolCall: { id: 't1', agentId: 'a-1' } });
+    expect(
+      toAgentEvent({
+        sessionUpdate: 'tool_call_update',
+        toolCallId: 't1',
+        status: 'completed',
+        _meta: meta('a-1'),
+      }),
+    ).toEqual({
+      type: 'tool_call_update',
+      toolCall: { id: 't1', status: 'completed', agentId: 'a-1' },
+    });
+  });
+
+  it('ignores other or malformed _meta', () => {
+    expect(
+      toAgentEvent({
+        sessionUpdate: 'agent_message_chunk',
+        content: { type: 'text', text: 'x' },
+        _meta: { 'github.com/copilot': { agentId: 3 }, other: { agentId: 'no' } },
+      }),
+    ).toEqual({ type: 'message_chunk', text: 'x' });
+  });
+
+  it('notes the sub-agent a task call started, and only that', () => {
+    expect(
+      toAgentEvent({
+        sessionUpdate: 'tool_call_update',
+        toolCallId: 'call_task',
+        status: 'completed',
+        rawOutput: {
+          content:
+            "Agent started in background with agent_id: 5b0fcb37-3058-4754-b574-600c60932dec. You'll be notified when it completes.",
+        },
+      }),
+    ).toMatchObject({
+      toolCall: { id: 'call_task', startedAgentId: '5b0fcb37-3058-4754-b574-600c60932dec' },
+    });
+    // Sync mode: the answer comes at the end, with the agent's id.
+    expect(
+      toAgentEvent({
+        sessionUpdate: 'tool_call_update',
+        toolCallId: 'call_sync',
+        status: 'completed',
+        rawOutput: {
+          content: 'Agent response (agent_id: e5683e7d-5819-425d-9d96-a794a37c80f7):\n\ncoucou1',
+        },
+      }),
+    ).toMatchObject({
+      toolCall: { id: 'call_sync', startedAgentId: 'e5683e7d-5819-425d-9d96-a794a37c80f7' },
+    });
+    // read_agent also names an agent, but does not start one.
+    expect(
+      toAgentEvent({
+        sessionUpdate: 'tool_call_update',
+        toolCallId: 'call_read',
+        status: 'completed',
+        rawOutput: { content: 'Agent is idle (waiting for messages). agent_id: 5b0fcb37' },
+      }),
+    ).toEqual({ type: 'tool_call_update', toolCall: { id: 'call_read', status: 'completed' } });
+  });
+});
+
 describe('toToolKind', () => {
   it('maps known kinds and falls back to other', () => {
     expect(toToolKind('edit')).toBe('edit');

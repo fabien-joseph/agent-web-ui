@@ -1,5 +1,6 @@
 import type { SessionGrant } from '@agent-web-ui/shared';
 import type { ChatItem } from './state.ts';
+import { indexSubagents, type SubagentItem } from './subagents.ts';
 
 export interface ExportMeta {
   title: string | null;
@@ -72,6 +73,25 @@ function permissionBlock(item: Extract<ChatItem, { kind: 'permission' }>): strin
   return `> **Permission** ${title} — ${outcome}`;
 }
 
+/** Prefixes every line, keeping empty lines inside the quote. */
+function quote(text: string): string {
+  return text
+    .split('\n')
+    .map((line) => (line === '' ? '>' : `> ${line}`))
+    .join('\n');
+}
+
+/** A sub-agent's work, quoted under one heading, in its own order. */
+function subagentBlock(groups: readonly SubagentItem[], title: string): string {
+  const parts: string[] = [];
+  for (const item of groups.flatMap((g) => g.items)) {
+    if (item.kind === 'agent' && item.text.trim() !== '') parts.push(item.text.trim());
+    else if (item.kind === 'tool') parts.push(toolBlock(item));
+    else if (item.kind === 'permission') parts.push(permissionBlock(item));
+  }
+  return quote([`**Sub-agent** ${singleLine(title)}`, ...parts].join('\n\n'));
+}
+
 /** Renders the conversation as a Markdown document. */
 export function toMarkdown(items: readonly ChatItem[], meta: ExportMeta): string {
   const { date, time } = dateParts(meta.exportedAt);
@@ -88,6 +108,7 @@ export function toMarkdown(items: readonly ChatItem[], meta: ExportMeta): string
     blocks.push(`Always allowed: ${meta.grants.map((g) => singleLine(g.label)).join(', ')}`);
   }
 
+  const subagents = indexSubagents(items);
   let section: 'user' | 'agent' | null = null;
   const heading = (kind: 'user' | 'agent') => {
     if (section === kind) return;
@@ -102,6 +123,8 @@ export function toMarkdown(items: readonly ChatItem[], meta: ExportMeta): string
         heading('user');
         if (item.text.trim() !== '') blocks.push(item.text.trim());
         for (const image of item.images ?? []) blocks.push(`*[image: ${image.mimeType}]*`);
+        for (const file of item.attachments ?? [])
+          blocks.push(`*[file: ${singleLine(file.name)}]*`);
         section = null;
         break;
       }
@@ -112,9 +135,17 @@ export function toMarkdown(items: readonly ChatItem[], meta: ExportMeta): string
       case 'thought':
         break;
       // Done by the agent: under its heading, even before any text.
-      case 'tool':
+      case 'tool': {
         heading('agent');
-        blocks.push(toolBlock(item));
+        const groups = subagents.byParent.get(item.id);
+        blocks.push(groups ? subagentBlock(groups, item.toolCall.title) : toolBlock(item));
+        break;
+      }
+      case 'subagent':
+        // With the call that started it, if known.
+        if (subagents.parentOf.has(item.id)) break;
+        heading('agent');
+        blocks.push(subagentBlock([item], 'Sub-agent'));
         break;
       case 'permission':
         heading('agent');

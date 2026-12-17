@@ -1,8 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import {
   MAX_TITLE_LENGTH,
+  type AgentEvent,
   type ClientMessage,
   type ConversationSummary,
+  type FileAttachment,
   type ImageAttachment,
   type PermissionDecision,
   type PermissionRequest,
@@ -11,6 +13,7 @@ import {
   type SessionSetting,
 } from '@agent-web-ui/shared';
 import { resolveFileInside } from './files.js';
+import { attachmentOf, type UploadStore } from './uploads.js';
 import { offeredCommands, refusedCommand } from './slash-commands.js';
 import { SettingNotAllowedError, type AgentSession, type SessionHandlers } from './acp/index.js';
 
@@ -43,8 +46,30 @@ const SUMMARY_CHANGES = new Set<ServerMessage['type']>([
 
 const TITLE_LENGTH = 60;
 
-function titleOf(text: string, images: number): string {
+/** How far back a sub-agent's chunk looks for the rest of its message in the history. */
+const MERGE_LOOKBACK = 500;
+
+/** The sub-agent behind an event, if any. */
+function agentOf(event: AgentEvent): string | undefined {
+  switch (event.type) {
+    case 'message_chunk':
+    case 'thought_chunk':
+      return event.agentId;
+    case 'tool_call':
+    case 'tool_call_update':
+      return event.toolCall.agentId;
+    default:
+      return undefined;
+  }
+}
+
+function titleOf(
+  text: string,
+  images: number,
+  attachments: readonly FileAttachment[] = [],
+): string {
   const line = text.replace(/\s+/g, ' ').trim();
+  if (line === '' && images === 0 && attachments[0]) return attachments[0].name;
   if (line === '') return images > 1 ? `${String(images)} images` : 'Image';
   return line.length > TITLE_LENGTH ? `${line.slice(0, TITLE_LENGTH - 1)}…` : line;
 }
@@ -113,9 +138,14 @@ export class Conversation {
   };
 
   /** `decorate` adds information to the settings before they are sent (e.g. model prices). */
+  /** Files sent in this conversation: removed when it ends. */
+  private readonly attachmentIds: string[] = [];
+
   constructor(
     private readonly decorate: (settings: SessionSetting[]) => SessionSetting[] = (settings) =>
       settings,
+    /** Where the files attached to messages were uploaded. */
+    private readonly uploads?: UploadStore,
   ) {}
 
   /** Sends the settings again, e.g. once model prices are known. */
@@ -154,7 +184,7 @@ export class Conversation {
   private automaticTitle(): string | null {
     if (this.agentTitle) return this.agentTitle;
     const first = this.history.find((m) => m.type === 'user_prompt');
-    return first ? titleOf(first.text, first.images?.length ?? 0) : null;
+    return first ? titleOf(first.text, first.images?.length ?? 0, first.attachments) : null;
   }
 
   /**
@@ -258,9 +288,9 @@ export class Conversation {
       case 'prompt': {
         const number = ++this.promptCount;
         this.preparing++;
-        const { text, images = [], files = [] } = message;
+        const { text, images = [], files = [], attachments = [] } = message;
         this.promptQueue = this.promptQueue
-          .then(() => this.prompt(number, text, images, files))
+          .then(() => this.prompt(number, text, images, files, attachments))
           .catch(() => undefined)
           .finally(() => {
             this.preparing--;
@@ -319,6 +349,7 @@ export class Conversation {
     }
     this.view?.close(reason ?? 'This conversation was closed.');
     this.view = null;
+    void this.uploads?.remove(this.attachmentIds).catch(() => undefined);
   }
 
   /** Sends to the attached tab, if any, without recording. */
@@ -332,7 +363,8 @@ export class Conversation {
     if (SUMMARY_CHANGES.has(message.type)) {
       if (message.type === 'user_prompt' && !this.replaying) {
         this.lastActivity = Date.now();
-        if (!this.named) this.title ??= titleOf(message.text, message.images?.length ?? 0);
+        if (!this.named)
+          this.title ??= titleOf(message.text, message.images?.length ?? 0, message.attachments);
       }
       queueMicrotask(() => {
         this.onChange();
@@ -388,16 +420,33 @@ export class Conversation {
     }
     if (
       message.type === 'agent_event' &&
-      (message.event.type === 'message_chunk' || message.event.type === 'thought_chunk') &&
-      last?.type === 'agent_event' &&
-      last.event.type === message.event.type &&
-      last.event.messageId === message.event.messageId
+      (message.event.type === 'message_chunk' || message.event.type === 'thought_chunk')
     ) {
-      this.history[this.history.length - 1] = {
-        ...last,
-        event: { ...last.event, text: last.event.text + message.event.text },
-      };
-      return;
+      const { event } = message;
+      // A sub-agent's chunks arrive interleaved with other agents' updates:
+      // they join its own latest update when that is the same message.
+      const index =
+        event.agentId === undefined
+          ? this.history.length - 1
+          : this.history.findLastIndex(
+              (m, i) =>
+                i >= this.history.length - MERGE_LOOKBACK &&
+                m.type === 'agent_event' &&
+                agentOf(m.event) === event.agentId,
+            );
+      const previous = this.history[index];
+      if (
+        previous?.type === 'agent_event' &&
+        previous.event.type === event.type &&
+        previous.event.messageId === event.messageId &&
+        previous.event.agentId === event.agentId
+      ) {
+        this.history[index] = {
+          ...previous,
+          event: { ...previous.event, text: previous.event.text + event.text },
+        };
+        return;
+      }
     }
     this.history.push(message);
   }
@@ -407,6 +456,7 @@ export class Conversation {
     text: string,
     images: ImageAttachment[],
     files: string[],
+    attachmentIds: string[],
   ): Promise<void> {
     const session = this.session;
     if (!session || this.ended) {
@@ -422,6 +472,15 @@ export class Conversation {
       this.sendNow({ type: 'prompt_refused', message: 'This agent does not accept images' });
       return;
     }
+    const attachments = attachmentIds.map((id) => this.uploads?.get(id));
+    if (attachments.some((a) => a === undefined)) {
+      this.sendNow({
+        type: 'prompt_refused',
+        message: 'An attached file is no longer available: attach it again',
+      });
+      return;
+    }
+    const uploads = attachments.filter((a) => a !== undefined);
     const cwd = this.ready?.cwd ?? '';
     const resolved = await Promise.all(files.map((file) => resolveFileInside(cwd, file)));
     const missing = files.filter((_, i) => resolved[i] === null);
@@ -439,6 +498,10 @@ export class Conversation {
     // Sent during a turn, it redirects the agent: the running turn is
     // cancelled by the agent, and its pending permission requests refused.
     if (this.turnActive) this.dismissPermissions();
+    for (const upload of uploads) {
+      this.uploads?.claim(upload.id);
+      this.attachmentIds.push(upload.id);
+    }
     this.lastPrompt = number;
     this.turnActive = true;
     this.emit({
@@ -446,9 +509,10 @@ export class Conversation {
       text,
       ...(images.length > 0 ? { images } : {}),
       ...(files.length > 0 ? { files } : {}),
+      ...(uploads.length > 0 ? { attachments: uploads.map(attachmentOf) } : {}),
     });
     const links = files.map((name, i) => ({ path: resolved[i] ?? '', name }));
-    session.prompt(text, images, links).then(
+    session.prompt(text, images, links, uploads).then(
       (stopReason) => {
         if (number !== this.lastPrompt) return;
         this.turnActive = false;

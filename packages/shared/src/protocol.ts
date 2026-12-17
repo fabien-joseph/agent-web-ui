@@ -10,6 +10,7 @@
 import type {
   AgentEvent,
   ConversationSummary,
+  FileAttachment,
   ImageAttachment,
   PastSession,
   PermissionRequest,
@@ -32,7 +33,22 @@ export type ClientMessage =
    * `files`: paths relative to the conversation's directory, mentioned with
    * `@` in the text; the agent gets a link to each.
    */
-  | { type: 'prompt'; text: string; images?: ImageAttachment[]; files?: string[] }
+  /** `attachments`: ids of files uploaded with `upload_file` (answered with `file_uploaded`). */
+  | {
+      type: 'prompt';
+      text: string;
+      images?: ImageAttachment[];
+      files?: string[];
+      attachments?: string[];
+    }
+  /**
+   * Uploads a file to attach to a message: `uploadId` is a UUID chosen by the
+   * browser, `data` the content in base64. Answered with `file_uploaded` or
+   * `upload_error`. Files are uploaded one by one, as soon as they are added.
+   */
+  | { type: 'upload_file'; uploadId: string; name: string; mimeType: string; data: string }
+  /** Forgets an upload that will not be sent (removed from the message). */
+  | { type: 'discard_upload'; uploadId: string }
   /** Searches the conversation's files, for `@` mentions (answer: `files`). */
   | { type: 'search_files'; query: string }
   | { type: 'cancel' }
@@ -80,7 +96,17 @@ export type ServerMessage =
       capabilities: { images: boolean };
     }
   /** The user's message, echoed so that every view of the conversation shows it. */
-  | { type: 'user_prompt'; text: string; images?: ImageAttachment[]; files?: string[] }
+  | {
+      type: 'user_prompt';
+      text: string;
+      images?: ImageAttachment[];
+      files?: string[];
+      attachments?: FileAttachment[];
+    }
+  /** Answer to `upload_file`: the file is ready to be attached. */
+  | { type: 'file_uploaded'; uploadId: string; attachment: FileAttachment }
+  /** Answer to `upload_file`: the file was refused (too large, unreadable…). */
+  | { type: 'upload_error'; uploadId: string; message: string }
   /**
    * What the user allowed with "Always allow" in this conversation (the
    * whole list each time). Grants made before a session was resumed are not

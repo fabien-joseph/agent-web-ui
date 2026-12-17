@@ -1,5 +1,7 @@
 import {
   IMAGE_MIME_TYPES,
+  MAX_ATTACHMENT_BYTES,
+  MAX_ATTACHMENTS_PER_PROMPT,
   MAX_IMAGE_BYTES,
   MAX_FILES_PER_PROMPT,
   MAX_IMAGES_PER_PROMPT,
@@ -12,12 +14,22 @@ const MAX_PROMPT_LENGTH = 200_000;
 /** Base64 length of the largest image. */
 const MAX_IMAGE_BASE64 = Math.ceil(MAX_IMAGE_BYTES / 3) * 4;
 
+/** Base64 length of the largest attached file. */
+const MAX_ATTACHMENT_BASE64 = Math.ceil(MAX_ATTACHMENT_BYTES / 3) * 4;
+
 /**
- * Largest WebSocket message: a full prompt with every image, plus margin.
- * Images make it large; the server only listens on 127.0.0.1.
+ * Largest WebSocket message: a full prompt with every image, or one uploaded
+ * file, plus margin. Images and files make it large; the server only listens
+ * on 127.0.0.1.
  */
 export const MAX_CLIENT_MESSAGE_BYTES =
-  MAX_IMAGES_PER_PROMPT * MAX_IMAGE_BASE64 + MAX_PROMPT_LENGTH * 4 + 64 * 1024;
+  Math.max(
+    MAX_IMAGES_PER_PROMPT * MAX_IMAGE_BASE64 + MAX_PROMPT_LENGTH * 4,
+    MAX_ATTACHMENT_BASE64,
+  ) +
+  64 * 1024;
+
+const uploadId = z.uuid();
 
 const imageSchema = z.object({
   mimeType: z.enum(IMAGE_MIME_TYPES),
@@ -34,12 +46,27 @@ const promptSchema = z
     text: z.string().max(MAX_PROMPT_LENGTH),
     images: z.array(imageSchema).max(MAX_IMAGES_PER_PROMPT).optional(),
     files: z.array(z.string().min(1).max(4096)).max(MAX_FILES_PER_PROMPT).optional(),
+    attachments: z.array(uploadId).max(MAX_ATTACHMENTS_PER_PROMPT).optional(),
   })
-  .refine((m) => m.text.trim() !== '' || (m.images?.length ?? 0) > 0, 'Empty prompt');
+  .refine(
+    (m) => m.text.trim() !== '' || (m.images?.length ?? 0) > 0 || (m.attachments?.length ?? 0) > 0,
+    'Empty prompt',
+  );
 
 const clientMessageSchema = z.discriminatedUnion('type', [
   promptSchema,
   z.object({ type: z.literal('cancel') }),
+  z.object({
+    type: z.literal('upload_file'),
+    uploadId,
+    name: z.string().min(1).max(255),
+    mimeType: z.string().max(255),
+    data: z
+      .string()
+      .max(MAX_ATTACHMENT_BASE64)
+      .regex(/^[A-Za-z0-9+/]*={0,2}$/, 'Invalid base64'),
+  }),
+  z.object({ type: z.literal('discard_upload'), uploadId }),
   z.object({ type: z.literal('new_conversation'), cwd: z.string().min(1).max(4096).optional() }),
   z.object({ type: z.literal('list_past_sessions') }),
   z.object({

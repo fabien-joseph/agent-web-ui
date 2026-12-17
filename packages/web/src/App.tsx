@@ -18,6 +18,8 @@ export function App() {
   const {
     state,
     sendPrompt,
+    uploadFile,
+    discardUpload,
     searchFiles,
     cancel,
     answerPermission,
@@ -75,9 +77,14 @@ export function App() {
     newConversation(path);
   };
   useAttention(state);
-  const onSend = (text: string, images: ImageAttachment[], files: string[] = []) => {
+  const onSend = (
+    text: string,
+    images: ImageAttachment[],
+    files: string[] = [],
+    attachments: string[] = [],
+  ) => {
     requestNotificationPermission();
-    sendPrompt(text, images, files);
+    sendPrompt(text, images, files, attachments);
   };
   const exportConversation = () => {
     const now = new Date();
@@ -217,6 +224,8 @@ export function App() {
                 promptRefusals={state.promptRefusedCount}
                 conversationShown={state.readyCount}
                 imagesSupported={session?.imagesSupported ?? false}
+                uploadFile={uploadFile}
+                discardUpload={discardUpload}
                 toolbar={
                   <>
                     <Tooltip content="New conversation">

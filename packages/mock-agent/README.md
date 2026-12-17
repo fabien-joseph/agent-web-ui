@@ -14,17 +14,18 @@ Like Copilot CLI in stdio mode, it exits when stdin closes. Logs go to stderr on
 
 The scenario is chosen by the **first word** of the prompt:
 
-| First word   | Behavior                                                                                                |
-| ------------ | ------------------------------------------------------------------------------------------------------- |
-| _(anything)_ | Streams a Markdown answer with a code block and a diff; first lists the attached images                 |
-| `permission` | Reports an `edit` tool call with a diff, asks permission, then completes or fails it                    |
-| `error`      | Fails the prompt with a JSON-RPC internal error                                                         |
-| `crash`      | Exits the process with code 1                                                                           |
-| `slow`       | Streams a chunk every 50 ms for a long time; use it to test `session/cancel`                            |
-| `settings`   | Reports the current mode and model                                                                      |
-| `plan`       | Switches itself to Plan mode, like a `/plan` command                                                    |
-| `todo`       | Works through a three-step plan, sending a `plan` update after each step                                |
-| `run`        | Asks to run `npm` (not again once always allowed), then streams growing output; `run fail` exits with 1 |
+| First word   | Behavior                                                                                                                     |
+| ------------ | ---------------------------------------------------------------------------------------------------------------------------- |
+| _(anything)_ | Streams a Markdown answer with a code block and a diff; first lists the attached images                                      |
+| `permission` | Reports an `edit` tool call with a diff, asks permission, then completes or fails it                                         |
+| `error`      | Fails the prompt with a JSON-RPC internal error                                                                              |
+| `crash`      | Exits the process with code 1                                                                                                |
+| `slow`       | Streams a chunk every 50 ms for a long time; use it to test `session/cancel`                                                 |
+| `settings`   | Reports the current mode and model                                                                                           |
+| `plan`       | Switches itself to Plan mode, like a `/plan` command                                                                         |
+| `todo`       | Works through a three-step plan, sending a `plan` update after each step                                                     |
+| `run`        | Asks to run `npm` (not again once always allowed), then streams growing output; `run fail` exits with 1                      |
+| `subagents`  | Two sub-agents work in parallel like Copilot CLI (`_meta["github.com/copilot"].agentId`): interleaved tool calls and answers |
 
 ## Prompt during a turn
 
@@ -35,6 +36,14 @@ Like Copilot CLI, a `session/prompt` sent while a turn runs cancels that turn
 
 A prompt's `resource_link` blocks (files mentioned with `@`) are listed at the
 start of the answer: `I received N file link(s): name (uri); ...`.
+
+## Attached files
+
+Embedded `resource` blocks (PDFs attached by the user) are listed as
+`I received N embedded file(s): name (mimeType); ...`, and text files attached in
+the message (`<attached_file name="…">` text blocks) as
+`I read N attached text file(s): name; ...`; they do not count as what the user said.
+The mock advertises `promptCapabilities.embeddedContext`.
 
 ## Past sessions
 

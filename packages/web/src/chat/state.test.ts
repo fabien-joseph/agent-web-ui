@@ -606,3 +606,126 @@ describe('past sessions', () => {
     expect(state).toBe(initialChatState);
   });
 });
+
+describe('chatReducer with sub-agents', () => {
+  const subChunk = (agentId: string, messageId: string, text: string): ChatAction =>
+    server({ type: 'agent_event', event: { type: 'message_chunk', text, messageId, agentId } });
+  const subTool = (agentId: string, id: string): ChatAction =>
+    server({
+      type: 'agent_event',
+      event: {
+        type: 'tool_call',
+        toolCall: { ...tool, id, title: `Read ${id}`, kind: 'read', agentId },
+      },
+    });
+
+  it('keeps interleaved chunks of parallel sub-agents apart', () => {
+    const s = run([
+      server({ type: 'user_prompt', text: 'go' }),
+      subChunk('a', 'ma', 'The server '),
+      subChunk('b', 'mb', 'The chat '),
+      subChunk('a', 'ma', 'keeps state.'),
+      subChunk('b', 'mb', 'uses a reducer.'),
+    ]);
+    expect(s.items).toMatchObject([
+      { kind: 'user' },
+      {
+        kind: 'subagent',
+        agentId: 'a',
+        items: [{ kind: 'agent', text: 'The server keeps state.' }],
+      },
+      {
+        kind: 'subagent',
+        agentId: 'b',
+        items: [{ kind: 'agent', text: 'The chat uses a reducer.' }],
+      },
+    ]);
+    // Ids stay unique across groups.
+    const ids = s.items.flatMap((i) =>
+      i.kind === 'subagent' ? [i.id, ...i.items.map((x) => x.id)] : [i.id],
+    );
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it('continues the main message across sub-agent updates', () => {
+    const s = run([
+      server({
+        type: 'agent_event',
+        event: { type: 'message_chunk', text: 'Waiting ', messageId: 'm' },
+      }),
+      subTool('a', 'r1'),
+      server({
+        type: 'agent_event',
+        event: { type: 'message_chunk', text: 'for them.', messageId: 'm' },
+      }),
+    ]);
+    expect(s.items).toMatchObject([
+      { kind: 'agent', text: 'Waiting for them.' },
+      { kind: 'subagent', agentId: 'a', items: [{ kind: 'tool', toolCall: { id: 'r1' } }] },
+    ]);
+  });
+
+  it('updates a sub-agent tool call in its group, and creates an unknown one there', () => {
+    const s = run([
+      subTool('a', 'r1'),
+      server({
+        type: 'agent_event',
+        event: {
+          type: 'tool_call_update',
+          toolCall: { id: 'r1', status: 'completed', agentId: 'a' },
+        },
+      }),
+      server({
+        type: 'agent_event',
+        event: {
+          type: 'tool_call_update',
+          toolCall: { id: 'r2', status: 'in_progress', agentId: 'a' },
+        },
+      }),
+    ]);
+    expect(s.items).toHaveLength(1);
+    expect(s.items[0]).toMatchObject({
+      kind: 'subagent',
+      items: [
+        { kind: 'tool', toolCall: { id: 'r1', status: 'completed' } },
+        { kind: 'tool', toolCall: { id: 'r2', status: 'in_progress' } },
+      ],
+    });
+  });
+
+  it('marks sub-agent tool calls interrupted when the turn ends', () => {
+    const s = run([subTool('a', 'r1'), server({ type: 'turn_end', stopReason: 'cancelled' })]);
+    expect(s.items[0]).toMatchObject({
+      kind: 'subagent',
+      items: [{ kind: 'tool', interrupted: 'cancelled' }],
+    });
+  });
+
+  it('records when a sub-agent was last updated', () => {
+    const s = run([subChunk('a', 'ma', 'x'), chunk('main'), subChunk('a', 'ma', 'y')]);
+    const group = s.items.find((i) => i.kind === 'subagent');
+    expect(group?.kind === 'subagent' ? group.seq : null).toBe(s.nextId);
+  });
+});
+
+describe('chatReducer with attached files', () => {
+  it('keeps the files of a message, and ignores upload answers', () => {
+    const attachments = [
+      { id: 'u1', name: 'a.pdf', mimeType: 'application/pdf', size: 3, kind: 'pdf' as const },
+    ];
+    const s = run([
+      server({ type: 'user_prompt', text: 'read', attachments }),
+      server({ type: 'user_prompt', text: 'plain', attachments: [] }),
+      server({
+        type: 'file_uploaded',
+        uploadId: 'u2',
+        attachment: { ...attachments[0], id: 'u2' } as never,
+      }),
+    ]);
+    expect(s.items).toMatchObject([
+      { kind: 'user', attachments },
+      { kind: 'user', text: 'plain' },
+    ]);
+    expect(s.items[1]).not.toHaveProperty('attachments');
+  });
+});

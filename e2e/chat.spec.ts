@@ -56,11 +56,16 @@ test('approves a file edit', async ({ page }) => {
   await request.getByRole('button', { name: 'Allow', exact: true }).click();
 
   await expect(request).toContainText('Answered: Allow');
+  await expect(page.getByTestId('agent-message').last()).toContainText('src/example.ts updated');
+  // Answered, the request joins the tool call on one folded activity line.
+  const activity = page.getByTestId('activity');
+  await expect(activity).toHaveCount(1);
+  await expect(activity.getByTestId('activity-label')).toHaveText('1 tool call');
+  await activity.getByRole('button', { expanded: false }).first().click();
   // Collapsed to one summary line: no option buttons left, details on demand.
   await expect(request.getByRole('button', { name: 'Allow', exact: true })).toHaveCount(0);
   await expect(request.getByRole('button', { expanded: false })).toHaveCount(1);
-  await expect(page.getByTestId('agent-message').last()).toContainText('src/example.ts updated');
-  await expect(page.getByTestId('tool-call')).toHaveAttribute('data-status', 'completed');
+  await expect(page.getByTestId('tool-call').last()).toHaveAttribute('data-status', 'completed');
 });
 
 test('rejects a file edit', async ({ page }) => {
@@ -358,7 +363,7 @@ const TINY_PNG =
 
 test('shows the attach button', async ({ page }) => {
   await openChat(page);
-  await expect(page.getByRole('button', { name: 'Attach images' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Attach files' })).toBeVisible();
 });
 
 test('sends an image the agent receives, and replays it after a reload', async ({ page }) => {
@@ -659,4 +664,73 @@ test('renames a conversation, and clearing the name restores the automatic title
   await li.getByTestId('rename-input').press('Enter');
   await expect(page.getByTestId('conversation-item').filter({ hasText: word })).toBeVisible();
   await expect(page.getByTestId('conversation-item').filter({ hasText: 'My task' })).toHaveCount(0);
+});
+
+test('groups what each sub-agent does in its own card', async ({ page }) => {
+  await openChat(page);
+  await send(page, 'subagents');
+  await expect(page.getByTestId('status')).toHaveText('Ready');
+
+  // Both sub-agents fold into one activity line between the agent's messages.
+  const activity = page.getByTestId('activity');
+  await expect(activity).toHaveCount(1);
+  await expect(activity).toHaveAttribute('data-status', 'completed');
+  await expect(activity.getByTestId('activity-label')).toHaveText('2 sub-agents');
+  await activity.getByRole('button', { expanded: false }).first().click();
+
+  const cards = page.getByTestId('subagent');
+  await expect(cards).toHaveCount(2);
+  await expect(cards.nth(0)).toContainText('Explore the server');
+  await expect(cards.nth(1)).toContainText('search_code_subagent');
+  for (const card of [cards.nth(0), cards.nth(1)]) {
+    await expect(card).toHaveAttribute('data-status', 'completed');
+    await expect(card.getByTestId('subagent-activity')).toHaveText('1 tool call');
+  }
+  // The main agent's messages stay whole and apart from the sub-agents' answers.
+  await expect(page.locator('.messages > [data-testid="agent-message"]')).toHaveText([
+    /I will ask two sub-agents\./,
+    /Both sub-agents are done\./,
+  ]);
+
+  await cards.nth(0).getByRole('button', { expanded: false }).click();
+  await expect(cards.nth(0)).toContainText('Viewing packages/server/src/app.ts');
+  await expect(cards.nth(0).getByTestId('agent-message')).toContainText(
+    'The server keeps conversations in memory.',
+  );
+  await expect(cards.nth(0)).not.toContainText('reducer');
+
+  await page.reload();
+  await expect(page.getByTestId('subagent')).toHaveCount(2);
+  await expect(page.getByTestId('subagent').nth(1)).toContainText('search_code_subagent');
+});
+
+test('attaches files of any type for the agent to read', async ({ page }) => {
+  await openChat(page);
+  await expect(page.getByRole('button', { name: 'Attach files' })).toBeVisible();
+  await page.getByTestId('attach-input').setInputFiles([
+    { name: 'notes.md', mimeType: 'text/markdown', buffer: Buffer.from('# The word is PAPAYA\n') },
+    { name: 'report.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n%%EOF\n') },
+    { name: 'data.zip', mimeType: 'application/zip', buffer: Buffer.from([0x50, 0x4b, 3, 4, 0]) },
+  ]);
+  const chips = page.getByTestId('file-attachment');
+  await expect(chips).toHaveCount(3);
+  for (const chip of await chips.all()) await expect(chip).toHaveAttribute('data-status', 'ready');
+  await send(page, 'read them');
+
+  await expect(page.getByTestId('user-attachment')).toHaveText([
+    /notes\.md/,
+    /report\.pdf/,
+    /data\.zip/,
+  ]);
+  const answer = page.getByTestId('agent-message');
+  await expect(answer).toContainText(
+    'I received 1 embedded file(s): report.pdf (application/pdf).',
+  );
+  await expect(answer).toContainText('I read 1 attached text file(s): notes.md.');
+  await expect(answer).toContainText('I received 1 file link(s): data.zip');
+  await expect(answer.locator('strong').first()).toHaveText('read them');
+  await expect(chips).toHaveCount(0);
+
+  await page.reload();
+  await expect(page.getByTestId('user-attachment')).toHaveCount(3);
 });

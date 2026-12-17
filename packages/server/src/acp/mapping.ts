@@ -59,7 +59,37 @@ export function toToolCall(toolCall: acp.ToolCall): ToolCall {
     content: toToolCallContent(toolCall.content ?? []),
     locations: (toolCall.locations ?? []).map((location) => location.path),
     ...commandOf(toolCall.rawInput),
+    ...agentIdOf(toolCall),
+    ...startedAgentOf(toolCall.rawOutput),
   };
+}
+
+/**
+ * The sub-agent behind an update. Copilot CLI (1.0.128) marks everything a
+ * sub-agent does with `_meta["github.com/copilot"].agentId`: the id of the
+ * tool call that runs it (e.g. `search_code_subagent`), or the id its `task`
+ * tool reported. Updates from the main agent have none.
+ */
+function agentIdOf(update: { _meta?: Record<string, unknown> | null }): { agentId?: string } {
+  const copilot = update._meta?.['github.com/copilot'];
+  if (typeof copilot !== 'object' || copilot === null || !('agentId' in copilot)) return {};
+  const agentId: unknown = copilot.agentId;
+  return typeof agentId === 'string' && agentId !== '' ? { agentId } : {};
+}
+
+/**
+ * The sub-agent named by Copilot's `task` tool output: at once in background
+ * mode ("Agent started in background with agent_id: <id>. …"), or at the end
+ * in sync mode ("Agent response (agent_id: <id>):\n\n<its answer>").
+ */
+const AGENT_STARTED =
+  /^Agent (?:started in background with agent_id: |response \(agent_id: )([\w-]+)/;
+
+function startedAgentOf(rawOutput: unknown): { startedAgentId?: string } {
+  if (typeof rawOutput !== 'object' || rawOutput === null || !('content' in rawOutput)) return {};
+  const content: unknown = rawOutput.content;
+  const match = typeof content === 'string' ? AGENT_STARTED.exec(content) : null;
+  return match?.[1] ? { startedAgentId: match[1] } : {};
 }
 
 /** The command line in a tool's raw input (`{ command: string }`), if any. */
@@ -78,6 +108,10 @@ export function toToolCallPatch(update: acp.ToolCallUpdate): ToolCallPatch {
   if (update.locations != null) patch.locations = update.locations.map((l) => l.path);
   const { command } = commandOf(update.rawInput);
   if (command !== undefined) patch.command = command;
+  const { agentId } = agentIdOf(update);
+  if (agentId !== undefined) patch.agentId = agentId;
+  const { startedAgentId } = startedAgentOf(update.rawOutput);
+  if (startedAgentId !== undefined) patch.startedAgentId = startedAgentId;
   return patch;
 }
 
@@ -86,7 +120,12 @@ export function toAgentEvent(update: acp.SessionUpdate): AgentEvent | null {
   switch (update.sessionUpdate) {
     case 'agent_message_chunk':
       return update.content.type === 'text'
-        ? { type: 'message_chunk', text: update.content.text, ...messageIdOf(update) }
+        ? {
+            type: 'message_chunk',
+            text: update.content.text,
+            ...messageIdOf(update),
+            ...agentIdOf(update),
+          }
         : null;
     case 'user_message_chunk':
       if (update.content.type === 'text') {
@@ -100,7 +139,12 @@ export function toAgentEvent(update: acp.SessionUpdate): AgentEvent | null {
         : null;
     case 'agent_thought_chunk':
       return update.content.type === 'text'
-        ? { type: 'thought_chunk', text: update.content.text, ...messageIdOf(update) }
+        ? {
+            type: 'thought_chunk',
+            text: update.content.text,
+            ...messageIdOf(update),
+            ...agentIdOf(update),
+          }
         : null;
     case 'tool_call':
       return { type: 'tool_call', toolCall: toToolCall(update) };

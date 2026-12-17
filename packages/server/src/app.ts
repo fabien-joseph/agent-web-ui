@@ -4,6 +4,7 @@ import {
   CONVERSATION_PARAM,
   PROTOCOL_VERSION,
   WS_PATH,
+  type ClientMessage,
   type PastSession,
   type ServerMessage,
 } from '@agent-web-ui/shared';
@@ -21,6 +22,7 @@ import {
 import { expandPath, listDirectories, resolveDirectory } from './directories.js';
 import { listFiles, searchFiles } from './files.js';
 import { createStaticHandler } from './static-files.js';
+import { UploadStore } from './uploads.js';
 import { MAX_CLIENT_MESSAGE_BYTES, parseClientMessage } from './ws/client-message.js';
 import { isAllowedHost, isAllowedOrigin } from './ws/request-guard.js';
 
@@ -46,6 +48,8 @@ export interface AppOptions {
   loadModelPrices?: (() => Promise<ModelPrices>) | null;
   /** Most conversations kept (default 20); the oldest idle hidden ones are ended. */
   maxConversations?: number;
+  /** Folder under which this server keeps uploaded files (default: the user's cache). */
+  uploadsParent?: string;
 }
 
 export function createApp(config: Config, options: AppOptions = {}): App {
@@ -70,6 +74,7 @@ export function createApp(config: Config, options: AppOptions = {}): App {
     },
   });
   const serveStatic = createStaticHandler(config.webRoot);
+  const uploads = UploadStore.create(options.uploadsParent);
   const server = createServer();
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_CLIENT_MESSAGE_BYTES });
 
@@ -129,7 +134,7 @@ export function createApp(config: Config, options: AppOptions = {}): App {
   /** Starts a new agent session; the agent process is started if needed. */
   async function startConversation(cwd: string, past?: PastSession): Promise<Conversation> {
     const agent = await agents.get();
-    const conversation = new Conversation(decorateSettings);
+    const conversation = new Conversation(decorateSettings, uploads);
     let session: AgentSession;
     if (past) {
       conversation.prepareResume(past);
@@ -414,10 +419,37 @@ export function createApp(config: Config, options: AppOptions = {}): App {
       }
     };
 
+    /** Files this tab uploaded: those not sent are removed when it goes away. */
+    const uploaded = new Set<string>();
+    const upload = async (message: Extract<ClientMessage, { type: 'upload_file' }>) => {
+      const { uploadId, name, mimeType } = message;
+      try {
+        const attachment = await uploads.save(
+          uploadId,
+          name,
+          mimeType,
+          Buffer.from(message.data, 'base64'),
+        );
+        if (closed) {
+          await uploads.remove([uploadId], true);
+          return;
+        }
+        uploaded.add(uploadId);
+        send({ type: 'file_uploaded', uploadId, attachment });
+      } catch (error) {
+        send({
+          type: 'upload_error',
+          uploadId,
+          message: error instanceof Error ? error.message : String(error),
+        });
+      }
+    };
+
     listeners.add(send);
     ws.on('close', () => {
       closed = true;
       listeners.delete(send);
+      void uploads.remove(uploaded, true).catch(() => undefined);
       // The conversation goes on without the tab, ready to be resumed.
       conversation?.detach(view);
     });
@@ -439,9 +471,17 @@ export function createApp(config: Config, options: AppOptions = {}): App {
         message.type !== 'list_directories' &&
         message.type !== 'list_past_sessions' &&
         message.type !== 'rename_conversation' &&
-        message.type !== 'search_files'
+        message.type !== 'search_files' &&
+        message.type !== 'upload_file' &&
+        message.type !== 'discard_upload'
       ) {
         refuse('The session is not ready yet', message.type === 'prompt');
+      } else if (message.type === 'upload_file') {
+        void upload(message);
+      } else if (message.type === 'discard_upload') {
+        if (uploaded.delete(message.uploadId)) {
+          void uploads.remove([message.uploadId], true).catch(() => undefined);
+        }
       } else if (message.type === 'search_files') {
         void sendFiles(message.query);
       } else if (message.type === 'list_past_sessions') {
@@ -498,6 +538,7 @@ export function createApp(config: Config, options: AppOptions = {}): App {
         server.listen(config.port, config.host, () => {
           server.off('error', reject);
           resolve(port());
+          void uploads.pruneStale().catch(() => undefined);
           loadModelPrices?.()
             .then((prices) => {
               modelPrices = prices;
@@ -520,6 +561,7 @@ export function createApp(config: Config, options: AppOptions = {}): App {
         server.closeAllConnections();
       });
       await agents.stop();
+      await uploads.close().catch(() => undefined);
     },
   };
 }

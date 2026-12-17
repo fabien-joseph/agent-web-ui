@@ -1,5 +1,6 @@
 import type {
   ConversationSummary,
+  FileAttachment,
   ImageAttachment,
   PastSession,
   PermissionRequest,
@@ -19,7 +20,14 @@ export type ConnectionStatus = 'connecting' | 'open' | 'closed';
 export type PermissionStatus = 'pending' | 'answered' | 'dismissed';
 
 export type ChatItem =
-  | { kind: 'user'; id: string; text: string; images?: ImageAttachment[]; files?: string[] }
+  | {
+      kind: 'user';
+      id: string;
+      text: string;
+      images?: ImageAttachment[];
+      files?: string[];
+      attachments?: FileAttachment[];
+    }
   | { kind: 'agent'; id: string; text: string; messageId?: string }
   | { kind: 'thought'; id: string; text: string; messageId?: string }
   | {
@@ -37,7 +45,20 @@ export type ChatItem =
       status: PermissionStatus;
       chosenOptionId: string | null;
     }
-  | { kind: 'notice'; id: string; level: 'info' | 'error'; text: string };
+  | { kind: 'notice'; id: string; level: 'info' | 'error'; text: string }
+  /**
+   * Everything one sub-agent did (messages, thoughts, tool calls), in order.
+   * Sub-agents run in parallel: grouping keeps their interleaved updates
+   * apart. Shown in place of the tool call that started it, if known.
+   */
+  | {
+      kind: 'subagent';
+      id: string;
+      agentId: string;
+      items: ChatItem[];
+      /** `nextId` after its latest update: items numbered from it came later. */
+      seq: number;
+    };
 
 export interface SessionInfo {
   agent: { name: string; version: string } | null;
@@ -141,28 +162,72 @@ const STOP_NOTICES: Record<StopReason, string | null> = {
   max_turn_requests: 'Stopped: maximum number of model requests reached',
 };
 
+/** A list of items and the counter that numbers new ones. */
+interface ItemList {
+  items: ChatItem[];
+  nextId: number;
+}
+
+function pushItem(list: ItemList, build: (id: string) => ChatItem): ItemList {
+  const id = `item-${String(list.nextId)}`;
+  return { items: [...list.items, build(id)], nextId: list.nextId + 1 };
+}
+
+/** The number in an item id (`item-12` → 12): items are numbered in order. */
+export function itemNumber(item: ChatItem): number {
+  return Number(item.id.slice('item-'.length));
+}
+
 function push(state: ChatState, build: (id: string) => ChatItem): ChatState {
-  const id = `item-${String(state.nextId)}`;
-  return { ...state, items: [...state.items, build(id)], nextId: state.nextId + 1 };
+  return { ...state, ...pushItem(state, build) };
+}
+
+/**
+ * Applies `change` to the items of `agentId` (a sub-agent's group, created on
+ * its first update), or to the conversation's own items for the main agent.
+ */
+function inAgent(
+  state: ChatState,
+  agentId: string | undefined,
+  change: (list: ItemList) => ItemList,
+): ChatState {
+  if (agentId === undefined) return { ...state, ...change(state) };
+  let base: ItemList = state;
+  let index = state.items.findLastIndex((i) => i.kind === 'subagent' && i.agentId === agentId);
+  if (index === -1) {
+    base = pushItem(state, (id) => ({ kind: 'subagent', id, agentId, items: [], seq: 0 }));
+    index = base.items.length - 1;
+  }
+  const group = base.items[index];
+  if (group?.kind !== 'subagent') return state;
+  const changed = change({ items: group.items, nextId: base.nextId });
+  const items = base.items.map((item, i) =>
+    i === index ? { ...group, items: changed.items, seq: changed.nextId } : item,
+  );
+  return { ...state, items, nextId: changed.nextId };
 }
 
 /**
  * Appends a chunk to the last item of the same kind and the same `messageId`
  * (both absent counts as the same); otherwise a new item starts. Copilot sends
  * its "Info: …" notices without a messageId, between messages that have one.
+ * Sub-agent groups started in the meantime do not split the message.
  */
 function appendText(
-  state: ChatState,
+  list: ItemList,
   kind: 'agent' | 'thought',
   text: string,
   messageId: string | undefined,
-): ChatState {
-  const last = state.items.at(-1);
+): ItemList {
+  const index = list.items.findLastIndex((i) => i.kind !== 'subagent');
+  const last = list.items[index];
   if (last?.kind === kind && last.messageId === messageId) {
-    const items = [...state.items.slice(0, -1), { ...last, text: last.text + text }];
-    return { ...state, items };
+    const items = list.items.map((item, i) =>
+      i === index ? { ...last, text: last.text + text } : item,
+    );
+    return { ...list, items };
   }
-  return push(state, (id) =>
+  return pushItem(list, (id) =>
     messageId === undefined ? { kind, id, text } : { kind, id, text, messageId },
   );
 }
@@ -173,38 +238,53 @@ function definedOnly(patch: ToolCallPatch): ToolCallPatch {
   ) as ToolCallPatch;
 }
 
+/** Applies a patch to the latest card with that id, looking into sub-agent groups too. */
+function patchLatestTool(items: ChatItem[], patch: ToolCallPatch): ChatItem[] | null {
+  for (let i = items.length - 1; i >= 0; i--) {
+    const item = items[i];
+    let next: ChatItem | null = null;
+    if (item?.kind === 'tool' && item.toolCall.id === patch.id) {
+      next = { ...item, toolCall: { ...item.toolCall, ...patch } };
+    } else if (item?.kind === 'subagent') {
+      const inner = patchLatestTool(item.items, patch);
+      if (inner) next = { ...item, items: inner };
+    }
+    if (next) return items.map((existing, j) => (j === i ? next : existing));
+  }
+  return null;
+}
+
 function mergeToolCall(state: ChatState, patch: ToolCallPatch): ChatState {
   const clean = definedOnly(patch);
   // The latest card with that id (an agent may reuse ids across turns).
-  const index = state.items.findLastIndex((i) => i.kind === 'tool' && i.toolCall.id === patch.id);
-  if (index === -1) {
-    const base: ToolCall = {
-      title: patch.id,
-      kind: 'other',
-      status: 'pending',
-      content: [],
-      locations: [],
-      ...clean,
-    };
-    return push(state, (id) => ({ kind: 'tool', id, toolCall: base }));
-  }
-  const items = state.items.map((item, i) =>
-    i === index && item.kind === 'tool'
-      ? { ...item, toolCall: { ...item.toolCall, ...clean } }
-      : item,
+  const items = patchLatestTool(state.items, clean);
+  if (items) return { ...state, items };
+  const base: ToolCall = {
+    title: patch.id,
+    kind: 'other',
+    status: 'pending',
+    content: [],
+    locations: [],
+    ...clean,
+  };
+  return inAgent(state, patch.agentId, (list) =>
+    pushItem(list, (id) => ({ kind: 'tool', id, toolCall: base })),
   );
-  return { ...state, items };
+}
+
+function interruptItems(items: ChatItem[], reason: StopReason | 'error'): ChatItem[] {
+  return items.map((item) => {
+    if (item.kind === 'subagent') return { ...item, items: interruptItems(item.items, reason) };
+    return item.kind === 'tool' &&
+      (item.toolCall.status === 'pending' || item.toolCall.status === 'in_progress')
+      ? { ...item, interrupted: reason }
+      : item;
+  });
 }
 
 /** Tool calls still active when a turn ends will never get a final update. */
 function interruptTools(state: ChatState, reason: StopReason | 'error'): ChatState {
-  const items = state.items.map((item) =>
-    item.kind === 'tool' &&
-    (item.toolCall.status === 'pending' || item.toolCall.status === 'in_progress')
-      ? { ...item, interrupted: reason }
-      : item,
-  );
-  return { ...state, items };
+  return { ...state, items: interruptItems(state.items, reason) };
 }
 
 function updatePermission(
@@ -263,6 +343,9 @@ function reduceServer(state: ChatState, message: ServerMessage): ChatState {
           text: message.text,
           ...(message.images && message.images.length > 0 ? { images: message.images } : {}),
           ...(message.files && message.files.length > 0 ? { files: message.files } : {}),
+          ...(message.attachments && message.attachments.length > 0
+            ? { attachments: message.attachments }
+            : {}),
         }),
       );
     case 'permission_answered':
@@ -277,12 +360,18 @@ function reduceServer(state: ChatState, message: ServerMessage): ChatState {
       const event = message.event;
       switch (event.type) {
         case 'message_chunk':
-          return appendText(state, 'agent', event.text, event.messageId);
+          return inAgent(state, event.agentId, (list) =>
+            appendText(list, 'agent', event.text, event.messageId),
+          );
         case 'thought_chunk':
-          return appendText(state, 'thought', event.text, event.messageId);
+          return inAgent(state, event.agentId, (list) =>
+            appendText(list, 'thought', event.text, event.messageId),
+          );
         case 'tool_call': {
           const { toolCall } = event;
-          return push(state, (id) => ({ kind: 'tool', id, toolCall }));
+          return inAgent(state, toolCall.agentId, (list) =>
+            pushItem(list, (id) => ({ kind: 'tool', id, toolCall })),
+          );
         }
         case 'tool_call_update':
           return mergeToolCall(state, event.toolCall);
@@ -376,6 +465,10 @@ function reduceServer(state: ChatState, message: ServerMessage): ChatState {
       return { ...state, fileSearch: { query: message.query, entries: message.entries } };
     case 'grants':
       return { ...state, grants: message.items };
+    case 'file_uploaded':
+    case 'upload_error':
+      // Answered to the upload that asked (see useChat).
+      return state;
     case 'conversations':
       return { ...state, conversations: message.items };
     case 'past_sessions':

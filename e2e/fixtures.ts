@@ -1,6 +1,9 @@
 import { test as base } from '@playwright/test';
 import { spawn } from 'node:child_process';
+import { mkdtempSync } from 'node:fs';
 import { createServer } from 'node:net';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 
 /** A free local port (briefly bound, then released). */
 function freePort(): Promise<number> {
@@ -39,10 +42,20 @@ export const test = base.extend<{ server: string }>({
   // eslint-disable-next-line no-empty-pattern
   server: async ({}, use) => {
     const port = await freePort();
+    const cache = mkdtempSync(path.join(tmpdir(), 'agent-web-ui-e2e-'));
     const child = spawn(
       'node',
       ['packages/server/dist/bin.js', '--', 'node', 'packages/mock-agent/dist/bin.js'],
-      { env: { ...process.env, PORT: String(port), MOCK_AGENT_DELAY_MS: '5' }, stdio: 'ignore' },
+      {
+        // Uploaded files go to a temporary cache, not the user's.
+        env: {
+          ...process.env,
+          PORT: String(port),
+          MOCK_AGENT_DELAY_MS: '5',
+          XDG_CACHE_HOME: cache,
+        },
+        stdio: 'ignore',
+      },
     );
     const url = `http://127.0.0.1:${String(port)}`;
     try {

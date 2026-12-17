@@ -4,6 +4,7 @@ export {
   AgentStartError,
   SettingNotAllowedError,
   startAgent,
+  type AgentAttachment,
   type AgentExit,
   type AgentLaunchOptions,
   type AgentProcess,

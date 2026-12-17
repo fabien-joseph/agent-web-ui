@@ -30,6 +30,73 @@ describe('toMarkdown', () => {
     expect(toMarkdown([], meta)).not.toContain('Always allowed');
   });
 
+  it('quotes what each sub-agent did under the call that started it', () => {
+    const toolCall = {
+      kind: 'read' as const,
+      status: 'completed' as const,
+      content: [],
+      locations: [],
+    };
+    const items: ChatItem[] = [
+      { kind: 'user', id: 'item-1', text: 'go' },
+      {
+        kind: 'tool',
+        id: 'item-2',
+        toolCall: { ...toolCall, id: 'call_t', title: 'Explore the server', startedAgentId: 'a' },
+      },
+      {
+        kind: 'subagent',
+        id: 'item-3',
+        agentId: 'a',
+        seq: 6,
+        items: [
+          {
+            kind: 'tool',
+            id: 'item-4',
+            toolCall: { ...toolCall, id: 'r1', title: 'Viewing app.ts' },
+          },
+          { kind: 'thought', id: 'item-5', text: 'hidden' },
+          { kind: 'agent', id: 'item-6', text: 'It keeps state.\n\nIn memory.' },
+        ],
+      },
+      {
+        kind: 'subagent',
+        id: 'item-7',
+        agentId: 'orphan',
+        seq: 9,
+        items: [{ kind: 'agent', id: 'item-8', text: 'Error: 400' }],
+      },
+      { kind: 'agent', id: 'item-9', text: 'Done.' },
+    ];
+    const md = toMarkdown(items, meta);
+    expect(md).toContain(
+      [
+        '## Agent',
+        '> **Sub-agent** Explore the server\n>\n> > **Tool** Viewing app.ts — completed\n>\n> It keeps state.\n>\n> In memory.',
+        '> **Sub-agent** Sub-agent\n>\n> Error: 400',
+        'Done.',
+      ].join('\n\n'),
+    );
+    expect(md).not.toContain('hidden');
+  });
+
+  it('names the attached files', () => {
+    const md = toMarkdown(
+      [
+        {
+          kind: 'user',
+          id: '1',
+          text: 'read',
+          attachments: [
+            { id: 'u', name: 'a b.pdf', mimeType: 'application/pdf', size: 1, kind: 'pdf' },
+          ],
+        },
+      ],
+      meta,
+    );
+    expect(md).toContain('## You\n\nread\n\n*[file: a b.pdf]*');
+  });
+
   it('groups consecutive agent items and skips thoughts', () => {
     const items: ChatItem[] = [
       { kind: 'user', id: '1', text: 'hi @a.ts', files: ['a.ts'] },

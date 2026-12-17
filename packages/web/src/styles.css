@@ -751,6 +751,44 @@ pre.diff {
   margin-top: 6px;
 }
 
+/* sub-agents: one card per sub-agent, its own items inside */
+.subagent-icon {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+.tool-header .subagent-activity {
+  font-family: inherit;
+}
+.subagent-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.subagent-entry > .item.agent {
+  font-size: 14px;
+  line-height: 1.6;
+}
+.subagent-entry > .item.agent .message-actions {
+  display: none;
+}
+
+/* activity: several actions in a row on one folded line */
+.tool-header .activity-current {
+  font-family: inherit;
+}
+.tool-header .activity-failed {
+  font-family: inherit;
+  color: var(--danger);
+}
+.activity-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.activity-entry > .thought {
+  padding-left: 2px;
+}
+
 /* permission */
 .permission {
   border: 1px solid color-mix(in srgb, var(--accent) 55%, var(--border));
@@ -1023,6 +1061,74 @@ pre.diff {
   .attachment-remove {
     opacity: 1;
   }
+}
+/* attached files: chips in the composer and under the user's message */
+.file-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 6px;
+  padding: 2px 0 0;
+  list-style: none;
+}
+.user-wrap > .file-chips {
+  justify-content: flex-end;
+  margin: 0;
+}
+.file-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 260px;
+  padding: 4px 6px 4px 9px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--subtle);
+  font-size: 12.5px;
+  color: var(--fg);
+  animation: attach-in 0.15s ease-out both;
+}
+.file-chip > svg {
+  flex: none;
+  color: var(--muted);
+}
+.file-chip[data-status='uploading'] > svg {
+  color: var(--accent);
+}
+.file-chip-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.file-chip-size {
+  flex: none;
+  color: var(--muted);
+  font-size: 11.5px;
+}
+.file-chip-remove {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+.file-chip-remove:hover {
+  background: var(--border);
+  color: var(--fg);
+}
+.file-chip-remove:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.user-wrap .file-chip {
+  padding-right: 9px;
 }
 .composer-notice {
   margin: 0 0 6px;

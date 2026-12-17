@@ -601,3 +601,174 @@ describe('Composer file mentions', () => {
     expect(screen.queryByTestId('file-menu')).toBeNull();
   });
 });
+
+describe('Composer file attachments', () => {
+  const file = (name: string, content = 'hello', type = '') => new File([content], name, { type });
+  const attachment = (name: string, n: number) => ({
+    id: `id-${String(n)}`,
+    name,
+    mimeType: 'text/plain',
+    size: 5,
+    kind: 'text' as const,
+  });
+
+  const mount = (props: { imagesSupported?: boolean; echoes?: number; refusals?: number } = {}) => {
+    const onSend = vi.fn();
+    const discardUpload = vi.fn();
+    let n = 0;
+    const pending: {
+      resolve: (a: ReturnType<typeof attachment>) => void;
+      reject: (e: Error) => void;
+      name: string;
+    }[] = [];
+    const uploadFile = vi.fn(
+      (name: string) =>
+        new Promise<ReturnType<typeof attachment>>((resolve, reject) => {
+          pending.push({ resolve, reject, name });
+        }),
+    );
+    const finish = (i: number) => {
+      const p = pending[i];
+      p?.resolve(attachment(p.name, ++n));
+    };
+    const view = (echoes = 0, refusals = 0) => (
+      <Composer
+        onSend={onSend}
+        onStop={vi.fn()}
+        busy={false}
+        disabled={false}
+        imagesSupported={props.imagesSupported ?? false}
+        uploadFile={uploadFile}
+        discardUpload={discardUpload}
+        promptEchoes={echoes}
+        promptRefusals={refusals}
+        conversationShown={1}
+      />
+    );
+    const { rerender } = render(view());
+    return {
+      onSend,
+      uploadFile,
+      discardUpload,
+      pending,
+      finish,
+      rerender: (echoes: number, refusals: number) => {
+        rerender(view(echoes, refusals));
+      },
+      input: screen.getByLabelText('Message'),
+    };
+  };
+  const attach = (files: File[]) => userEvent.upload(screen.getByTestId('attach-input'), files);
+
+  it('takes any file, uploads it, and waits for it before sending', async () => {
+    const { onSend, uploadFile, finish, input } = mount();
+    expect(screen.getByRole('button', { name: 'Attach files' })).toBeInTheDocument();
+    expect(screen.getByTestId('attach-input')).not.toHaveAttribute('accept');
+    await attach([file('notes.md', 'hello', 'text/markdown'), file('doc.pdf')]);
+    await waitFor(() => {
+      expect(uploadFile).toHaveBeenCalledTimes(2);
+    });
+    expect(uploadFile).toHaveBeenCalledWith('notes.md', 'text/markdown', 'aGVsbG8=');
+    const chips = screen.getAllByTestId('file-attachment');
+    expect(chips.map((c) => c.dataset.status)).toEqual(['uploading', 'uploading']);
+    expect(chips[0]).toHaveTextContent('notes.md5 B');
+    // Not before every file is uploaded.
+    await userEvent.type(input, 'read{Enter}');
+    expect(onSend).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled();
+
+    await act(async () => {
+      finish(0);
+      finish(1);
+      await Promise.resolve();
+    });
+    await userEvent.keyboard('{Enter}');
+    expect(onSend).toHaveBeenCalledWith('read', [], [], ['id-1', 'id-2']);
+    expect(screen.queryByTestId('file-attachment')).toBeNull();
+  });
+
+  it('sends files alone, and still takes images as images when the agent accepts them', async () => {
+    const { onSend, uploadFile, finish, input } = mount({ imagesSupported: true });
+    await attach([file('a.png', 'hello', 'image/png'), file('a.txt')]);
+    await waitFor(() => {
+      expect(uploadFile).toHaveBeenCalledTimes(1);
+    });
+    expect(uploadFile).toHaveBeenCalledWith('a.txt', '', 'aGVsbG8=');
+    expect(await screen.findAllByTestId('attachment')).toHaveLength(1);
+    await act(async () => {
+      finish(0);
+      await Promise.resolve();
+    });
+    input.focus();
+    await userEvent.keyboard('{Enter}');
+    expect(onSend).toHaveBeenCalledWith(
+      '',
+      [{ mimeType: 'image/png', data: 'aGVsbG8=' }],
+      [],
+      ['id-1'],
+    );
+  });
+
+  it('forgets a removed file, even one still uploading', async () => {
+    const { discardUpload, uploadFile, finish } = mount();
+    await attach([file('a.txt'), file('b.txt')]);
+    await waitFor(() => {
+      expect(uploadFile).toHaveBeenCalledTimes(2);
+    });
+    await act(async () => {
+      finish(0);
+      await Promise.resolve();
+    });
+    await userEvent.click(screen.getByRole('button', { name: 'Remove a.txt' }));
+    expect(discardUpload).toHaveBeenCalledWith('id-1');
+    await userEvent.click(screen.getByRole('button', { name: 'Remove b.txt' }));
+    expect(screen.queryByTestId('file-attachment')).toBeNull();
+    await act(async () => {
+      finish(1);
+      await Promise.resolve();
+    });
+    expect(discardUpload).toHaveBeenCalledWith('id-2');
+  });
+
+  it('says why a file was refused, and checks the size and count limits', async () => {
+    const { pending, uploadFile } = mount();
+    await attach([file('bad.bin')]);
+    await waitFor(() => {
+      expect(pending).toHaveLength(1);
+    });
+    await act(async () => {
+      pending[0]?.reject(new Error('Disconnected'));
+      await Promise.resolve();
+    });
+    expect(await screen.findByRole('alert')).toHaveTextContent('bad.bin: Disconnected');
+    expect(screen.queryByTestId('file-attachment')).toBeNull();
+
+    const big = file('big.iso');
+    Object.defineProperty(big, 'size', { value: 26 * 1024 * 1024 });
+    await attach([big]);
+    expect(await screen.findByRole('alert')).toHaveTextContent('big.iso is larger than 25 MB');
+    expect(uploadFile).toHaveBeenCalledTimes(1);
+
+    await attach(Array.from({ length: 11 }, (_, i) => file(`f${String(i)}.txt`)));
+    expect(await screen.findByRole('alert')).toHaveTextContent('At most 10 files per message');
+    expect(screen.getAllByTestId('file-attachment')).toHaveLength(10);
+  });
+
+  it('gives back the files of a refused message', async () => {
+    const { onSend, finish, rerender, input, uploadFile } = mount();
+    await attach([file('a.txt')]);
+    await waitFor(() => {
+      expect(uploadFile).toHaveBeenCalled();
+    });
+    await act(async () => {
+      finish(0);
+      await Promise.resolve();
+    });
+    await userEvent.type(input, 'go{Enter}');
+    expect(onSend).toHaveBeenCalled();
+    expect(screen.queryByTestId('file-attachment')).toBeNull();
+    rerender(0, 1);
+    expect(input).toHaveValue('go');
+    expect(screen.getByTestId('file-attachment')).toHaveAttribute('data-status', 'ready');
+  });
+});

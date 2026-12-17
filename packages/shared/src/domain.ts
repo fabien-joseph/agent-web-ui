@@ -23,6 +23,13 @@ export interface ToolCall {
   locations: string[];
   /** For a shell command (`execute`): the command line, when the agent gives it. */
   command?: string;
+  /** The sub-agent that made this call; absent for the main agent. */
+  agentId?: string;
+  /**
+   * The sub-agent this call started, when the agent says so in its output
+   * (Copilot's `task` tool starts one in the background).
+   */
+  startedAgentId?: string;
 }
 
 /** Partial update of a tool call: only `id` is guaranteed. */
@@ -121,6 +128,29 @@ export const MAX_TITLE_LENGTH = 100;
 /** Most files mentioned in one message. */
 export const MAX_FILES_PER_PROMPT = 20;
 
+/** Largest file attached to a message (images pasted as images: see MAX_IMAGE_BYTES). */
+export const MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024;
+export const MAX_ATTACHMENTS_PER_PROMPT = 10;
+
+/**
+ * How the agent gets an attached file: its text in the message (`text`), its
+ * content (`pdf`, `image`), or a link to a copy on disk that it opens with
+ * its own tools (`file`, e.g. .docx or .zip). Decided by the server from the
+ * file's content.
+ */
+export type AttachmentKind = 'text' | 'pdf' | 'image' | 'file';
+
+/** A file uploaded to the server, then attached to a message. */
+export interface FileAttachment {
+  /** The upload id. */
+  id: string;
+  name: string;
+  mimeType: string;
+  /** Bytes. */
+  size: number;
+  kind: AttachmentKind;
+}
+
 /** An image attached to a message, base64-encoded (no `data:` prefix). */
 export interface ImageAttachment {
   mimeType: ImageMimeType;
@@ -157,9 +187,13 @@ export interface PlanEntry {
 }
 
 export type AgentEvent =
-  /** Chunks sharing a `messageId` belong to the same message; a new id starts a new one. */
-  | { type: 'message_chunk'; text: string; messageId?: string }
-  | { type: 'thought_chunk'; text: string; messageId?: string }
+  /**
+   * Chunks sharing a `messageId` belong to the same message; a new id starts a
+   * new one. `agentId`: the sub-agent that wrote it (absent: the main agent).
+   * Sub-agents run in parallel, so their chunks arrive interleaved.
+   */
+  | { type: 'message_chunk'; text: string; messageId?: string; agentId?: string }
+  | { type: 'thought_chunk'; text: string; messageId?: string; agentId?: string }
   | { type: 'tool_call'; toolCall: ToolCall }
   | { type: 'tool_call_update'; toolCall: ToolCallPatch }
   /** The agent changed its settings (the full list replaces the previous one). */

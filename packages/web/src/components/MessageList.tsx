@@ -3,12 +3,17 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { ReactNode } from 'react';
 import { parseMentions } from '../chat/mentions.ts';
+import { formatBytes } from '../format.ts';
+import { isNotice, segmentItems, summarizeActivity } from '../chat/activity.ts';
 import type { ChatItem } from '../chat/state.ts';
+import { allTools, indexSubagents, type SubagentIndex } from '../chat/subagents.ts';
+import { ActivityGroup } from './ActivityGroup.tsx';
 import { Collapsible } from './Collapsible.tsx';
 import { CopyButton } from './CopyButton.tsx';
 import { ChevronIcon, CrossIcon, FileIcon } from './icons.tsx';
 import { Markdown } from './Markdown.tsx';
 import { PermissionCard } from './PermissionCard.tsx';
+import { SubagentCard } from './SubagentCard.tsx';
 import { ToolCallCard } from './ToolCallCard.tsx';
 
 export interface MessageListProps {
@@ -16,13 +21,6 @@ export interface MessageListProps {
   onAnswer: (requestId: string, optionId: string) => void;
   /** A turn is running: the last message streams and the working indicator may show. */
   turnActive?: boolean;
-}
-
-/** Copilot sends short status notices as message chunks without a messageId. */
-const NOTICE_PATTERN = /^(Info|Warning|Error):\s/;
-
-function isNotice(item: ChatItem): boolean {
-  return item.kind === 'agent' && item.messageId === undefined && NOTICE_PATTERN.test(item.text);
 }
 
 function Thought({ text, active }: { text: string; active: boolean }) {
@@ -171,17 +169,41 @@ function UserText({ text, files }: { text: string; files: string[] | undefined }
   return <>{parts}</>;
 }
 
-function Item({
-  item,
-  items,
-  onAnswer,
-  streaming,
-}: { item: ChatItem; items: ChatItem[]; streaming: boolean } & Pick<MessageListProps, 'onAnswer'>) {
+interface ItemProps extends Pick<MessageListProps, 'onAnswer'> {
+  item: ChatItem;
+  items: ChatItem[];
+  subagents: SubagentIndex;
+  turnActive: boolean;
+  streaming: boolean;
+}
+
+function Item({ item, items, subagents, turnActive, onAnswer, streaming }: ItemProps) {
+  const renderItem = (inner: ChatItem) => (
+    <Item
+      item={inner}
+      items={items}
+      subagents={subagents}
+      turnActive={turnActive}
+      onAnswer={onAnswer}
+      streaming={false}
+    />
+  );
   switch (item.kind) {
     case 'user':
       return (
         <div className="item user-wrap">
           {item.images && item.images.length > 0 ? <UserImages images={item.images} /> : null}
+          {item.attachments && item.attachments.length > 0 ? (
+            <ul className="file-chips" aria-label="Attached files">
+              {item.attachments.map((a) => (
+                <li key={a.id} className="file-chip" data-testid="user-attachment">
+                  <FileIcon size={13} />
+                  <span className="file-chip-name">{a.name}</span>
+                  <span className="file-chip-size">{formatBytes(a.size)}</span>
+                </li>
+              ))}
+            </ul>
+          ) : null}
           {item.text === '' ? null : (
             <div className="user" data-testid="user-message">
               <UserText text={item.text} files={item.files} />
@@ -214,17 +236,38 @@ function Item({
       );
     case 'thought':
       return <Thought text={item.text} active={streaming} />;
-    case 'tool':
-      return <ToolCallCard toolCall={item.toolCall} interrupted={item.interrupted} />;
-    case 'permission': {
-      const known = items.findLast(
-        (i) => i.kind === 'tool' && i.toolCall.id === item.request.toolCall.id,
+    case 'tool': {
+      // A call that started sub-agents shows as their card.
+      const groups = subagents.byParent.get(item.id);
+      return groups ? (
+        <SubagentCard
+          groups={groups}
+          parent={item}
+          turnActive={turnActive}
+          conversation={items}
+          renderItem={renderItem}
+        />
+      ) : (
+        <ToolCallCard toolCall={item.toolCall} interrupted={item.interrupted} />
       );
+    }
+    case 'subagent':
+      // Shown with the call that started it; on its own when that is unknown.
+      return subagents.parentOf.has(item.id) ? null : (
+        <SubagentCard
+          groups={[item]}
+          turnActive={turnActive}
+          conversation={items}
+          renderItem={renderItem}
+        />
+      );
+    case 'permission': {
+      const known = allTools(items).findLast((i) => i.toolCall.id === item.request.toolCall.id);
       return (
         <PermissionCard
           requestId={item.requestId}
           request={item.request}
-          knownToolCall={known?.kind === 'tool' ? known.toolCall : undefined}
+          knownToolCall={known?.toolCall}
           status={item.status}
           chosenOptionId={item.chosenOptionId}
           onAnswer={onAnswer}
@@ -247,19 +290,43 @@ export function MessageList({ items, onAnswer, turnActive = false }: MessageList
     last !== undefined &&
     (last.kind === 'thought' || (last.kind === 'agent' && !isNotice(last)));
   const waitingForUser = items.some((i) => i.kind === 'permission' && i.status === 'pending');
-  const showWorking = turnActive && !lastStreams && !waitingForUser;
+  const subagents = indexSubagents(items);
+  const segments = segmentItems(items, subagents);
+  // A folded activity line at the end already says what runs.
+  const showWorking =
+    turnActive && !lastStreams && !waitingForUser && segments.at(-1)?.kind !== 'activity';
   const label = last?.kind === 'thought' ? 'Thinking' : 'Working';
+  const renderItem = (item: ChatItem) => (
+    <Item
+      key={item.id}
+      item={item}
+      items={items}
+      subagents={subagents}
+      turnActive={turnActive}
+      onAnswer={onAnswer}
+      streaming={lastStreams && item === last}
+    />
+  );
   return (
     <div className="messages">
-      {items.map((item) => (
-        <Item
-          key={item.id}
-          item={item}
-          items={items}
-          onAnswer={onAnswer}
-          streaming={lastStreams && item === last}
-        />
-      ))}
+      {segments.map((segment, i) =>
+        segment.kind === 'item' ? (
+          renderItem(segment.item)
+        ) : (
+          <ActivityGroup
+            key={segment.id}
+            items={segment.items}
+            summary={summarizeActivity(
+              segment.items,
+              subagents,
+              turnActive,
+              i === segments.length - 1,
+              items,
+            )}
+            renderItem={renderItem}
+          />
+        ),
+      )}
       {showWorking ? (
         <div className="working" data-testid="working" role="status" aria-label={label}>
           <svg

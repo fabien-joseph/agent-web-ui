@@ -129,6 +129,13 @@ export const GlobeIcon = (p: IconProps) => (
     <path d="M2 12h20M12 2a15 15 0 010 20M12 2a15 15 0 000 20" />
   </Svg>
 );
+/** A sub-agent: a small robot head. */
+export const AgentIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <rect x="4" y="8" width="16" height="12" rx="3" />
+    <path d="M12 4v4M9 13v1M15 13v1M2 13v2M22 13v2" />
+  </Svg>
+);
 export const DotIcon = (p: IconProps) => (
   <Svg {...p} fill>
     <circle cx="12" cy="12" r="3" />

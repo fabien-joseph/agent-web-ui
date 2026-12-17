@@ -1,21 +1,52 @@
 import {
   IMAGE_MIME_TYPES,
+  MAX_ATTACHMENT_BYTES,
+  MAX_ATTACHMENTS_PER_PROMPT,
   MAX_FILES_PER_PROMPT,
   MAX_IMAGE_BYTES,
   MAX_IMAGES_PER_PROMPT,
 } from '@agent-web-ui/shared';
-import type { ImageAttachment, ImageMimeType, SlashCommand, Usage } from '@agent-web-ui/shared';
+import type {
+  FileAttachment,
+  ImageAttachment,
+  ImageMimeType,
+  SlashCommand,
+  Usage,
+} from '@agent-web-ui/shared';
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { ClipboardEvent, DragEvent, KeyboardEvent, ReactNode } from 'react';
-import { ArrowUpIcon, CrossIcon, FileIcon, PaperclipIcon, StopIcon } from './icons.tsx';
+import { formatBytes } from '../format.ts';
+import {
+  ArrowUpIcon,
+  CrossIcon,
+  FileIcon,
+  PaperclipIcon,
+  SpinnerIcon,
+  StopIcon,
+} from './icons.tsx';
 import { Tooltip } from './Tooltip.tsx';
 import { collectFiles, findMention, insertMention } from '../chat/mentions.ts';
 import { PromptHistory } from '../chat/promptHistory.ts';
 import { UsageIndicator } from './UsageIndicator.tsx';
 
 export interface ComposerProps {
-  /** `files` (mentioned paths) is only passed when there are some. */
-  onSend: (text: string, images: ImageAttachment[], files?: string[]) => void;
+  /**
+   * `files` (mentioned paths) is only passed when there are some, and
+   * `attachments` (ids of uploaded files) too.
+   */
+  onSend: (
+    text: string,
+    images: ImageAttachment[],
+    files?: string[],
+    attachments?: string[],
+  ) => void;
+  /**
+   * Uploads a file to attach (base64 content); rejects with the reason it was
+   * refused. Enables attaching any file: pasted, dropped or picked.
+   */
+  uploadFile?: (name: string, mimeType: string, data: string) => Promise<FileAttachment>;
+  /** Forgets an uploaded file removed from the message. */
+  discardUpload?: (uploadId: string) => void;
   onStop: () => void;
   /**
    * A turn is running: Stop is shown while the input is empty; a message sent
@@ -53,10 +84,19 @@ interface Pending {
   previewUrl: string;
 }
 
+/** A file being uploaded, or uploaded and ready to send. */
+interface Upload {
+  key: number;
+  name: string;
+  size: number;
+  attachment: FileAttachment | null;
+}
+
 const NOTICE_MS = 4000;
 const UNSUPPORTED_NOTICE = 'This agent does not accept images';
 const ACCEPT = IMAGE_MIME_TYPES.join(',');
 const MAX_MB = MAX_IMAGE_BYTES / (1024 * 1024);
+const MAX_ATTACHMENT_MB = MAX_ATTACHMENT_BYTES / (1024 * 1024);
 
 const isImageType = (type: string): type is ImageMimeType =>
   (IMAGE_MIME_TYPES as readonly string[]).includes(type);
@@ -149,6 +189,8 @@ export function Composer({
   usage = null,
   toolbar,
   imagesSupported = false,
+  uploadFile,
+  discardUpload,
   commands = [],
   onSearchFiles,
   fileResults = null,
@@ -178,8 +220,15 @@ export function Composer({
   const nextKey = useRef(1);
   // Mirrors `pending` (updated with it) so async adds see the latest count and unmount can revoke.
   const pendingRef = useRef<Pending[]>([]);
+  const [uploads, setUploads] = useState<Upload[]>([]);
+  // Mirrors `uploads`, for async updates.
+  const uploadsRef = useRef<Upload[]>([]);
+  const updateUploads = (next: Upload[]) => {
+    uploadsRef.current = next;
+    setUploads(next);
+  };
   /** Messages sent, oldest first, until the server takes or refuses them. */
-  const draftsRef = useRef<{ text: string; pending: Pending[] }[]>([]);
+  const draftsRef = useRef<{ text: string; pending: Pending[]; uploads: Upload[] }[]>([]);
   /** The counters already accounted for. */
   const seenRef = useRef({
     echoes: promptEchoes,
@@ -262,22 +311,62 @@ export function Composer({
       for (let n = seen.refusals; n < promptRefusals; n++) {
         const draft = draftsRef.current.shift();
         if (!draft) continue;
-        if (textRef.current === '' && pendingRef.current.length === 0) {
+        if (
+          textRef.current === '' &&
+          pendingRef.current.length === 0 &&
+          uploadsRef.current.length === 0
+        ) {
           textRef.current = draft.text;
           setText(draft.text);
           pendingRef.current = draft.pending;
           setPending(draft.pending);
+          updateUploads(draft.uploads);
         } else {
           revoke(draft.pending);
+          for (const u of draft.uploads) if (u.attachment) discardUpload?.(u.attachment.id);
         }
       }
     }
     seenRef.current = { echoes: promptEchoes, refusals: promptRefusals, shown: conversationShown };
-  }, [promptEchoes, promptRefusals, conversationShown]);
+  }, [promptEchoes, promptRefusals, conversationShown, discardUpload]);
+
+  /** Uploads a file to attach; its chip shows until it is ready, or goes with the error. */
+  const attach = async (file: File, upload: NonNullable<typeof uploadFile>) => {
+    const name = file.name || 'file';
+    if (file.size > MAX_ATTACHMENT_BYTES) {
+      setNotice(`${name} is larger than ${String(MAX_ATTACHMENT_MB)} MB`);
+      return;
+    }
+    if (uploadsRef.current.length >= MAX_ATTACHMENTS_PER_PROMPT) {
+      setNotice(`At most ${String(MAX_ATTACHMENTS_PER_PROMPT)} files per message`);
+      return;
+    }
+    const key = nextKey.current++;
+    updateUploads([...uploadsRef.current, { key, name, size: file.size, attachment: null }]);
+    try {
+      const attachment = await upload(name, file.type, await readBase64(file));
+      if (uploadsRef.current.some((u) => u.key === key)) {
+        updateUploads(uploadsRef.current.map((u) => (u.key === key ? { ...u, attachment } : u)));
+      } else {
+        discardUpload?.(attachment.id); // Removed while it was uploading.
+      }
+    } catch (error) {
+      updateUploads(uploadsRef.current.filter((u) => u.key !== key));
+      setNotice(`${name}: ${error instanceof Error ? error.message : 'could not be read'}`);
+    }
+  };
 
   const addFiles = async (files: File[]) => {
     if (files.length === 0) return;
-    if (!imagesSupported) {
+    // Images go as images when the agent takes them (with a preview); any
+    // other file is uploaded, when uploads are possible.
+    const asImage = (file: File) =>
+      imagesSupported && isImageType(file.type) && file.size <= MAX_IMAGE_BYTES;
+    if (uploadFile) {
+      for (const file of files) if (!asImage(file)) void attach(file, uploadFile);
+      files = files.filter(asImage);
+      if (files.length === 0) return;
+    } else if (!imagesSupported) {
       setNotice(UNSUPPORTED_NOTICE);
       return;
     }
@@ -311,6 +400,13 @@ export function Composer({
       }
     }
     setNotice(problem);
+  };
+
+  const removeUpload = (key: number) => {
+    const target = uploadsRef.current.find((u) => u.key === key);
+    if (target?.attachment) discardUpload?.(target.attachment.id);
+    updateUploads(uploadsRef.current.filter((u) => u.key !== key));
+    input.current?.focus();
   };
 
   const remove = (key: number) => {
@@ -391,25 +487,31 @@ export function Composer({
     placeCaret(next.caret);
   };
 
-  const canSend = text.trim() !== '' || pending.length > 0;
+  const uploading = uploads.some((u) => u.attachment === null);
+  const canSend = !uploading && (text.trim() !== '' || pending.length > 0 || uploads.length > 0);
 
   const submit = () => {
     if (locked || !canSend) return;
     history.add(text);
     const images = pending.map((p) => p.image);
     const mentioned = collectFiles(text, knownFiles.current, MAX_FILES_PER_PROMPT);
-    if (mentioned.length > 0) onSend(text.trim(), images, mentioned);
+    const attachments = uploads.flatMap((u) => (u.attachment ? [u.attachment.id] : []));
+    if (attachments.length > 0) onSend(text.trim(), images, mentioned, attachments);
+    else if (mentioned.length > 0) onSend(text.trim(), images, mentioned);
     else onSend(text.trim(), images);
     // Kept (previews included) until the server takes or refuses it.
-    draftsRef.current.push({ text, pending });
+    draftsRef.current.push({ text, pending, uploads });
     pendingRef.current = [];
     setPending([]);
+    updateUploads([]);
     setNotice(null);
     setText('');
   };
 
   const onPaste = (e: ClipboardEvent) => {
-    const files = Array.from(e.clipboardData.files).filter((f) => f.type.startsWith('image/'));
+    const files = Array.from(e.clipboardData.files).filter(
+      (f) => uploadFile !== undefined || f.type.startsWith('image/'),
+    );
     if (files.length === 0) return;
     e.preventDefault();
     void addFiles(files);
@@ -509,7 +611,7 @@ export function Composer({
     >
       {dragging ? (
         <div className="drop-overlay" aria-hidden="true">
-          Drop images here
+          {uploadFile ? 'Drop files here' : 'Drop images here'}
         </div>
       ) : null}
       {notice !== null ? (
@@ -528,6 +630,32 @@ export function Composer({
                 aria-label={`Remove image ${String(i + 1)}`}
                 onClick={() => {
                   remove(p.key);
+                }}
+              >
+                <CrossIcon size={10} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {uploads.length > 0 ? (
+        <ul className="file-chips" aria-label="Attached files">
+          {uploads.map((u) => (
+            <li
+              key={u.key}
+              className="file-chip"
+              data-testid="file-attachment"
+              data-status={u.attachment ? 'ready' : 'uploading'}
+            >
+              {u.attachment ? <FileIcon size={13} /> : <SpinnerIcon size={13} />}
+              <span className="file-chip-name">{u.name}</span>
+              <span className="file-chip-size">{formatBytes(u.size)}</span>
+              <button
+                type="button"
+                className="file-chip-remove"
+                aria-label={`Remove ${u.name}`}
+                onClick={() => {
+                  removeUpload(u.key);
                 }}
               >
                 <CrossIcon size={10} />
@@ -650,14 +778,14 @@ export function Composer({
       />
       <div className="composer-row">
         <div className="composer-tools">
-          {imagesSupported ? (
+          {imagesSupported || uploadFile ? (
             <>
               <input
                 ref={fileInput}
                 type="file"
                 className="sr-only"
                 data-testid="attach-input"
-                accept={ACCEPT}
+                accept={uploadFile ? undefined : ACCEPT}
                 multiple
                 tabIndex={-1}
                 aria-hidden="true"
@@ -667,12 +795,12 @@ export function Composer({
                   void addFiles(files);
                 }}
               />
-              <Tooltip content="Attach images">
+              <Tooltip content={uploadFile ? 'Attach files' : 'Attach images'}>
                 <button
                   type="button"
                   className="icon-btn new-conversation-btn"
                   data-testid="attach-button"
-                  aria-label="Attach images"
+                  aria-label={uploadFile ? 'Attach files' : 'Attach images'}
                   disabled={disabled}
                   onClick={() => fileInput.current?.click()}
                 >
@@ -696,7 +824,15 @@ export function Composer({
             </button>
           </Tooltip>
         ) : (
-          <Tooltip content={busy ? 'Send now (stops the current step)' : 'Send'}>
+          <Tooltip
+            content={
+              uploading
+                ? 'Waiting for the files to upload'
+                : busy
+                  ? 'Send now (stops the current step)'
+                  : 'Send'
+            }
+          >
             <button
               type="submit"
               className="send-btn"

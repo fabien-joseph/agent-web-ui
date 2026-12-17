@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { readFile } from 'node:fs/promises';
 import { Readable, Writable } from 'node:stream';
 import { pathToFileURL } from 'node:url';
 import {
@@ -15,6 +16,7 @@ import {
 } from '@agentclientprotocol/sdk';
 import type {
   AgentEvent,
+  AttachmentKind,
   ImageAttachment,
   PastSession,
   PermissionDecision,
@@ -56,17 +58,26 @@ export interface SessionHandlers {
   ) => Promise<PermissionDecision>;
 }
 
+/** A file attached to a message, kept on disk by the server. */
+export interface AgentAttachment {
+  path: string;
+  name: string;
+  mimeType: string;
+  kind: AttachmentKind;
+}
+
 export interface AgentSession {
   readonly id: string;
-  /** Sends a user message; resolves when the turn ends. */
   /**
-   * Sends a message: `text` (may be empty), the images, then a link to each
-   * file (absolute paths; `name` is how the user wrote it).
+   * Sends a message and resolves when the turn ends: `text` (may be empty),
+   * the images, the attached files (see `attachmentBlock`), then a link to
+   * each mentioned file (absolute paths; `name` is how the user wrote it).
    */
   prompt(
     text: string,
     images?: readonly ImageAttachment[],
     files?: readonly { path: string; name: string }[],
+    attachments?: readonly AgentAttachment[],
   ): Promise<StopReason>;
   /** Cancels the running turn. Pending permission requests are dismissed. */
   cancel(): Promise<void>;
@@ -239,6 +250,7 @@ export async function startAgent(options: AgentLaunchOptions): Promise<AgentProc
   let info: AgentProcess['info'];
   let capabilities: AgentProcess['capabilities'];
   let pastSessions: AgentProcess['pastSessions'];
+  let embeddedContext = false;
   let canClose = false;
   let canSetTitle = false;
   try {
@@ -266,6 +278,7 @@ export async function startAgent(options: AgentLaunchOptions): Promise<AgentProc
     }
     info = init.agentInfo ? { name: init.agentInfo.name, version: init.agentInfo.version } : null;
     capabilities = { images: init.agentCapabilities?.promptCapabilities?.image === true };
+    embeddedContext = init.agentCapabilities?.promptCapabilities?.embeddedContext === true;
     canClose = init.agentCapabilities?.sessionCapabilities?.close != null;
     canSetTitle = init.agentCapabilities?.sessionCapabilities?.title != null;
     pastSessions = {
@@ -282,10 +295,15 @@ export async function startAgent(options: AgentLaunchOptions): Promise<AgentProc
   const sessionOf = (sessionId: string, entry: SessionEntry): AgentSession => {
     return {
       id: sessionId,
-      async prompt(text, images = [], files = []) {
+      async prompt(text, images = [], files = [], attachments = []) {
         const started = Date.now();
         debug(
-          `-> session/prompt (${String(text.length)} chars, ${String(images.length)} image(s), ${String(files.length)} file(s))`,
+          `-> session/prompt (${String(text.length)} chars, ${String(images.length)} image(s), ${String(attachments.length)} attachment(s), ${String(files.length)} file(s))`,
+        );
+        const attached = await Promise.all(
+          attachments.map((a) =>
+            attachmentBlock(a, { images: capabilities.images, embeddedContext }),
+          ),
         );
         const prompt: ContentBlock[] = [
           ...(text === '' ? [] : [{ type: 'text' as const, text }]),
@@ -294,6 +312,7 @@ export async function startAgent(options: AgentLaunchOptions): Promise<AgentProc
             mimeType: image.mimeType,
             data: image.data,
           })),
+          ...attached,
           ...files.map((file) => ({
             type: 'resource_link' as const,
             uri: pathToFileURL(file.path).href,
@@ -416,6 +435,37 @@ export async function startAgent(options: AgentLaunchOptions): Promise<AgentProc
       return sessionOf(sessionId, entry);
     },
   };
+}
+
+/**
+ * How an attached file reaches the agent. Copilot CLI (1.0.128) ignores text
+ * sent as an embedded resource but reads it in the message, reads a PDF sent
+ * as embedded content, and opens other files with its own tools (which may
+ * ask for permission) through a link to the server's copy.
+ */
+export async function attachmentBlock(
+  attachment: AgentAttachment,
+  accepts: { images: boolean; embeddedContext: boolean },
+): Promise<ContentBlock> {
+  const uri = pathToFileURL(attachment.path).href;
+  const { name, mimeType } = attachment;
+  if (attachment.kind === 'text') {
+    const content = await readFile(attachment.path, 'utf8');
+    const quotedName = name.replaceAll('"', '&quot;');
+    return {
+      type: 'text',
+      text: `<attached_file name="${quotedName}" type="${mimeType}">\n${content}\n</attached_file>`,
+    };
+  }
+  if (attachment.kind === 'pdf' && accepts.embeddedContext) {
+    const blob = (await readFile(attachment.path)).toString('base64');
+    return { type: 'resource', resource: { uri, mimeType, blob } };
+  }
+  if (attachment.kind === 'image' && accepts.images) {
+    const data = (await readFile(attachment.path)).toString('base64');
+    return { type: 'image', mimeType, data };
+  }
+  return { type: 'resource_link', uri, name, mimeType };
 }
 
 function toPastSession(info: SessionInfo): PastSession {

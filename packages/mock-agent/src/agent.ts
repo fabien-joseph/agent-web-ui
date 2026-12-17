@@ -8,6 +8,7 @@ import {
   type AgentContext,
   type PromptRequest,
   type SessionConfigOption,
+  type SessionUpdate,
   type StopReason,
   type ToolCallUpdate,
 } from '@agentclientprotocol/sdk';
@@ -159,7 +160,7 @@ export function createMockAgent(options: MockAgentOptions = {}): AgentApp {
       protocolVersion: PROTOCOL_VERSION,
       agentCapabilities: {
         loadSession: true,
-        promptCapabilities: { image: options.images ?? true },
+        promptCapabilities: { image: options.images ?? true, embeddedContext: true },
         sessionCapabilities: { list: {}, close: {} },
       },
       agentInfo: { name: 'mock-agent', version: '0.0.0' },
@@ -335,7 +336,23 @@ async function runTurn(turn: TurnContext): Promise<StopReason> {
           : `I received ${String(links.length)} file link(s): ${links
               .map((l) => `${l.name} (${l.uri})`)
               .join('; ')}.\n\n`;
-      await streamText(turn, seen + linked + markdownAnswer(text));
+      const embedded = turn.params.prompt.flatMap((block) =>
+        block.type === 'resource' ? [block.resource] : [],
+      );
+      const received =
+        embedded.length === 0
+          ? ''
+          : `I received ${String(embedded.length)} embedded file(s): ${embedded
+              .map((r) => `${path.basename(r.uri)} (${r.mimeType ?? '?'})`)
+              .join('; ')}.\n\n`;
+      const texts = turn.params.prompt.flatMap((block) =>
+        block.type === 'text' ? (ATTACHED_TEXT.exec(block.text) ?? []).slice(1, 2) : [],
+      );
+      const read =
+        texts.length === 0
+          ? ''
+          : `I read ${String(texts.length)} attached text file(s): ${texts.join('; ')}.\n\n`;
+      await streamText(turn, seen + received + read + linked + markdownAnswer(text));
       return 'end_turn';
     }
     case 'permission':
@@ -373,6 +390,8 @@ async function runTurn(turn: TurnContext): Promise<StopReason> {
       return runTodo(turn);
     case 'run':
       return runCommand(turn, /\bfail\b/i.test(promptText(turn.params)));
+    case 'subagents':
+      return runSubagents(turn);
   }
 }
 
@@ -442,6 +461,119 @@ async function runCommand(turn: TurnContext, fail: boolean): Promise<StopReason>
     content: text(`${output}<exited with code ${String(code)}>`),
   });
   await streamText(turn, fail ? 'The tests failed.' : 'All tests passed.');
+  return 'end_turn';
+}
+
+/** Copilot CLI marks what a sub-agent does with this `_meta`. */
+function subagentMeta(agentId: string) {
+  return { 'github.com/copilot': { agentId } };
+}
+
+/**
+ * Like Copilot CLI 1.0.128 with two sub-agents working in parallel: one
+ * started by a `task` call that reports its id ("Agent started in background
+ * with agent_id: …"), one whose id is the id of the call that runs it
+ * (`search_code_subagent`). Their tool calls and message chunks interleave.
+ */
+async function runSubagents(turn: TurnContext): Promise<StopReason> {
+  const n = String(nextMessageId++);
+  const taskId = `mock-task-${n}`;
+  const explorer = `mock-agent-${n}`;
+  const searcher = `mock-search-${n}`;
+  const notify = (update: SessionUpdate) =>
+    turn.client.notify(methods.client.session.update, {
+      sessionId: turn.params.sessionId,
+      update,
+    });
+
+  await streamText(turn, 'I will ask two sub-agents.');
+  await notify({
+    sessionUpdate: 'tool_call',
+    toolCallId: taskId,
+    title: 'Explore the server',
+    kind: 'other',
+    status: 'pending',
+    rawInput: { description: 'Explore the server', agent_type: 'explore', name: 'server' },
+  });
+  await notify({
+    sessionUpdate: 'tool_call_update',
+    toolCallId: taskId,
+    status: 'completed',
+    rawOutput: {
+      content: `Agent started in background with agent_id: ${explorer}. You'll be notified when it completes.`,
+    },
+  });
+  await notify({
+    sessionUpdate: 'tool_call',
+    toolCallId: searcher,
+    title: 'search_code_subagent',
+    kind: 'search',
+    status: 'in_progress',
+    rawInput: { query: 'Find the chat state' },
+  });
+
+  // Both sub-agents read a file, at the same time.
+  for (const [agentId, file] of [
+    [explorer, 'packages/server/src/app.ts'],
+    [searcher, 'packages/web/src/chat/state.ts'],
+  ] as const) {
+    await notify({
+      sessionUpdate: 'tool_call',
+      toolCallId: `${agentId}-read`,
+      title: `Viewing ${file}`,
+      kind: 'read',
+      status: 'in_progress',
+      rawInput: { path: file },
+      _meta: subagentMeta(agentId),
+    });
+    await sleep(turn.chunkDelayMs, turn.signal);
+  }
+  for (const agentId of [explorer, searcher]) {
+    await notify({
+      sessionUpdate: 'tool_call_update',
+      toolCallId: `${agentId}-read`,
+      status: 'completed',
+      _meta: subagentMeta(agentId),
+    });
+  }
+
+  // Their answers stream in parallel: chunks alternate between them.
+  const answers = [
+    {
+      agentId: explorer,
+      messageId: `${explorer}-answer`,
+      text: 'The server keeps conversations in memory.',
+    },
+    {
+      agentId: searcher,
+      messageId: `${searcher}-answer`,
+      text: 'The chat state lives in a reducer.',
+    },
+  ];
+  const chunks = answers.map((a) => chunkText(a.text));
+  for (let i = 0; i < Math.max(...chunks.map((c) => c.length)); i++) {
+    for (const [j, answer] of answers.entries()) {
+      const chunk = chunks[j]?.[i];
+      if (chunk === undefined) continue;
+      throwIfCancelled(turn.signal);
+      await notify({
+        sessionUpdate: 'agent_message_chunk',
+        messageId: answer.messageId,
+        content: { type: 'text', text: chunk },
+        _meta: subagentMeta(answer.agentId),
+      });
+      await sleep(turn.chunkDelayMs, turn.signal);
+    }
+  }
+  await notify({
+    sessionUpdate: 'tool_call_update',
+    toolCallId: searcher,
+    status: 'completed',
+    content: [
+      { type: 'content', content: { type: 'text', text: 'Found packages/web/src/chat/state.ts.' } },
+    ],
+  });
+  await streamText(turn, 'Both sub-agents are done.');
   return 'end_turn';
 }
 
@@ -550,8 +682,14 @@ async function streamText(turn: TurnContext, text: string, delayMs = turn.chunkD
   }
 }
 
+/** An attached text file, as agent-web-ui puts it in the message (its name is captured). */
+const ATTACHED_TEXT = /^<attached_file name="([^"]*)"/;
+
+/** What the user typed: text blocks, without attached text files. */
 function promptText(params: PromptRequest): string {
-  return params.prompt.map((block) => (block.type === 'text' ? block.text : '')).join('\n');
+  return params.prompt
+    .map((block) => (block.type === 'text' && !ATTACHED_TEXT.test(block.text) ? block.text : ''))
+    .join('\n');
 }
 
 function throwIfCancelled(signal: AbortSignal): void {

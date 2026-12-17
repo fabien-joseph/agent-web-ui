@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { formatCost, formatTokens, formatUsage, usageLevel, usagePercent } from './format.ts';
+import {
+  formatBytes,
+  formatCost,
+  formatTokens,
+  formatUsage,
+  usageLevel,
+  usagePercent,
+} from './format.ts';
 
 describe('format', () => {
   it('formats token counts compactly', () => {
@@ -37,5 +44,15 @@ describe('format', () => {
     expect(usageLevel(69)).toBe('ok');
     expect(usageLevel(70)).toBe('warn');
     expect(usageLevel(90)).toBe('danger');
+  });
+});
+
+describe('formatBytes', () => {
+  it('reads like a file size', () => {
+    expect(formatBytes(812)).toBe('812 B');
+    expect(formatBytes(1024)).toBe('1 KB');
+    expect(formatBytes(4300)).toBe('4.2 KB');
+    expect(formatBytes(13 * 1024 * 1024)).toBe('13 MB');
+    expect(formatBytes(25 * 1024 * 1024 - 1)).toBe('25 MB');
   });
 });

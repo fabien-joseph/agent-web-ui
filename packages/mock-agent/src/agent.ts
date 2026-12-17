@@ -517,8 +517,10 @@ async function runCommand(turn: TurnContext, fail: boolean): Promise<StopReason>
   await update({ status: 'in_progress' });
   let output = '';
   for (let i = 1; i <= RUN_LINES; i++) {
-    // Slow enough (2.4 s) for the live output to show in the browser.
-    await sleep(Math.max(turn.chunkDelayMs * 10, 400), turn.signal);
+    // Slow enough (2.4 s) for the live output to show in the browser, which
+    // opens a command after a second; no wait at all when asked for none
+    // (MOCK_AGENT_DELAY_MS=0, server tests).
+    await sleep(turn.chunkDelayMs === 0 ? 0 : Math.max(turn.chunkDelayMs * 10, 400), turn.signal);
     output += `test ${String(i)} of ${String(RUN_LINES)} ${fail && i === RUN_LINES ? 'FAILED' : 'passed'}\n`;
     await update({ content: text(output) });
   }

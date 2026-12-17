@@ -35,6 +35,8 @@ async function startApp(agentArgs: string[] = [MOCK_AGENT], options: Partial<App
     debug: false,
   };
   process.env.MOCK_AGENT_DELAY_MS = '0';
+  // Each app's mock agents share their own sessions, like Copilot's on disk.
+  process.env.MOCK_AGENT_SESSIONS_DIR = path.join(webRoot, 'mock-sessions');
   const app = createApp(config, {
     log: () => undefined,
     uploadsParent: path.join(webRoot, 'uploads'),
@@ -420,6 +422,104 @@ describe('server (with the mock agent)', () => {
       message: 'Invalid message',
     });
     client.ws.close();
+  });
+
+  it('runs each conversation in its own agent process: a crash ends only its own', async () => {
+    const { app, port } = await startApp();
+    const client = connect(port);
+    const first = await client.next('session_ready');
+    client.send({ type: 'prompt', text: 'hello' });
+    await client.next('turn_end');
+    client.send({ type: 'new_conversation' });
+    await client.next('session_ready');
+    expect(app.agents.count).toBe(2);
+
+    client.send({ type: 'prompt', text: 'crash' });
+    await expect(client.next('conversation_closed')).resolves.toMatchObject({
+      reason: expect.stringContaining('The agent exited') as string,
+    });
+    // The first conversation still works, in its own process.
+    client.send({ type: 'open_conversation', conversationId: first.conversationId });
+    await expect(client.next('session_ready')).resolves.toMatchObject({
+      conversationId: first.conversationId,
+    });
+    client.send({ type: 'prompt', text: 'still there' });
+    await client.next('turn_end');
+    expect(app.agents.count).toBe(1);
+    client.ws.close();
+  });
+
+  it('puts an idle conversation no tab shows to sleep, and wakes it when shown', async () => {
+    const { app, port } = await startApp([MOCK_AGENT], { sleepAfterMs: 30, sleepCheckMs: 10 });
+    const client = connect(port);
+    const sleepy = await client.next('session_ready');
+    client.send({ type: 'set_setting', settingId: 'model', value: 'mock-smart' });
+    await client.nextEvent('settings_update');
+    client.send({ type: 'prompt', text: 'run' });
+    const asked = await client.next('permission_request');
+    client.send({
+      type: 'permission_response',
+      requestId: asked.requestId,
+      optionId: 'allow_always',
+    });
+    await client.next('grants');
+    await client.next('turn_end');
+
+    // Shown elsewhere: the first conversation is idle and hidden, so it sleeps.
+    client.send({ type: 'new_conversation' });
+    await client.next('session_ready');
+    await waitFor(() => app.agents.count === 1);
+
+    // Shown again: its history comes at once, and its agent comes back.
+    client.messages.length = 0;
+    client.send({ type: 'open_conversation', conversationId: sleepy.conversationId });
+    await expect(client.next('session_ready')).resolves.toMatchObject({
+      conversationId: sleepy.conversationId,
+      sessionId: sleepy.sessionId,
+    });
+    await expect(client.next('user_prompt')).resolves.toMatchObject({ text: 'run' });
+    await client.next('turn_end'); // the end of the replayed turn
+    client.messages.length = 0;
+    client.send({ type: 'prompt', text: 'settings' });
+    await expect(client.next('user_prompt')).resolves.toMatchObject({ text: 'settings' });
+    await client.next('turn_end');
+    const said = client.messages
+      .flatMap((m) =>
+        m.type === 'agent_event' && m.event.type === 'message_chunk' ? [m.event.text] : [],
+      )
+      .join('');
+    // Same session and model; nothing replayed twice.
+    expect(said).toContain('Model: Mock Smart.');
+    expect(client.messages.filter((m) => m.type === 'user_prompt')).toHaveLength(0);
+    // The agent forgot what was always allowed: so does the list.
+    expect(client.messages.filter((m) => m.type === 'grants').at(-1)).toEqual({
+      type: 'grants',
+      items: [],
+    });
+    // Its own process runs; the other conversation, hidden now, sleeps in turn.
+    await waitFor(() => app.agents.count === 1);
+    client.ws.close();
+  });
+
+  it('lists past sessions even when no agent process runs', async () => {
+    const { app, port } = await startApp([MOCK_AGENT], { sleepAfterMs: 30, sleepCheckMs: 10 });
+    const client = connect(port);
+    const first = await client.next('session_ready');
+    client.send({ type: 'prompt', text: 'hello' });
+    await client.next('turn_end');
+    client.send({ type: 'close_conversation', conversationId: first.conversationId });
+    await client.next('session_ready');
+    client.ws.close();
+    // Nobody shows the new one: it sleeps, and no agent runs.
+    await waitFor(() => app.agents.count === 0);
+    const other = connect(port);
+    await other.next('session_ready');
+    other.send({ type: 'list_past_sessions' });
+    await expect(other.next('past_sessions')).resolves.toMatchObject({
+      supported: true,
+      items: [{ sessionId: first.sessionId }],
+    });
+    other.ws.close();
   });
 
   it('starts a new conversation for an unknown id', async () => {

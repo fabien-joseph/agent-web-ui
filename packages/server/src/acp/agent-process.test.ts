@@ -27,7 +27,13 @@ async function start(delayMs = 0, env: Record<string, string> = {}) {
     command: process.execPath,
     args: [MOCK_AGENT],
     cwd: process.cwd(),
-    env: { ...process.env, MOCK_AGENT_DELAY_MS: String(delayMs), ...env },
+    env: {
+      ...process.env,
+      MOCK_AGENT_DELAY_MS: String(delayMs),
+      // Its own sessions: other tests' agents do not list them.
+      MOCK_AGENT_SESSIONS_DIR: mkdtempSync(path.join(tmpdir(), 'mock-sessions-')),
+      ...env,
+    },
   });
   agents.push(agent);
   return agent;

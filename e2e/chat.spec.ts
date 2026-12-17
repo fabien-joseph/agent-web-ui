@@ -267,6 +267,9 @@ test.describe('conversations sidebar', () => {
     await openChat(page);
     await converse(page, `hello ${word}`);
     await page.getByTestId('new-conversation').click();
+    // Shown once its own agent has started.
+    await expect(page.getByTestId('user-message')).toHaveCount(0);
+    await ready(page);
     await send(page, `slow ${word}`);
     await expect(page.getByTestId('agent-message')).toContainText('Slow chunk 1.');
     // Closing opens the most recently active other conversation. On the shared
@@ -289,6 +292,9 @@ test.describe('conversations sidebar', () => {
     await openChat(page);
     await converse(page, `hello ${word}`);
     await page.getByTestId('new-conversation').click();
+    // Shown once its own agent has started.
+    await expect(page.getByTestId('user-message')).toHaveCount(0);
+    await ready(page);
     await converse(page, `second ${word}`);
     await withWord(page, `hello ${word}`).click();
     await expect(page.getByTestId('user-message')).toHaveText(`hello ${word}`);
@@ -733,4 +739,72 @@ test('attaches files of any type for the agent to read', async ({ page }) => {
 
   await page.reload();
   await expect(page.getByTestId('user-attachment')).toHaveCount(3);
+});
+
+test.describe('scrolling', () => {
+  // No DOM types here: the scroll container as far as these tests need it.
+  interface Scroller {
+    scrollTop: number;
+    scrollHeight: number;
+    clientHeight: number;
+  }
+  const position = (page: Page) =>
+    page.locator('.scroll').evaluate((node) => {
+      const el = node as unknown as Scroller;
+      return { top: Math.round(el.scrollTop), max: el.scrollHeight - el.clientHeight };
+    });
+
+  test('reopens a long conversation at its bottom', async ({ page }) => {
+    await page.setViewportSize({ width: 1000, height: 600 });
+    await openChat(page);
+    // The race it guards against is timing-dependent: see useAutoScroll.test.tsx.
+    for (let i = 1; i <= 6; i++) {
+      await send(page, `long ${String(i)}`);
+      await expect(page.getByTestId('status')).toHaveText('Ready');
+    }
+    await page.getByTestId('new-conversation').click();
+    await expect(page.getByTestId('user-message')).toHaveCount(0);
+    await expect(page.getByTestId('status')).toHaveText('Ready');
+    await send(page, 'short');
+    await expect(page.getByTestId('status')).toHaveText('Ready');
+
+    await page.getByTestId('conversation-item').filter({ hasText: 'long 1' }).click();
+    await expect(page.getByTestId('user-message').last()).toHaveText('long 6');
+    await expect
+      .poll(async () => {
+        const { top, max } = await position(page);
+        return max > 300 && top >= max - 2;
+      })
+      .toBe(true);
+    await expect(page.getByRole('button', { name: 'Scroll to bottom' })).toHaveCount(0);
+  });
+
+  test('stays where the user scrolled while the agent writes', async ({ page }) => {
+    await page.setViewportSize({ width: 1000, height: 600 });
+    await openChat(page);
+    // Enough content to scroll.
+    for (let i = 1; i <= 3; i++) {
+      await send(page, `fill ${String(i)}`);
+      await expect(page.getByTestId('status')).toHaveText('Ready');
+    }
+    await send(page, 'slow');
+    await expect(page.getByText(/Slow chunk 10\./)).toBeVisible({ timeout: 15_000 });
+    await page.mouse.move(500, 300);
+    await page.mouse.wheel(0, -400);
+    await expect(page.getByRole('button', { name: 'Scroll to bottom' })).toBeVisible();
+    const held = await position(page);
+    await page.waitForTimeout(600);
+    const later = await position(page);
+    expect(later.max).toBeGreaterThan(held.max);
+    expect(later.top).toBe(held.top);
+
+    await page.getByRole('button', { name: 'Scroll to bottom' }).click();
+    await expect
+      .poll(async () => {
+        const { top, max } = await position(page);
+        return top >= max - 2;
+      })
+      .toBe(true);
+    await page.getByRole('button', { name: 'Stop' }).click();
+  });
 });

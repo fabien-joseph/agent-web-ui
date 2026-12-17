@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import {
   agent,
@@ -30,6 +32,44 @@ export interface MockAgentOptions {
   images?: boolean;
   /** `session/list` always returns a next cursor (a misbehaving agent). */
   endlessList?: boolean;
+  /**
+   * Keeps sessions in this folder, like Copilot CLI keeps them on disk: other
+   * mock processes can list and load them. Default: in memory only.
+   */
+  sessionsDir?: string;
+}
+
+/** What is kept of a session on disk ("Always allow" is not, like Copilot). */
+type SavedSession = Omit<SessionState, 'turn' | 'alwaysAllowed'>;
+
+/** Sessions in a folder, one JSON file each. */
+class SessionFiles {
+  constructor(private readonly dir: string) {
+    mkdirSync(dir, { recursive: true });
+  }
+
+  save(id: string, session: SessionState): void {
+    const { cwd, title, updatedAt, history, usedTokens, settings } = session;
+    const saved: SavedSession = { cwd, title, updatedAt, history, usedTokens, settings };
+    writeFileSync(path.join(this.dir, `${id}.json`), JSON.stringify(saved));
+  }
+
+  load(id: string): SessionState | null {
+    try {
+      const saved = JSON.parse(
+        readFileSync(path.join(this.dir, `${path.basename(id)}.json`), 'utf8'),
+      ) as SavedSession;
+      return { ...saved, turn: null, alwaysAllowed: new Set() };
+    } catch {
+      return null;
+    }
+  }
+
+  ids(): string[] {
+    return readdirSync(this.dir)
+      .filter((name) => name.endsWith('.json'))
+      .map((name) => name.slice(0, -'.json'.length));
+  }
 }
 
 /** Mirrors the config options of GitHub Copilot CLI, including the unsafe ones. */
@@ -153,7 +193,19 @@ export function createMockAgent(options: MockAgentOptions = {}): AgentApp {
       process.exit(1);
     });
   const sessions = new Map<string, SessionState>();
-  let nextSessionId = 1;
+  const files = options.sessionsDir ? new SessionFiles(options.sessionsDir) : null;
+  /** A session of this process, or one another process saved. */
+  const find = (id: string): SessionState | undefined => {
+    const known = sessions.get(id);
+    if (known) return known;
+    const loaded = files?.load(id);
+    if (loaded) sessions.set(id, loaded);
+    return loaded ?? undefined;
+  };
+  const save = (id: string) => {
+    const session = sessions.get(id);
+    if (session) files?.save(id, session);
+  };
 
   return agent({ name: 'mock-agent' })
     .onRequest(methods.agent.initialize, () => ({
@@ -167,7 +219,11 @@ export function createMockAgent(options: MockAgentOptions = {}): AgentApp {
       authMethods: [],
     }))
     .onRequest(methods.agent.session.list, ({ params }) => ({
-      sessions: [...sessions.entries()]
+      sessions: [...new Set([...sessions.keys(), ...(files?.ids() ?? [])])]
+        .flatMap((id) => {
+          const session = find(id);
+          return session ? [[id, session] as const] : [];
+        })
         .filter(([, s]) => s.title !== null && (params.cwd == null || s.cwd === params.cwd))
         .map(([sessionId, s]) => ({
           sessionId,
@@ -183,7 +239,7 @@ export function createMockAgent(options: MockAgentOptions = {}): AgentApp {
       return {};
     })
     .onRequest(methods.agent.session.load, async ({ params, client }) => {
-      const session = sessions.get(params.sessionId);
+      const session = find(params.sessionId);
       if (!session) {
         throw RequestError.invalidParams(undefined, `Unknown session: ${params.sessionId}`);
       }
@@ -204,7 +260,8 @@ export function createMockAgent(options: MockAgentOptions = {}): AgentApp {
       if (path.basename(params.cwd).startsWith('refused-')) {
         throw RequestError.invalidParams(undefined, `Folder refused: ${params.cwd}`);
       }
-      const sessionId = `mock-session-${String(nextSessionId++)}`;
+      // Unique across mock processes that share a sessions folder.
+      const sessionId = `mock-session-${randomUUID().slice(0, 8)}`;
       const settings: Settings = { mode: 'mock-mode#agent', model: 'mock-fast', allow_all: 'off' };
       sessions.set(sessionId, {
         turn: null,
@@ -216,6 +273,7 @@ export function createMockAgent(options: MockAgentOptions = {}): AgentApp {
         history: [],
         alwaysAllowed: new Set(),
       });
+      save(sessionId);
       // Like Copilot: the command list follows the session creation.
       setTimeout(() => {
         void client
@@ -228,7 +286,7 @@ export function createMockAgent(options: MockAgentOptions = {}): AgentApp {
       return { sessionId, configOptions: configOptions(settings) };
     })
     .onRequest(methods.agent.session.setConfigOption, ({ params }) => {
-      const session = sessions.get(params.sessionId);
+      const session = find(params.sessionId);
       if (!session) {
         throw RequestError.invalidParams(undefined, `Unknown session: ${params.sessionId}`);
       }
@@ -246,13 +304,14 @@ export function createMockAgent(options: MockAgentOptions = {}): AgentApp {
       if (params.configId === 'mode' && value === 'mock-mode#autopilot') {
         session.settings.allow_all = 'on';
       }
+      save(params.sessionId);
       return { configOptions: configOptions(session.settings) };
     })
     .onNotification(methods.agent.session.cancel, ({ params }) => {
       sessions.get(params.sessionId)?.turn?.abort();
     })
     .onRequest(methods.agent.session.prompt, async ({ params, client }) => {
-      const session = sessions.get(params.sessionId);
+      const session = find(params.sessionId);
       if (!session) {
         throw RequestError.invalidParams(undefined, `Unknown session: ${params.sessionId}`);
       }
@@ -295,6 +354,7 @@ export function createMockAgent(options: MockAgentOptions = {}): AgentApp {
         throw error;
       } finally {
         if (session.turn === turn) session.turn = null;
+        save(params.sessionId);
       }
     });
 }

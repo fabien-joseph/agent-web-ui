@@ -1,37 +1,47 @@
 import { startAgent, type AgentLaunchOptions, type AgentProcess } from './acp/index.js';
 
 /**
- * Owns the single agent process shared by all browser connections.
- * Started on first use; restarted on next use after it exits.
+ * Starts agent processes: one for each conversation, so that an agent that
+ * crashes or hangs only takes its own conversation down. Listing past
+ * sessions borrows any running process, or starts one just for that.
  */
 export class AgentManager {
-  private current: Promise<AgentProcess> | null = null;
+  private readonly running = new Set<AgentProcess>();
 
   constructor(private readonly options: AgentLaunchOptions) {}
 
-  get(): Promise<AgentProcess> {
-    if (!this.current) {
-      const starting = startAgent(this.options);
-      this.current = starting;
-      starting.then(
-        (agent) => {
-          void agent.exited.then(() => {
-            if (this.current === starting) this.current = null;
-          });
-        },
-        () => {
-          if (this.current === starting) this.current = null;
-        },
-      );
-    }
-    return this.current;
+  /** Starts a new agent process; the caller stops it (or `stop` does). */
+  async start(): Promise<AgentProcess> {
+    const agent = await startAgent(this.options);
+    this.running.add(agent);
+    void agent.exited.then(() => {
+      this.running.delete(agent);
+    });
+    return agent;
   }
 
-  async stop(): Promise<void> {
-    const current = this.current;
-    this.current = null;
-    if (current) {
-      await current.then((agent) => agent.stop()).catch(() => undefined);
+  /** Agent processes running now. */
+  get count(): number {
+    return this.running.size;
+  }
+
+  /**
+   * Runs `use` with a running agent, or with one started for it and stopped
+   * right after (e.g. to list past sessions while every conversation sleeps).
+   */
+  async withAgent<T>(use: (agent: AgentProcess) => Promise<T>): Promise<T> {
+    const [running] = this.running;
+    if (running) return use(running);
+    const agent = await this.start();
+    try {
+      return await use(agent);
+    } finally {
+      void agent.stop();
     }
+  }
+
+  /** Stops every agent process. */
+  async stop(): Promise<void> {
+    await Promise.all([...this.running].map((agent) => agent.stop().catch(() => undefined)));
   }
 }

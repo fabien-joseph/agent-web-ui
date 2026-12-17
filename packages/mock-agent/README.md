@@ -47,9 +47,12 @@ The mock advertises `promptCapabilities.embeddedContext`.
 
 ## Past sessions
 
-The mock supports `session/list` and `session/load`: sessions live in the
-process memory, and loading one replays its messages as `user_message_chunk`
-and `agent_message_chunk` updates.
+The mock supports `session/list` and `session/load`, and loading a session
+replays its messages as `user_message_chunk` and `agent_message_chunk` updates.
+Like Copilot CLI, which keeps sessions on disk, the mock saves them (without
+"Always allow") as JSON files in `MOCK_AGENT_SESSIONS_DIR`, by default
+`$TMPDIR/mock-agent-sessions-<parent pid>`: every mock started by one
+agent-web-ui server (one per conversation) can list and load them.
 
 With `MOCK_AGENT_ENDLESS_LIST=1`, `session/list` always returns a next cursor,
 like a misbehaving agent.
@@ -61,10 +64,11 @@ agent that does not trust a folder.
 
 ## Configuration
 
-| Variable              | Default | Description                                                      |
-| --------------------- | ------- | ---------------------------------------------------------------- |
-| `MOCK_AGENT_DELAY_MS` | `20`    | Delay between streamed chunks (ms)                               |
-| `MOCK_AGENT_IMAGES`   | `1`     | `0` stops advertising image support (`promptCapabilities.image`) |
+| Variable                  | Default                                    | Description                                                                 |
+| ------------------------- | ------------------------------------------ | --------------------------------------------------------------------------- |
+| `MOCK_AGENT_DELAY_MS`     | `20`                                       | Delay between streamed chunks (ms)                                          |
+| `MOCK_AGENT_IMAGES`       | `1`                                        | `0` stops advertising image support (`promptCapabilities.image`)            |
+| `MOCK_AGENT_SESSIONS_DIR` | `$TMPDIR/mock-agent-sessions-<parent pid>` | Folder where sessions are saved, shared by the mock processes of one server |
 
 ## In-process use
 

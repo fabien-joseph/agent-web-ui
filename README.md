@@ -15,6 +15,10 @@ Browser  ──WebSocket──▶  agent-web-ui server  ──stdio (ACP)──�
 ```
 
 - The server starts the agent as a child process over stdio: the agent opens no network port.
+  Each conversation has its own agent process, so an agent that crashes only ends its own
+  conversation. A conversation that is idle and shown in no tab for 10 minutes sleeps: its process
+  stops (about 260 MB saved with Copilot CLI) and starts again, loading the same session, when you
+  open it. Copilot CLI then forgets what was "always allowed".
 - The server listens on `127.0.0.1` only and serves the web UI.
 - Only requests addressed to `127.0.0.1`/`localhost` are served, and the WebSocket only accepts the
   server's own origin (protection against DNS rebinding and cross-site WebSocket hijacking).

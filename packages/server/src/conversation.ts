@@ -15,7 +15,12 @@ import {
 import { resolveFileInside } from './files.js';
 import { attachmentOf, type UploadStore } from './uploads.js';
 import { offeredCommands, refusedCommand } from './slash-commands.js';
-import { SettingNotAllowedError, type AgentSession, type SessionHandlers } from './acp/index.js';
+import {
+  SettingNotAllowedError,
+  type AgentProcess,
+  type AgentSession,
+  type SessionHandlers,
+} from './acp/index.js';
 
 /** A browser tab showing the conversation. */
 export interface ConversationView {
@@ -92,6 +97,21 @@ export class Conversation {
   /** Called when the summary (title, state, activity) may have changed. */
   onChange: () => void = () => undefined;
   private session: AgentSession | null = null;
+  /** Its own agent process (one per conversation); null while asleep. */
+  private agentProcess: AgentProcess | null = null;
+  /**
+   * Asleep: its agent process was stopped to save memory (idle, shown in no
+   * tab for a while). Its history stays; it wakes up, in a new process that
+   * loads its session, when shown again or given a message.
+   */
+  private sleeping = false;
+  private waking: Promise<void> | null = null;
+  /** The settings when it fell asleep, set again once awake. */
+  private settingsBeforeSleep: SessionSetting[] = [];
+  /** While a woken session replays its history (already known): updates are ignored. */
+  private restoring = false;
+  /** Last time it was shown or active: it falls asleep a while after. */
+  private lastSeen = Date.now();
   private ready: ReadyMessage | null = null;
   private view: ConversationView | null = null;
   private readonly history: ServerMessage[] = [];
@@ -127,6 +147,7 @@ export class Conversation {
 
   readonly handlers: SessionHandlers = {
     onEvent: (event) => {
+      if (this.restoring) return;
       if (event.type === 'user_message_chunk') {
         this.replayUserMessage(event.text ?? '', event.image);
       } else {
@@ -134,18 +155,28 @@ export class Conversation {
         this.emit({ type: 'agent_event', event });
       }
     },
-    onPermissionRequest: (request, signal) => this.askPermission(request, signal),
+    onPermissionRequest: (request, signal) =>
+      this.restoring ? Promise.resolve(null) : this.askPermission(request, signal),
   };
 
-  /** `decorate` adds information to the settings before they are sent (e.g. model prices). */
   /** Files sent in this conversation: removed when it ends. */
   private readonly attachmentIds: string[] = [];
 
   constructor(
+    /** Adds information to the settings before they are sent (e.g. model prices). */
     private readonly decorate: (settings: SessionSetting[]) => SessionSetting[] = (settings) =>
       settings,
     /** Where the files attached to messages were uploaded. */
     private readonly uploads?: UploadStore,
+    /**
+     * Starts a new agent process and loads the session in it, to wake the
+     * conversation up (its updates go to `handlers` while it replays).
+     */
+    private readonly reload?: (
+      handlers: SessionHandlers,
+      sessionId: string,
+      cwd: string,
+    ) => Promise<{ agent: AgentProcess; session: AgentSession }>,
   ) {}
 
   /** Sends the settings again, e.g. once model prices are known. */
@@ -158,8 +189,14 @@ export class Conversation {
     }
   }
 
-  start(session: AgentSession, ready: Omit<ReadyMessage, 'type' | 'conversationId'>): void {
+  /** `agent`: the process the session runs in, owned by this conversation. */
+  start(
+    session: AgentSession,
+    ready: Omit<ReadyMessage, 'type' | 'conversationId'>,
+    agent?: AgentProcess,
+  ): void {
     this.session = session;
+    this.agentProcess = agent ?? null;
     this.ready = { type: 'session_ready', conversationId: this.id, ...ready };
     if (this.replaying && this.history.some((m) => m.type === 'user_prompt')) {
       // The replayed history has no turn ends: the last turn is over.
@@ -263,7 +300,95 @@ export class Conversation {
   }
 
   /** Shows the conversation in a tab: sends `session_ready`, then the history. */
+  /** The agent process it runs on now (null while asleep). */
+  get agent(): AgentProcess | null {
+    return this.agentProcess;
+  }
+
+  get asleep(): boolean {
+    return this.sleeping;
+  }
+
+  /** Idle, shown in no tab, and nothing happened for `idleMs`. */
+  canSleep(now: number, idleMs: number): boolean {
+    return (
+      !this.ended &&
+      !this.sleeping &&
+      this.waking === null &&
+      this.session !== null &&
+      this.view === null &&
+      !this.turnRunning &&
+      this.pendingPermissions.size === 0 &&
+      now - this.lastSeen >= idleMs
+    );
+  }
+
+  /** Stops its agent process; the history and the session id stay. */
+  sleep(): void {
+    const { session, agentProcess } = this;
+    if (!session || this.sleeping || this.reload === undefined) return;
+    this.sleeping = true;
+    this.settingsBeforeSleep = session.settings;
+    this.session = null;
+    this.agentProcess = null;
+    void session
+      .close()
+      .catch(() => undefined)
+      .then(() => agentProcess?.stop());
+  }
+
+  /** Wakes it up if asleep: a new agent process loads its session. */
+  private ensureAwake(): Promise<void> {
+    if (!this.sleeping) return Promise.resolve();
+    this.waking ??= this.wake().finally(() => {
+      this.waking = null;
+    });
+    return this.waking;
+  }
+
+  private async wake(): Promise<void> {
+    const sessionId = this.ready?.sessionId;
+    if (!this.reload || sessionId === undefined) throw new Error('This session cannot be reloaded');
+    this.restoring = true;
+    let woken: { agent: AgentProcess; session: AgentSession };
+    try {
+      woken = await this.reload(this.handlers, sessionId, this.ready?.cwd ?? '');
+    } finally {
+      this.restoring = false;
+    }
+    const { agent, session } = woken;
+    if (this.ended) {
+      void session
+        .close()
+        .catch(() => undefined)
+        .then(() => agent.stop());
+      return;
+    }
+    this.session = session;
+    this.agentProcess = agent;
+    this.sleeping = false;
+    this.lastSeen = Date.now();
+    // The reloaded session may be back to the default mode or model.
+    for (const before of this.settingsBeforeSleep) {
+      const now = session.settings.find((s) => s.id === before.id);
+      if (now && now.currentValue !== before.currentValue) {
+        await session.setSetting(before.id, before.currentValue).catch(() => undefined);
+      }
+    }
+    this.emit({
+      type: 'agent_event',
+      event: { type: 'settings_update', settings: session.settings },
+    });
+    // The agent forgot what was always allowed (it lives in its process).
+    if (this.grants.length > 0) {
+      this.grants.length = 0;
+      this.emit({ type: 'grants', items: [] });
+    }
+  }
+
   attach(view: ConversationView): void {
+    this.lastSeen = Date.now();
+    if (this.sleeping) void this.ensureAwake().catch(() => undefined);
     if (this.view && this.view !== view) {
       this.view.close('This conversation was opened in another tab.');
     }
@@ -280,6 +405,7 @@ export class Conversation {
   detach(view: ConversationView): void {
     if (this.view === view) {
       this.view = null;
+      this.lastSeen = Date.now();
     }
   }
 
@@ -342,10 +468,13 @@ export class Conversation {
     this.ended = true;
     for (const resolve of this.pendingPermissions.values()) resolve(null);
     this.pendingPermissions.clear();
-    const session = this.session;
+    const { session, agentProcess } = this;
     if (session) {
       const cancelled = this.turnRunning ? session.cancel() : Promise.resolve();
-      void cancelled.then(() => session.close()).catch(() => undefined);
+      void cancelled
+        .then(() => session.close())
+        .catch(() => undefined)
+        .then(() => agentProcess?.stop());
     }
     this.view?.close(reason ?? 'This conversation was closed.');
     this.view = null;
@@ -360,6 +489,7 @@ export class Conversation {
   /** Records a message in the history and sends it to the attached tab. */
   private emit(message: ServerMessage): void {
     if (this.ended) return;
+    this.lastSeen = Date.now();
     if (SUMMARY_CHANGES.has(message.type)) {
       if (message.type === 'user_prompt' && !this.replaying) {
         this.lastActivity = Date.now();
@@ -458,8 +588,7 @@ export class Conversation {
     files: string[],
     attachmentIds: string[],
   ): Promise<void> {
-    const session = this.session;
-    if (!session || this.ended) {
+    if ((!this.session && !this.sleeping) || this.ended) {
       this.sendNow({ type: 'prompt_refused', message: 'The session is not ready yet' });
       return;
     }
@@ -512,6 +641,26 @@ export class Conversation {
       ...(uploads.length > 0 ? { attachments: uploads.map(attachmentOf) } : {}),
     });
     const links = files.map((name, i) => ({ path: resolved[i] ?? '', name }));
+    try {
+      await this.ensureAwake();
+    } catch (error) {
+      if (number !== this.lastPrompt) return;
+      this.turnActive = false;
+      this.emit({
+        type: 'turn_error',
+        message: `Cannot restart the agent: ${error instanceof Error ? error.message : String(error)}`,
+      });
+      return;
+    }
+    const session = this.session;
+    // Ended, stopped or redirected while the agent woke up.
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
+    if (!session || this.ended || number !== this.lastPrompt) return;
+    if (number <= this.cancelledUpTo) {
+      this.turnActive = false;
+      this.emit({ type: 'turn_end', stopReason: 'cancelled' });
+      return;
+    }
     session.prompt(text, images, links, uploads).then(
       (stopReason) => {
         if (number !== this.lastPrompt) return;
@@ -556,6 +705,20 @@ export class Conversation {
   }
 
   private setSetting(settingId: string, value: string): void {
+    if (this.sleeping) {
+      this.ensureAwake().then(
+        () => {
+          this.setSetting(settingId, value);
+        },
+        (error: unknown) => {
+          this.sendNow({
+            type: 'setting_error',
+            message: `Cannot restart the agent: ${error instanceof Error ? error.message : String(error)}`,
+          });
+        },
+      );
+      return;
+    }
     const session = this.session;
     if (!session) {
       this.sendNow({ type: 'setting_error', message: 'The session is not ready yet' });

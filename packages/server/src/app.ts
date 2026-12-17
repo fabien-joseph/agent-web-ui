@@ -9,7 +9,7 @@ import {
   type ServerMessage,
 } from '@agent-web-ui/shared';
 import { WebSocketServer, type WebSocket } from 'ws';
-import type { AgentSession } from './acp/index.js';
+import type { AgentProcess, AgentSession, SessionHandlers } from './acp/index.js';
 import { AgentManager } from './agent-manager.js';
 import type { Config } from './config.js';
 import { Conversation, type ConversationView } from './conversation.js';
@@ -28,6 +28,10 @@ import { isAllowedHost, isAllowedOrigin } from './ws/request-guard.js';
 
 /** Conversations kept in memory; beyond it, the oldest one no tab shows is ended. */
 const MAX_CONVERSATIONS = 20;
+/** An idle conversation no tab shows sleeps (its agent process stops) after this. */
+const SLEEP_AFTER_MS = 10 * 60 * 1000;
+/** How often sleepy conversations are looked for. */
+const SLEEP_CHECK_MS = 60 * 1000;
 
 export interface App {
   server: Server;
@@ -50,6 +54,10 @@ export interface AppOptions {
   maxConversations?: number;
   /** Folder under which this server keeps uploaded files (default: the user's cache). */
   uploadsParent?: string;
+  /** Idle time before a conversation no tab shows sleeps (default 10 min). */
+  sleepAfterMs?: number;
+  /** How often to look for conversations to put to sleep (default 1 min). */
+  sleepCheckMs?: number;
 }
 
 export function createApp(config: Config, options: AppOptions = {}): App {
@@ -131,35 +139,72 @@ export function createApp(config: Config, options: AppOptions = {}): App {
   const decorateSettings = (settings: Parameters<typeof withPrices>[0]) =>
     withPrices(settings, modelPrices);
 
-  /** Starts a new agent session; the agent process is started if needed. */
-  async function startConversation(cwd: string, past?: PastSession): Promise<Conversation> {
-    const agent = await agents.get();
-    const conversation = new Conversation(decorateSettings, uploads);
+  /**
+   * Runs `open` in a new agent process; the process is stopped if it fails.
+   * When the process exits on its own (crash), its conversation ends.
+   */
+  async function inNewAgent(
+    conversation: Conversation,
+    open: (agent: AgentProcess) => Promise<AgentSession>,
+  ): Promise<{ agent: AgentProcess; session: AgentSession }> {
+    const agent = await agents.start();
     let session: AgentSession;
-    if (past) {
-      conversation.prepareResume(past);
-      session = await agent.loadSession(past.sessionId, cwd, conversation.handlers);
-    } else {
-      session = await agent.newSession(cwd, conversation.handlers);
+    try {
+      session = await open(agent);
+    } catch (error) {
+      void agent.stop();
+      throw error;
     }
-    conversation.start(session, {
-      protocolVersion: PROTOCOL_VERSION,
-      sessionId: session.id,
-      agent: agent.info,
-      cwd,
-      settings: session.settings,
-      capabilities: agent.capabilities,
-    });
-    evictDetachedConversations();
-    conversations.set(conversation.id, conversation);
     void agent.exited.then(({ code, signal }) => {
+      // Not when it was stopped to sleep, or ended with its conversation.
+      if (conversation.agent !== agent) return;
       endConversation(
         conversation,
         `The agent exited (code ${String(code)}, signal ${String(signal)}). Start a new conversation to restart it.`,
       );
     });
+    return { agent, session };
+  }
+
+  /** Starts a conversation in its own agent process. */
+  async function startConversation(cwd: string, past?: PastSession): Promise<Conversation> {
+    const reload = (handlers: SessionHandlers, sessionId: string, at: string) =>
+      inNewAgent(conversation, (agent) => agent.loadSession(sessionId, at, handlers));
+    const conversation: Conversation = new Conversation(decorateSettings, uploads, reload);
+    if (past) conversation.prepareResume(past);
+    const { agent, session } = await inNewAgent(conversation, (started) =>
+      past
+        ? started.loadSession(past.sessionId, cwd, conversation.handlers)
+        : started.newSession(cwd, conversation.handlers),
+    );
+    conversation.start(
+      session,
+      {
+        protocolVersion: PROTOCOL_VERSION,
+        sessionId: session.id,
+        agent: agent.info,
+        cwd,
+        settings: session.settings,
+        capabilities: agent.capabilities,
+      },
+      agent,
+    );
+    evictDetachedConversations();
+    conversations.set(conversation.id, conversation);
     return conversation;
   }
+
+  /** Puts idle conversations no tab shows to sleep: their agent processes stop. */
+  const sleepTimer = setInterval(() => {
+    const now = Date.now();
+    for (const conversation of conversations.values()) {
+      if (conversation.canSleep(now, options.sleepAfterMs ?? SLEEP_AFTER_MS)) {
+        log(`conversation ${conversation.id} sleeps: its agent process stops`);
+        conversation.sleep();
+      }
+    }
+  }, options.sleepCheckMs ?? SLEEP_CHECK_MS);
+  sleepTimer.unref();
 
   function endConversation(conversation: Conversation, reason?: string): void {
     conversations.delete(conversation.id);
@@ -347,15 +392,16 @@ export function createApp(config: Config, options: AppOptions = {}): App {
 
     /** Past sessions not open in a conversation. */
     const pastSessions = async (): Promise<PastSession[]> => {
-      const agent = await agents.get();
+      const all = await agents.withAgent((agent) => agent.listSessions());
       const open = new Set([...conversations.values()].map((c) => c.sessionId));
-      return (await agent.listSessions()).filter((p) => !open.has(p.sessionId));
+      return all.filter((p) => !open.has(p.sessionId));
     };
 
     const sendPastSessions = async () => {
       try {
-        const agent = await agents.get();
-        const supported = agent.pastSessions.list && agent.pastSessions.load;
+        const supported = await agents.withAgent((agent) =>
+          Promise.resolve(agent.pastSessions.list && agent.pastSessions.load),
+        );
         send({ type: 'past_sessions', supported, items: supported ? await pastSessions() : [] });
       } catch (error) {
         send({
@@ -550,6 +596,7 @@ export function createApp(config: Config, options: AppOptions = {}): App {
         });
       }),
     close: async () => {
+      clearInterval(sleepTimer);
       for (const conversation of conversations.values()) conversation.end();
       conversations.clear();
       for (const client of wss.clients) client.terminate();

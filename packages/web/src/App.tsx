@@ -104,6 +104,8 @@ export function App() {
     scrollRef,
     state.items,
     state.items.at(-1)?.kind === 'user',
+    // Each conversation shown (opened, reloaded) starts at its bottom.
+    state.readyCount,
   );
   const settingsDisabled =
     connection !== 'open' || session === null || turnActive || permissionPending || settingPending;

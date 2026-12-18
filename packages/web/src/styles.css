@@ -1422,21 +1422,42 @@ pre.diff {
   font-variant-numeric: tabular-nums;
   font-weight: 500;
 }
+/* context usage under the composer: a small bar (the account's usage is a ring) */
 .usage {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
   flex: none;
-  color: var(--muted);
-  font-size: 11.5px;
-  font-variant-numeric: tabular-nums;
+  padding: 6px 4px;
+  border-radius: 6px;
   cursor: default;
+  outline-offset: 1px;
   animation: enter 0.2s ease-out both;
 }
-.usage circle {
-  fill: none;
-  stroke-width: 2.5;
+.usage-bar {
+  display: block;
+  width: 44px;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--border);
+  overflow: hidden;
 }
+.usage-bar-fill {
+  display: block;
+  height: 100%;
+  min-width: 2px;
+  border-radius: inherit;
+  background: var(--accent);
+  transition:
+    width 0.5s ease,
+    background 0.2s;
+}
+.usage-warn .usage-bar-fill {
+  background: var(--warning);
+}
+.usage-danger .usage-bar-fill {
+  background: var(--danger);
+}
+/* the account ring (bottom left) */
 .usage-track {
   stroke: var(--border);
 }
@@ -1452,12 +1473,6 @@ pre.diff {
 }
 .usage-danger .usage-value {
   stroke: var(--danger);
-}
-.usage-warn .usage-text {
-  color: var(--warning);
-}
-.usage-danger .usage-text {
-  color: var(--danger);
 }
 .send-btn {
   display: grid;
@@ -1688,31 +1703,42 @@ pre.diff {
   padding: 8px 10px 10px;
   border-top: 1px solid var(--border);
 }
-.theme-toggle {
-  display: flex;
-  gap: 2px;
-  padding: 2px;
-  border-radius: 10px;
-  background: var(--subtle);
+.theme-menu {
+  width: 150px;
+  padding: 4px;
 }
-.theme-btn {
-  display: grid;
-  place-items: center;
-  width: 30px;
-  height: 26px;
+.theme-menu-title {
+  padding: 4px 8px 6px;
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+.theme-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 30px;
+  padding: 0 8px;
   border: 0;
   border-radius: 8px;
   background: transparent;
-  color: var(--muted);
+  color: var(--fg);
+  font-size: 13px;
+  text-align: left;
   cursor: pointer;
 }
-.theme-btn:hover {
-  color: var(--fg);
+.theme-option svg {
+  color: var(--muted);
 }
-.theme-btn[aria-pressed='true'] {
-  background: var(--elevated);
-  color: var(--fg);
-  box-shadow: var(--shadow-sm);
+.theme-option:hover,
+.theme-option:focus-visible {
+  background: var(--subtle);
+  outline: 0;
+}
+.theme-option .theme-check {
+  margin-left: auto;
+  color: var(--accent);
 }
 .conv-row:hover .conv-spinner,
 .conv-row:hover .conv-waiting,

@@ -13,6 +13,8 @@ interface PopoverProps {
   labelledBy: string;
   className: string;
   testId: string;
+  /** Default `dialog`; a list of choices is a `menu`. */
+  role?: 'dialog' | 'menu';
   children: ReactNode;
 }
 
@@ -27,6 +29,7 @@ export function Popover({
   labelledBy,
   className,
   testId,
+  role = 'dialog',
   children,
 }: PopoverProps) {
   const pop = useRef<HTMLDivElement>(null);
@@ -66,7 +69,7 @@ export function Popover({
     <div
       ref={pop}
       className={`popover ${className}`}
-      role="dialog"
+      role={role}
       aria-labelledby={labelledBy}
       data-testid={testId}
       tabIndex={-1}

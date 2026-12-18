@@ -141,7 +141,7 @@ describe('Composer', () => {
       />,
     );
     expect(screen.getByText('tools')).toBeInTheDocument();
-    expect(screen.getByTestId('usage')).toHaveTextContent('12% · 15k/128k');
+    expect(screen.getByTestId('usage')).toHaveAttribute('aria-valuenow', '12');
   });
 
   it('is disabled when disabled', () => {

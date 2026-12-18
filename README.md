@@ -65,14 +65,15 @@ but it works on any Linux or macOS machine.
   its own tools
 - Mention files with `@`, use the agent's slash commands with completion, recall previous messages
   with ↑
-- The agent's plan, context usage and model prices (Copilot CLI) are shown
+- The agent's plan, the conversation's context usage (a small bar under the message box, numbers
+  on hover) and model prices (Copilot CLI) are shown
 - With Copilot CLI, the account's limited quotas (premium requests…, for every tool using the
   account) show as a small ring at the bottom of the sidebar; click it for what is left and when it
   resets. Unlimited quotas are left out. Read again after each turn and every 10 minutes
 - Choose the agent's model, mode (e.g. Agent or Plan), reasoning effort and context size when the
   agent offers them. Settings that let the agent act without asking (such as Copilot's Autopilot or
   "Allow All") are never offered, and the server refuses them
-- Export a conversation as Markdown; light, dark or system theme
+- Export a conversation as Markdown; light, dark or system theme (one button, bottom left)
 
 ## Requirements
 

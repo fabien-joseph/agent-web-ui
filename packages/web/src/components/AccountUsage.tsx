@@ -62,7 +62,6 @@ export function AccountUsage({ usage }: { usage: Usage }) {
     <section className="account-usage" aria-label="Account usage" data-testid="account-usage">
       <span className="account-name">
         <span className="account-title">Copilot</span>
-        {usage.login ? <span className="account-login">{usage.login}</span> : null}
       </span>
       {shown ? (
         <Tooltip content={open ? null : ringLabel(shown)}>

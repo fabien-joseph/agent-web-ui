@@ -1,13 +1,5 @@
 import type { Usage } from '@agent-web-ui/shared';
 
-/** Compact token count: 950, 1.5k, 15k, 128k, 1.2M. */
-export function formatTokens(n: number): string {
-  if (n < 1000) return String(Math.round(n));
-  if (n < 10_000) return `${String(Math.round(n / 100) / 10)}k`;
-  if (n < 1_000_000) return `${String(Math.round(n / 1000))}k`;
-  return `${String(Math.round(n / 100_000) / 10)}M`;
-}
-
 export function usagePercent(usage: Usage): number {
   if (usage.contextSize <= 0) return 0;
   return Math.min(100, Math.max(0, Math.round((usage.usedTokens / usage.contextSize) * 100)));
@@ -28,15 +20,6 @@ export function formatCost(cost: { amount: number; currency: string }): string {
 }
 
 /** Short label, e.g. `12% · 15k/128k · $0.02`. */
-export function formatUsage(usage: Usage): string {
-  const parts = [
-    `${String(usagePercent(usage))}%`,
-    `${formatTokens(usage.usedTokens)}/${formatTokens(usage.contextSize)}`,
-  ];
-  if (usage.cost) parts.push(formatCost(usage.cost));
-  return parts.join(' · ');
-}
-
 /** Tooltip with the exact numbers. */
 export function usageTitle(usage: Usage): string {
   const nf = new Intl.NumberFormat('en-US');

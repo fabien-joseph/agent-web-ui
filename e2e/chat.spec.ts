@@ -42,7 +42,7 @@ test('shows the context usage after a turn', async ({ page }) => {
   await expect(page.getByTestId('status')).toHaveText('Ready');
   const usage = page.getByTestId('usage');
   await expect(usage).toBeVisible();
-  await expect(usage).toContainText('/128k');
+  await expect(usage).toHaveAttribute('aria-valuenow', /\d+/);
   await usage.hover();
   await expect(page.getByRole('tooltip')).toContainText(/of 128,000 tokens/);
 });
@@ -708,15 +708,21 @@ test.describe('theme', () => {
     await openChat(page);
     expect(await luminance(page)).toBeGreaterThan(0.8);
 
+    // One button; the choices in its menu.
+    await expect(page.getByTestId('theme-dark')).toHaveCount(0);
+    await page.getByTestId('theme-toggle').click();
     await page.getByTestId('theme-dark').click();
+    await expect(page.getByRole('menu')).toHaveCount(0);
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
     expect(await luminance(page)).toBeLessThan(0.2);
 
     await page.reload();
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-    await expect(page.getByTestId('theme-dark')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('theme-toggle')).toHaveAccessibleName('Theme: Dark');
     expect(await luminance(page)).toBeLessThan(0.2);
 
+    await page.getByTestId('theme-toggle').click();
+    await expect(page.getByTestId('theme-dark')).toHaveAttribute('aria-checked', 'true');
     await page.getByTestId('theme-system').click();
     await expect(page.locator('html')).not.toHaveAttribute('data-theme');
     expect(await luminance(page)).toBeGreaterThan(0.8);

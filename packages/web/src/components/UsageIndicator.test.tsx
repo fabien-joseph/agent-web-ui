@@ -9,7 +9,7 @@ describe('UsageIndicator', () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it('shows percent, tokens and cost with an exact tooltip', async () => {
+  it('shows a bar, with percent, tokens and cost in its tooltip', async () => {
     render(
       <UsageIndicator
         usage={{
@@ -20,10 +20,12 @@ describe('UsageIndicator', () => {
       />,
     );
     const el = screen.getByTestId('usage');
-    expect(el).toHaveTextContent('12% · 15k/128k · $0.02');
+    expect(el).toHaveTextContent('');
+    expect(el).toHaveAttribute('aria-valuenow', '12');
+    expect(el.querySelector('.usage-bar-fill')).toHaveStyle({ width: '12%' });
     await userEvent.hover(el);
     expect(await screen.findByRole('tooltip')).toHaveTextContent(
-      '15,360 of 128,000 tokens used (12%) · cost $0.02',
+      'Context: 15,360 of 128,000 tokens used (12%) · cost $0.02',
     );
     expect(el).toHaveClass('usage-ok');
   });

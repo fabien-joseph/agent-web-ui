@@ -44,7 +44,7 @@ const usage: Usage = {
 describe('AccountUsage', () => {
   it('shows one ring for the limited quota, and no unlimited quota', () => {
     render(<AccountUsage usage={usage} />);
-    expect(screen.getByText('someone')).toBeInTheDocument();
+    expect(screen.queryByText('someone')).not.toBeInTheDocument();
     const ring = screen.getByTestId('account-ring');
     expect(ring).toHaveAccessibleName('Account usage. Premium requests: 29.4% used');
     expect(ring).toHaveClass('usage-ok');

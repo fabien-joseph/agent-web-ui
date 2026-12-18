@@ -131,7 +131,7 @@ describe('App', () => {
         },
       });
     });
-    expect(screen.getByTestId('usage')).toHaveTextContent('60% · 77k/128k · $0.02');
+    expect(screen.getByTestId('usage')).toHaveAttribute('aria-valuenow', '60');
     await userEvent.hover(screen.getByTestId('usage'));
     expect(await screen.findByRole('tooltip')).toHaveTextContent('76,800');
   });

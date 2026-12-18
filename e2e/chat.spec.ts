@@ -1259,3 +1259,41 @@ test('keeps the preferences saved under the old name, agent-web-ui', async ({ pa
   }));
   expect(keys).toEqual({ theme: 'dark', width: '320', old: [] });
 });
+
+test('answers a question with Other, as free text', async ({ page }) => {
+  await openChat(page);
+  await send(page, 'question');
+  const card = page.getByTestId('question-card');
+  await card.getByTestId('question-other').click();
+  await card.getByTestId('question-other-input').fill('Green, with a bit of yellow');
+  await card.getByTestId('question-other-input').press('Enter');
+  await expect(card.getByTestId('question-answer')).toHaveText('Green, with a bit of yellow');
+  await expect(page.getByTestId('agent-message').last()).toContainText(
+    'User responded: {"color":"Green, with a bit of yellow"}',
+  );
+});
+
+test('clears the context with /clear: a fresh session, an empty chat', async ({ page }) => {
+  await openChat(page);
+  await send(page, 'hello before');
+  await expect(page.getByTestId('status')).toHaveText('Ready');
+
+  await page.getByLabel('Message').fill('/cle');
+  await expect(page.getByRole('option', { name: /clear/ })).toBeVisible();
+  await page.getByLabel('Message').fill('/clear');
+  await page.getByLabel('Message').press('Enter');
+
+  await expect(page.getByTestId('user-message')).toHaveCount(0);
+  await expect(page.getByTestId('notice')).toHaveText(/^Context cleared · /);
+  await expect(page.getByTestId('status')).toHaveText('Ready');
+  // The conversation stays, with its title.
+  await expect(page.getByTestId('conversation-item')).toHaveCount(1);
+  await expect(page.getByTestId('conversation-item')).toContainText('hello before');
+
+  await send(page, 'hello after');
+  await expect(page.getByTestId('user-message')).toHaveCount(1);
+  await page.reload();
+  await expect(page.getByTestId('status')).toHaveText('Ready');
+  await expect(page.getByTestId('notice')).toHaveText(/^Context cleared · /);
+  await expect(page.getByTestId('user-message')).toHaveText('hello after');
+});

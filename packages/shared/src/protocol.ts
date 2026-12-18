@@ -153,6 +153,12 @@ export type ServerMessage =
   | { type: 'question_request'; requestId: string; request: QuestionRequest }
   /** A question was answered (in this tab or another). */
   | { type: 'question_answered'; requestId: string; answer: QuestionAnswer }
+  /**
+   * `/clear` started a fresh agent session in this conversation: the agent
+   * remembers nothing of the earlier messages, and the page drops them. Sent
+   * after a new `session_ready`, and kept as the first entry of the history.
+   */
+  | { type: 'context_cleared'; at: number }
   /** A question will not be answered any more (Stop, redirect, the agent gave up). */
   | { type: 'question_dismissed'; requestId: string }
   | { type: 'turn_end'; stopReason: StopReason }

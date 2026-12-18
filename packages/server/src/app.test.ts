@@ -281,7 +281,7 @@ describe('server (with the mock agent)', () => {
     const client = connect(port);
     await client.next('session_ready');
     const update = await client.nextEvent('commands_update');
-    expect(update.commands.map((c) => c.name)).toEqual(['usage', 'review', 'compact']);
+    expect(update.commands.map((c) => c.name)).toEqual(['clear', 'usage', 'review', 'compact']);
 
     client.send({ type: 'prompt', text: '/allow-all on' });
     await expect(client.next('prompt_refused')).resolves.toMatchObject({
@@ -1376,11 +1376,11 @@ describe('questions of the agent', () => {
     );
     expect(list[0]?.state).toBe('waiting_permission');
 
-    // Not one of the choices: refused, still waiting.
+    // Not text (a free "Other" answer would be fine): refused, still waiting.
     client.send({
       type: 'question_response',
       requestId: asked.requestId,
-      answer: { action: 'accept', values: { color: 'Green' } },
+      answer: { action: 'accept', values: { color: 3 } },
     });
     await expect(client.next('request_error')).resolves.toMatchObject({
       message: 'Preferred color: choose one of the options',
@@ -1430,6 +1430,66 @@ describe('questions of the agent', () => {
       requestId: asked.requestId,
     });
     await expect(client.next('turn_end')).resolves.toMatchObject({ stopReason: 'cancelled' });
+    client.ws.close();
+  });
+});
+
+describe('/clear', () => {
+  it('starts a fresh session in the conversation and drops its history', async () => {
+    const { port } = await startApp();
+    const client = connect(port);
+    const first = await client.next('session_ready');
+    client.send({ type: 'prompt', text: 'hello before' });
+    await client.next('turn_end');
+
+    client.messages.length = 0;
+    client.send({ type: 'prompt', text: '/clear' });
+    const fresh = await client.next('session_ready');
+    expect(fresh.conversationId).toBe(first.conversationId);
+    expect(fresh.sessionId).not.toBe(first.sessionId);
+    await expect(client.next('context_cleared')).resolves.toMatchObject({
+      at: expect.any(Number) as number,
+    });
+    // Not sent to the agent.
+    expect(client.messages.some((m) => m.type === 'user_prompt')).toBe(false);
+
+    // The conversation stays in the list, and the old session is a past one.
+    const list = await client.nextList((items) => items.length === 1);
+    expect(list[0]?.id).toBe(first.conversationId);
+    client.send({ type: 'list_past_sessions' });
+    const past = await client.next('past_sessions');
+    expect(past.items.map((p) => p.sessionId)).toEqual([first.sessionId]);
+
+    // A reloaded tab gets only the cleared line, then what follows.
+    client.send({ type: 'prompt', text: 'hello after' });
+    await client.next('turn_end');
+    client.ws.close();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const again = connect(port, undefined, first.conversationId);
+    await again.next('session_ready');
+    await again.next('context_cleared');
+    const prompts = [];
+    for (;;) {
+      const m = await again.next('user_prompt');
+      prompts.push(m.text);
+      if (m.text === 'hello after') break;
+    }
+    expect(prompts).toEqual(['hello after']);
+    again.ws.close();
+  });
+
+  it('is refused while the agent works', async () => {
+    const { port } = await startApp();
+    const client = connect(port);
+    await client.next('session_ready');
+    client.send({ type: 'prompt', text: 'slow' });
+    await client.next('user_prompt');
+    client.send({ type: 'prompt', text: '/clear' });
+    await expect(client.next('prompt_refused')).resolves.toMatchObject({
+      message: 'The agent is working: stop it before /clear',
+    });
+    client.send({ type: 'cancel' });
+    await client.next('turn_end');
     client.ws.close();
   });
 });

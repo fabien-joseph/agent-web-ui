@@ -52,8 +52,9 @@ but it works on any Linux or macOS machine.
 - Approve or reject each action the agent asks permission for; see what you allowed for the rest of
   the conversation ("Always allow"); stop a turn at any time, or send a message to redirect the agent
 - Answer the agent's questions in a form (ACP elicitation; Copilot CLI's `ask_user`): text,
-  numbers, yes/no, choices; a single choice is one click, Skip declines. Like permissions, a
-  question waits for you and is never answered on your behalf
+  numbers, yes/no, choices; a single choice is one click, any choice also takes your own answer
+  ("Other"), Skip declines. Like permissions, a question waits for you and is never answered on your
+  behalf
 - Answer permissions and questions without scrolling back down: a floating bubble (top right)
   shows new requests with Allow, Reject (or a question's choices) and a link to their place in the
   chat, several requests folding into one; it leaves out those whose card is on screen; a
@@ -69,6 +70,9 @@ but it works on any Linux or macOS machine.
   its own tools
 - Mention files with `@`, use the agent's slash commands with completion, recall previous messages
   with ↑
+- `/clear` starts a fresh context in the same conversation (a new agent session; Copilot CLI has
+  no `/clear` of its own over ACP): the agent forgets, the chat is cleared, the earlier session
+  stays in the History
 - The agent's plan, the conversation's context usage (a small bar under the message box, numbers
   on hover) and model prices (Copilot CLI) are shown
 - With Copilot CLI, the account's limited quotas (premium requests…, for every tool using the

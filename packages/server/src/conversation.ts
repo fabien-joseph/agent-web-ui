@@ -21,7 +21,7 @@ import {
 } from '@omniscient/shared';
 import { resolveFileInside } from './files.js';
 import { attachmentOf, type UploadStore } from './uploads.js';
-import { offeredCommands, refusedCommand } from './slash-commands.js';
+import { isClearCommand, offeredCommands, refusedCommand } from './slash-commands.js';
 import {
   SettingNotAllowedError,
   type AgentProcess,
@@ -171,6 +171,8 @@ export class Conversation {
   private templateName: string | null = null;
   /** The template's pre-prompt, until it goes with the first message. */
   private templatePrompt: string | null = null;
+  /** The template's pre-prompt as filled at the start: it goes again after `/clear`. */
+  private templateText: string | null = null;
   private readonly pendingPermissions = new Map<string, (decision: PermissionDecision) => void>();
   /** Questions waiting for the user, and what they ask (to check the answers). */
   private readonly pendingQuestions = new Map<string, (answer: QuestionAnswer | null) => void>();
@@ -250,7 +252,10 @@ export class Conversation {
    */
   get isEmpty(): boolean {
     return (
-      !this.named && this.preparing === 0 && !this.history.some((m) => m.type === 'user_prompt')
+      !this.named &&
+      this.preparing === 0 &&
+      // Cleared with /clear: kept, it is not a new conversation.
+      !this.history.some((m) => m.type === 'user_prompt' || m.type === 'context_cleared')
     );
   }
 
@@ -297,6 +302,7 @@ export class Conversation {
   useTemplate(name: string, prompt: string): void {
     this.templateName = name;
     this.templatePrompt = prompt;
+    this.templateText = prompt;
   }
 
   private get template(): string | undefined {
@@ -425,12 +431,7 @@ export class Conversation {
     this.sleeping = false;
     this.lastSeen = Date.now();
     // The reloaded session may be back to the default mode or model.
-    for (const before of this.settingsBeforeSleep) {
-      const now = session.settings.find((s) => s.id === before.id);
-      if (now && now.currentValue !== before.currentValue) {
-        await session.setSetting(before.id, before.currentValue).catch(() => undefined);
-      }
-    }
+    await this.restoreSettings(session, this.settingsBeforeSleep);
     this.emit({
       type: 'agent_event',
       event: { type: 'settings_update', settings: session.settings },
@@ -676,6 +677,22 @@ export class Conversation {
       this.sendNow({ type: 'prompt_refused', message: refused });
       return;
     }
+    if (
+      isClearCommand(text) &&
+      images.length === 0 &&
+      files.length === 0 &&
+      attachmentIds.length === 0
+    ) {
+      if (this.turnActive) {
+        this.sendNow({
+          type: 'prompt_refused',
+          message: 'The agent is working: stop it before /clear',
+        });
+        return;
+      }
+      await this.clearContext();
+      return;
+    }
     if (images.length > 0 && this.ready?.capabilities.images !== true) {
       this.sendNow({ type: 'prompt_refused', message: 'This agent does not accept images' });
       return;
@@ -855,6 +872,72 @@ export class Conversation {
       signal.addEventListener('abort', onAbort, { once: true });
       this.emit({ type: 'permission_request', requestId, request });
     });
+  }
+
+  /**
+   * `/clear`: a fresh session in the same agent process replaces the
+   * current one, with the same settings. The history is dropped; tabs get
+   * `session_ready` again, then `context_cleared`. A template's pre-prompt
+   * goes again with the next message. The old session stays in the agent's
+   * past sessions (History).
+   */
+  private async clearContext(): Promise<void> {
+    try {
+      await this.ensureAwake();
+    } catch (error) {
+      this.sendNow({
+        type: 'prompt_refused',
+        message: `Cannot restart the agent: ${error instanceof Error ? error.message : String(error)}`,
+      });
+      return;
+    }
+    const agent = this.agentProcess;
+    const old = this.session;
+    const ready = this.ready;
+    if (!agent || !old || !ready || this.ended) {
+      this.sendNow({ type: 'prompt_refused', message: 'The session is not ready yet' });
+      return;
+    }
+    let fresh: AgentSession;
+    try {
+      fresh = await agent.newSession(ready.cwd, this.handlers);
+    } catch (error) {
+      this.sendNow({
+        type: 'prompt_refused',
+        message: `Cannot start a fresh session: ${error instanceof Error ? error.message : String(error)}`,
+      });
+      return;
+    }
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- may end while awaiting
+    if (this.ended) {
+      void fresh.close().catch(() => undefined);
+      return;
+    }
+    await this.restoreSettings(fresh, old.settings);
+    this.session = fresh;
+    void old.close().catch(() => undefined);
+    this.ready = { ...ready, sessionId: fresh.id, settings: fresh.settings };
+    this.history.length = 0;
+    this.grants.length = 0;
+    this.agentTitle = null;
+    if (this.templateText !== null) this.templatePrompt = this.templateText;
+    this.lastActivity = Date.now();
+    this.sendNow(this.ready);
+    this.emit({ type: 'context_cleared', at: Date.now() });
+    this.onChange();
+  }
+
+  /** Sets again, on a new or reloaded session, the settings the user had chosen. */
+  private async restoreSettings(
+    session: AgentSession,
+    before: readonly SessionSetting[],
+  ): Promise<void> {
+    for (const setting of before) {
+      const now = session.settings.find((s) => s.id === setting.id);
+      if (now && now.currentValue !== setting.currentValue) {
+        await session.setSetting(setting.id, setting.currentValue).catch(() => undefined);
+      }
+    }
   }
 
   /** Like a permission request: waits for the user, however long, until answered or aborted. */

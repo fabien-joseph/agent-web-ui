@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { offeredCommands, refusedCommand } from './slash-commands.js';
+import { isClearCommand, offeredCommands, refusedCommand } from './slash-commands.js';
 
 describe('refusedCommand', () => {
   it.each([
@@ -33,6 +33,16 @@ describe('offeredCommands', () => {
     const names = ['usage', 'allow-all', 'autopilot', 'permissions', 'model', 'review'].map(
       (name) => ({ name, description: name }),
     );
-    expect(offeredCommands(names).map((c) => c.name)).toEqual(['usage', 'review']);
+    expect(offeredCommands(names).map((c) => c.name)).toEqual(['clear', 'usage', 'review']);
+  });
+});
+
+describe('isClearCommand', () => {
+  it('knows /clear alone, in any case, and nothing else', () => {
+    expect(isClearCommand('/clear')).toBe(true);
+    expect(isClearCommand('  /CLEAR  ')).toBe(true);
+    expect(isClearCommand('/clear everything')).toBe(false);
+    expect(isClearCommand('clear')).toBe(false);
+    expect(isClearCommand('/clean')).toBe(false);
   });
 });

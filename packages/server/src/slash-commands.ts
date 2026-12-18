@@ -30,9 +30,30 @@ export function refusedCommand(text: string): string | null {
   return null;
 }
 
-/** The agent's commands the UI may offer. */
+/**
+ * Handled by Omniscient itself, not sent to the agent: Copilot CLI has no
+ * `/clear` over ACP (1.0.129: the text goes to the model, which keeps its
+ * memory). It starts a fresh agent session in the same conversation.
+ */
+export const CLEAR_COMMAND: SlashCommand = {
+  name: 'clear',
+  description:
+    'Start a fresh context: the agent forgets this conversation, and the chat is cleared',
+};
+
+export function isClearCommand(text: string): boolean {
+  const command = parse(text);
+  return command?.name === CLEAR_COMMAND.name && command.args === '';
+}
+
+/** The agent's commands the UI may offer, with Omniscient's own `/clear`. */
 export function offeredCommands(commands: readonly SlashCommand[]): SlashCommand[] {
-  return commands.filter(
-    (c) => !BLOCKED.has(c.name) && !HIDDEN.has(c.name) && c.name !== 'permissions',
+  const offered = commands.filter(
+    (c) =>
+      !BLOCKED.has(c.name) &&
+      !HIDDEN.has(c.name) &&
+      c.name !== 'permissions' &&
+      c.name !== CLEAR_COMMAND.name,
   );
+  return [CLEAR_COMMAND, ...offered];
 }

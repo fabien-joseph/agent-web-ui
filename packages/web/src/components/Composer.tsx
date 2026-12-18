@@ -613,6 +613,13 @@ export function Composer({
           setActiveIndex((active + (e.key === 'ArrowDown' ? 1 : n - 1)) % n);
           return;
         }
+        // Already typed in full (e.g. /clear): Enter sends it, nothing to complete.
+        const typed = menuOpen && text.trim() === `/${matches[active]?.name ?? ''}`;
+        if (e.key === 'Enter' && !e.shiftKey && typed) {
+          e.preventDefault();
+          submit();
+          return;
+        }
         if (e.key === 'Tab' || (e.key === 'Enter' && !e.shiftKey)) {
           e.preventDefault();
           if (menuOpen) complete(matches[active]);

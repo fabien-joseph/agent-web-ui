@@ -463,6 +463,18 @@ function reduceServer(state: ChatState, message: ServerMessage): ChatState {
         status: 'dismissed',
         chosenOptionId: null,
       });
+    case 'context_cleared': {
+      const time = new Date(message.at).toLocaleTimeString(undefined, {
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+      return push(state, (id) => ({
+        kind: 'notice',
+        id,
+        level: 'info',
+        text: `Context cleared · ${time}`,
+      }));
+    }
     case 'question_request':
       return push(state, (id) => ({
         kind: 'question',

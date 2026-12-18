@@ -16,13 +16,14 @@
     "build": "tsc -b && npm run build -w @omniscient/web",
     "dev": "tsc -b && concurrently -k -n tsc,server,web -c blue,green,magenta \"tsc -b -w --preserveWatchOutput\" \"npm run dev -w omniscient\" \"npm run dev -w @omniscient/web\"",
     "start": "node packages/server/dist/bin.js",
-    "typecheck": "tsc -b && tsc --noEmit -p packages/web && tsc --noEmit -p e2e",
+    "typecheck": "tsc -b && tsc --noEmit -p packages/web && tsc --noEmit -p e2e && tsc --noEmit -p scripts",
     "lint": "tsc -b && eslint .",
     "format": "prettier --write . --ignore-path .gitignore --ignore-path .prettierignore --ignore-path .git/info/exclude",
     "format:check": "prettier --check . --ignore-path .gitignore --ignore-path .prettierignore --ignore-path .git/info/exclude",
     "test": "tsc -b && vitest run",
     "test:watch": "tsc -b && vitest",
-    "e2e": "npm run build && playwright test"
+    "e2e": "npm run build && playwright test",
+    "readme:logo": "node scripts/readme-logo.ts"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

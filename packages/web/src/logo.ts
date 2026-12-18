@@ -78,8 +78,11 @@ export interface Strand {
   opacity: number;
 }
 
-/** The strands of a logo of `size` px at time t (in a 100 × 100 view box). */
-export function logoStrands(size: number, t: number): Strand[] {
+/**
+ * The strands of a logo of `size` px at time t (in a 100 × 100 view box).
+ * `steps`: points per outline (default: 160, or 90 when small).
+ */
+export function logoStrands(size: number, t: number, steps?: number): Strand[] {
   const small = size < SMALL_SIZE;
   const n = small ? 2 : STRANDS;
   // Drawn for 190 px; smaller logos get thicker strands (up to 1.8×).
@@ -92,7 +95,7 @@ export function logoStrands(size: number, t: number): Strand[] {
         small ? 32 : 34,
         (small ? 9 : AMPLITUDE) * (1 - (1 - MIN_AMPLITUDE) * u),
         j * (small ? 1.6 : SPREAD),
-        small ? 90 : 160,
+        steps ?? (small ? 90 : 160),
       ),
       dark: along(DARK, u),
       light: along(LIGHT, u),

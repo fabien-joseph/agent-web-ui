@@ -1,11 +1,21 @@
-# Omniscient
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/logo-dark.svg">
+    <img src="docs/logo-light.svg" width="120" height="120" alt="">
+  </picture>
+</p>
 
-Omniscient (formerly agent-web-ui) is a local web chat UI for coding agents that speak the
-[Agent Client Protocol (ACP)](https://agentclientprotocol.com), starting with
-[GitHub Copilot CLI](https://docs.github.com/en/copilot/reference/copilot-cli-reference/acp-server).
+<h1 align="center">Omniscient</h1>
 
-> **Status: early version.** Streaming chat and action approval work with GitHub Copilot CLI
-> (tested with version 1.0.124 in WSL). Expect rough edges.
+<p align="center">
+  A local web chat UI for coding agents that speak the
+  <a href="https://agentclientprotocol.com">Agent Client Protocol (ACP)</a>, starting with
+  <a href="https://docs.github.com/en/copilot/reference/copilot-cli-reference/acp-server">GitHub Copilot CLI</a>.
+  <br>Formerly agent-web-ui.
+</p>
+
+> **Status: early version.** Used daily with GitHub Copilot CLI (tested with version 1.0.129 in
+> WSL). Expect rough edges.
 
 ## How it works
 
@@ -40,7 +50,9 @@ but it works on any Linux or macOS machine.
 - What the agent does between two messages (tool calls, sub-agents, thinking) folds into one line
   that says what runs now; open it for the details. A permission request always stays in view
 - Several conversations at once, in a sidebar, each in its own working directory; a background
-  conversation that finishes or needs a permission notifies you
+  conversation that finishes or needs you (a permission, a question) notifies you
+- The logo's waves move while an agent works (sidebar, "Working…" line) and on an empty
+  conversation; the favicon is a still version of it
 - Conversation templates (the + button next to "New conversation"): a name, a pre-prompt sent in
   front of the first message, a default folder and a title. `{{name}}` in the pre-prompt or title is
   asked when a conversation starts (e.g. `Bug fix — {{issue}}`); `{{notes}}` is the path of a
@@ -189,15 +201,16 @@ npm run dev        # server + web UI with hot reload, using the mock agent
 Open the URL printed by Vite. The repository includes a mock ACP agent (`packages/mock-agent`), so no
 real agent account is needed for development or tests.
 
-| Command             | Description                                 |
-| ------------------- | ------------------------------------------- |
-| `npm run build`     | Build all packages                          |
-| `npm start`         | Start the built server (agent: Copilot CLI) |
-| `npm run lint`      | ESLint                                      |
-| `npm run typecheck` | TypeScript type checking                    |
-| `npm run format`    | Format with Prettier                        |
-| `npm test`          | Unit tests (Vitest)                         |
-| `npm run e2e`       | End-to-end tests (Playwright, mock agent)   |
+| Command               | Description                                                    |
+| --------------------- | -------------------------------------------------------------- |
+| `npm run build`       | Build all packages                                             |
+| `npm start`           | Start the built server (agent: Copilot CLI)                    |
+| `npm run lint`        | ESLint                                                         |
+| `npm run typecheck`   | TypeScript type checking                                       |
+| `npm run format`      | Format with Prettier                                           |
+| `npm test`            | Unit tests (Vitest)                                            |
+| `npm run e2e`         | End-to-end tests (Playwright, mock agent)                      |
+| `npm run readme:logo` | Regenerate the README's animated logo (`docs/`) from the app's |
 
 ### Configuration
 

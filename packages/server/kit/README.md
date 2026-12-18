@@ -34,9 +34,10 @@ kit; works with Copilot CLI alone.
 The same procedures exist as shortcuts: `/kb-explore <project> [flow]`, `/kb-update [project]`,
 `/kb-review <branch>`, `/kb-ingest <folder>`, `/kb-index` (rebuilds the index and the system map).
 
-The agent writes to the base on its own, but only on a branch `kb/<project>-<date>` (one open
-branch per project), and tells you what it added. You review and merge: nothing reaches the default
-branch without a person. Generated parts (the index in `AGENTS.md`, `system-map.md`) are never
+The agent writes to the base on its own and tells you what it added. By default it commits on a
+branch `kb/<project>-<date>` (one open branch per project) that a person reviews and merges. While
+one person writes the base, add "Commit on the default branch." under Team rules in `AGENTS.md`: the
+agent then commits there directly. Generated parts (the index in `AGENTS.md`, `system-map.md`) are never
 edited by hand: on a merge conflict there, ask the agent to rebuild them.
 
 ## Layout

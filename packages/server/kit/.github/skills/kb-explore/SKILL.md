@@ -15,12 +15,14 @@ limited, so read what you need, not everything.
 
 1. Resolve the project's folder from `locations.yaml` and `locations.local.yaml` (AGENTS.md,
    Project locations). Stop and tell the user if you cannot read it.
-2. Note its reference branch (`reference_branch`, default `main`) and run
+2. Note its clone URL (`git -C <path> remote get-url origin`, empty if none) for `repo`, and its
+   reference branch: the sheet's `reference_branch` if it exists, else the remote's default branch
+   (`git -C <path> symbolic-ref --short refs/remotes/origin/HEAD`), else `main`. Run
    `git -C <path> rev-parse --short <reference_branch>`: this is `commit_read`. If the clone is on
    another branch or has local changes, tell the user: the sheet must describe the reference branch.
    Read files from that branch (`git -C <path> show <reference_branch>:<file>`) when they differ.
-3. In the base, switch to the project's open `kb/<id>-…` branch, or create `kb/<id>-<yyyy-mm-dd>`
-   from the default branch (AGENTS.md, Writing to the base).
+3. In the base, get ready to commit as AGENTS.md says (Writing to the base): on the project's
+   `kb/` branch, or on the default branch when the Team rules say so.
 
 ## 2a. Overview pass (project only)
 
@@ -50,7 +52,8 @@ limited, so read what you need, not everything.
 1. Run `/kb-index` to refresh the index in AGENTS.md and `system-map.md`.
 2. Check your own files: every technical claim has a source in the code, not only in a comment;
    every claim of safety names its mechanism; no secret or configuration value; under ~400 lines
-   each; `status: draft`; `author` gives your model's real name.
+   each; `status: draft`; `author` gives your model's real name, or `unknown`; `repo` and
+   `reference_branch` filled in.
 3. Commit on the `kb/` branch (`docs(<id>): explore <project or flow>`). Tell the user what you
    wrote, what stays open, and that the next step is a review in a new session:
    `/kb-review <branch>`, with another model picked explicitly, not "Auto".

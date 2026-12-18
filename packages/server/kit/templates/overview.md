@@ -2,10 +2,12 @@
 project: <id> # stable lowercase id, also the folder name and the key in locations.yaml
 aliases: [<Name>, <Other name>] # what people call it; used to find it in the index
 summary: <One sentence: what the project does, for whom.>
-branch_read: main # the reference branch this sheet describes
+repo: <clone URL> # `git remote get-url origin`; empty when there is none
+reference_branch: main # the branch the sheets describe
+branch_read: main # the branch read for this sheet
 commit_read: <short sha> # last commit read
 read_date: <yyyy-mm-dd>
-author: agent (<model's real name, never auto>)
+author: agent (<model's real name, or unknown>)
 reviewed_by: # filled in when a person merges the review
 status: draft # draft | reviewed
 ---

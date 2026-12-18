@@ -4,10 +4,8 @@
 # The folder that holds the clones. A project is in <root>/<id> unless it sets `path`.
 root: ~/dev
 
-# Declare a project only to give its repository, its reference branch (default: main)
-# or a path that does not follow the convention.
+# Declare a project only when its folder does not follow the convention. Its repository and
+# reference branch are in its sheet's front matter (projects/<id>/overview.md).
 projects: {}
 #  orders:
-#    repo: https://git.example.com/team/orders
-#    reference_branch: main
 #    path: ${root}/orders-service

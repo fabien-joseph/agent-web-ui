@@ -35,5 +35,6 @@ The original is never committed (`.gitignore`). If the answer is no, add `<folde
 
 ## 4. Commit
 
-On a branch `kb/ref-<doc>-<yyyy-mm-dd>`, commit (`docs(ref): add <doc> <version>`) and tell the user
+As AGENTS.md says (Writing to the base: `kb/ref-<doc>-<yyyy-mm-dd>`, or the default branch when
+the Team rules say so), commit (`docs(ref): add <doc> <version>`) and tell the user
 the branch is ready for `/kb-review`, which should compare the summary with the conversion.

@@ -10,7 +10,8 @@ Follow AGENTS.md, above all its conventions and Writing to the base.
 
 ## 1. What changed in the code
 
-1. Resolve the project's folder and reference branch (AGENTS.md, Project locations).
+1. Resolve the project's folder (AGENTS.md, Project locations) and its reference branch (the sheet's
+   `reference_branch`, default `main`).
 2. For `overview.md` and every sheet in `projects/<id>/flows/`, take its `commit_read` and run
    `git -C <path> log --oneline --stat <commit_read>..<reference_branch>`.
 3. Match the changed files with the sources each sheet cites. Read the diff of the matching files
@@ -24,8 +25,7 @@ pitfall, an answer to an open question. Only what was checked in the code, with 
 
 ## 3. Write
 
-1. In the base, switch to the project's open `kb/<id>-…` branch, or create `kb/<id>-<yyyy-mm-dd>`
-   from the default branch.
+1. In the base, get ready to commit as AGENTS.md says (Writing to the base).
 2. Apply the changes. In every sheet you change, set `commit_read` to the commit you
    checked, `read_date` to today and `status: draft`.
 3. Run `/kb-index` if a summary, alias, dependency or flow changed.

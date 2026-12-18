@@ -84,7 +84,9 @@ describe('knowledge kit', () => {
         expect(keys.has(key), `${template}: ${key}`).toBe(true);
       }
     }
-    expect(frontMatter(await read('templates/overview.md')).has('aliases')).toBe(true);
+    for (const key of ['aliases', 'repo', 'reference_branch']) {
+      expect(frontMatter(await read('templates/overview.md')).has(key), key).toBe(true);
+    }
     expect(frontMatter(await read('templates/reference-summary.md')).has('shared')).toBe(true);
   });
 

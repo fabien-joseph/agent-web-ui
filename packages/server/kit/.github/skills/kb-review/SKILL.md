@@ -45,7 +45,7 @@ resolve, files under ~400 lines, index and system map in line with the sheets.
    ---
    branch: <branch>
    reviewed_commit: <short sha of the branch>
-   reviewer: agent (<your model's real name>)
+   reviewer: agent (<your model's real name, or unknown>)
    date: <yyyy-mm-dd>
    verdict: to fix | acceptable
    ---

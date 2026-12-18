@@ -49,13 +49,18 @@ Every question about a project goes through these steps, in this order:
    to the base. Skip this step when the base was right and complete, or the question was a one-off
    detail (a single value, a yes or no).
 4. **Answer** from what you established; when a sheet covers it, answer with a summary of that sheet
-   and its path. End with one line: what you added to or fixed in the base, and on which branch.
+   and its path. End with one line: what you added to or fixed in the base, and where (branch or
+   commit).
 
 ## Project locations
 
 - Read `locations.yaml`, then `locations.local.yaml` if it exists: local values win, key by key.
 - `root` is the folder that holds the projects' clones. A project is in `<root>/<id>` unless its
-  `path` says otherwise. Expand `${root}` and a leading `~`.
+  `path` says otherwise. Expand `${root}` and `~`.
+- In commands and tool calls, always write absolute paths (`/home/<user>/dev/<id>`), never `~`:
+  Copilot checks permissions on the path as written.
+- Where to clone a project from, and its reference branch, are in its sheet's front matter (`repo`,
+  `reference_branch`, default `main`), not in `locations.yaml`.
 - A folder in `<root>` that is not in the index is a known project, not documented yet: name it by
   its folder name (its id), never as an external system.
 - If the folder is missing or you may not read it, tell the user: clone the project there, set its
@@ -70,13 +75,17 @@ changed, tell the user which parts may be stale.
 
 ## Writing to the base
 
-- You write on your own, as part of the procedures above, but never on the default branch. Use the
-  project's open branch `kb/<id>-<yyyy-mm-dd>` if there is one, else create it from the default
-  branch. A reference document goes on `kb/ref-<doc>-<yyyy-mm-dd>`.
-- Before switching branch, `git status --short` must be empty; otherwise ask the user. When done,
-  switch back to the branch you started on.
-- Commit each change (`docs(<id>): <what>`), with `status: draft` in the sheets you wrote. Pushing,
-  merge requests and merging are the user's; a person sets `status: reviewed` when merging.
+- You write on your own, as part of the procedures above. Where you commit depends on the Team rules
+  below:
+  - **Review branches** (the default): never on the default branch. Use the project's open branch
+    `kb/<id>-<yyyy-mm-dd>` if there is one, else create it from the default branch (a reference
+    document: `kb/ref-<doc>-<yyyy-mm-dd>`). Before switching branch, `git status --short` must be
+    empty; otherwise ask the user. When done, switch back to the branch you started on. Pushing,
+    merge requests and merging are the user's.
+  - **Direct**, when the Team rules say "commit on the default branch": commit there, no `kb/`
+    branch, no merge request.
+- Commit each change (`docs(<id>): <what>`), with `status: draft` in the sheets you wrote; a person
+  sets `status: reviewed` after a review.
 - When a sheet's `summary`, `aliases`, dependencies or flows change, rebuild the generated parts
   (`.github/skills/kb-index/SKILL.md`).
 - Shortcuts: `/kb-explore <project> [flow]`, `/kb-update [project]`, `/kb-review <branch>`,
@@ -94,8 +103,8 @@ changed, tell the user which parts may be stale.
 - **No secrets.** No password, token, key, sensitive internal URL, customer data or production
   configuration value. Variable names are fine, their values are not. A secret committed in a
   project's code is itself a pitfall: name the file and the key, never the value.
-- **Your model.** `author` and `reviewer` give the model's real name ("claude-opus-4.5"), never
-  "auto". If you do not know which model you run on, ask the user.
+- **Your model.** `author` and `reviewer` give the model's real name ("claude-opus-4.5") when you
+  know it, never "auto"; otherwise write `unknown`. Do not ask the user.
 - **Small files.** A sheet stays under ~400 lines; beyond that, split it by flow or module.
 - **English** for every committed file: content, file and folder names, YAML keys, commit messages,
   branch names. Class names and terms from the code stay as they are, and so do the business terms
@@ -106,4 +115,5 @@ changed, tell the user which parts may be stale.
 
 ## Team rules
 
-<!-- The team's own rules go here. Kit upgrades leave this section alone. -->
+<!-- The team's own rules go here. Kit upgrades leave this section alone. For example, while one
+     person writes the base: "Commit on the default branch." -->

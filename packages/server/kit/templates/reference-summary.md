@@ -7,7 +7,7 @@ converted: <doc-id>.md # text conversion read by agents
 shared: false # true only when the licence allows committing the conversion
 projects: [<project id>]
 summary_date: <yyyy-mm-dd>
-author: agent (<model's real name, never auto>)
+author: agent (<model's real name, or unknown>)
 status: draft # draft | reviewed
 ---
 

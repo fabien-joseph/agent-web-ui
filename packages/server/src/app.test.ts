@@ -31,6 +31,8 @@ async function startApp(agentArgs: string[] = [MOCK_AGENT], options: Partial<App
     port: 0,
     agent: { command: process.execPath, args: agentArgs },
     cwd: process.cwd(),
+    cwdOrigin: 'option',
+    knowledgeDir: path.join(webRoot, 'knowledge'),
     webRoot,
     extraOrigins: [],
     debug: false,

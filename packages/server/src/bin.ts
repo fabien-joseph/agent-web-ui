@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { readFileSync } from 'node:fs';
 import { createApp } from './app.js';
-import { CliError, parseCli, USAGE, type Cli } from './config.js';
+import { CliError, parseCli, USAGE, type Cli, type Config } from './config.js';
 import { migrateOldFolders } from './legacy.js';
 
 let cli: Cli;
@@ -45,7 +45,7 @@ try {
 
 console.log(`Omniscient is running: http://localhost:${String(config.port)}`);
 console.log(`agent: ${[config.agent.command, ...config.agent.args].join(' ')}`);
-console.log(`working directory: ${config.cwd}`);
+console.log(`working directory: ${config.cwd}${cwdNote(config)}`);
 if (config.debug) console.log('debug: ACP messages are logged with the [acp] prefix');
 console.log('Press Ctrl+C to stop.');
 
@@ -56,4 +56,16 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const) {
     stopping = true;
     void app.close().finally(() => process.exit(0));
   });
+}
+
+/** Says why the agent works in this folder, and how to choose another. */
+function cwdNote(config: Config): string {
+  switch (config.cwdOrigin) {
+    case 'knowledge':
+      return ' (the knowledge base; --here for the current folder, --cwd <dir> for another)';
+    case 'current':
+      return ` (no knowledge base in ${config.knowledgeDir}: current folder)`;
+    default:
+      return '';
+  }
 }

@@ -1,4 +1,5 @@
 import { statSync } from 'node:fs';
+import { homedir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -14,12 +15,25 @@ export interface Config {
   agent: AgentCommand;
   /** Working directory for the agent and its sessions. */
   cwd: string;
+  /** Where `cwd` comes from, so the start-up message can say why. */
+  cwdOrigin: CwdOrigin;
+  /** The knowledge base folder looked for, whether it exists or not. */
+  knowledgeDir: string;
   webRoot: string;
   /** Origins allowed to open the WebSocket, besides the server's own. */
   extraOrigins: string[];
   /** Log a summary of every ACP message. */
   debug: boolean;
 }
+
+/**
+ * option: --cwd; env: AGENT_CWD; here: --here; knowledge: the knowledge base (the default);
+ * current: the current directory, because the knowledge base does not exist.
+ */
+export type CwdOrigin = 'option' | 'env' | 'here' | 'knowledge' | 'current';
+
+/** Folder name of the knowledge base, in the home directory (ADR 0043). */
+export const KNOWLEDGE_DIR_NAME = 'omniscient-knowledge';
 
 export type Cli = { action: 'help' } | { action: 'version' } | { action: 'run'; config: Config };
 
@@ -35,16 +49,20 @@ Local web chat UI for ACP agents. Serves http://localhost:<port> and starts
 the agent (default: ${DEFAULT_AGENT_COMMAND}) when the page opens.
 
 Options:
-  -C, --cwd <dir>    Working directory of the agent (default: current directory)
+  -C, --cwd <dir>    Working directory of the agent (default: ~/omniscient-knowledge if it
+                     exists, otherwise the current directory)
+      --here         Use the current directory instead of the knowledge base
   -p, --port <port>  HTTP port, always bound to 127.0.0.1 (default: ${String(DEFAULT_PORT)})
       --debug        Log a summary of every ACP message
   -h, --help         Show this help
   -v, --version      Show the version
 
-Environment: AGENT_CWD, PORT, AGENT_COMMAND, OMNISCIENT_DEBUG=1 (options win).
+Environment: AGENT_CWD, OMNISCIENT_KNOWLEDGE (knowledge base folder), PORT, AGENT_COMMAND,
+OMNISCIENT_DEBUG=1 (options win).
 
 Examples:
   omniscient
+  omniscient --here
   omniscient --cwd ~/dev/my-project --port 8080
   omniscient -- copilot --acp --stdio --model gpt-5`;
 
@@ -60,12 +78,20 @@ export function parseCli(argv: readonly string[], env: NodeJS.ProcessEnv): Cli {
   const ownArgs = separator >= 0 ? argv.slice(0, separator) : argv;
   const agentArgs = separator >= 0 ? argv.slice(separator + 1) : [];
 
-  let values: { cwd?: string; port?: string; debug?: boolean; help?: boolean; version?: boolean };
+  let values: {
+    cwd?: string;
+    here?: boolean;
+    port?: string;
+    debug?: boolean;
+    help?: boolean;
+    version?: boolean;
+  };
   try {
     ({ values } = parseArgs({
       args: [...ownArgs],
       options: {
         cwd: { type: 'string', short: 'C' },
+        here: { type: 'boolean' },
         port: { type: 'string', short: 'p' },
         debug: { type: 'boolean' },
         help: { type: 'boolean', short: 'h' },
@@ -85,6 +111,9 @@ export function parseCli(argv: readonly string[], env: NodeJS.ProcessEnv): Cli {
 
   if (values.help) return { action: 'help' };
   if (values.version) return { action: 'version' };
+  if (values.here && values.cwd !== undefined) {
+    throw new CliError('Use either --here or --cwd, not both');
+  }
 
   const agentParts =
     agentArgs.length > 0
@@ -101,7 +130,7 @@ export function parseCli(argv: readonly string[], env: NodeJS.ProcessEnv): Cli {
       host: '127.0.0.1',
       port: parsePort(values.port ?? env.PORT),
       agent: { command, args },
-      cwd: parseCwd(values.cwd ?? env.AGENT_CWD ?? process.cwd()),
+      ...workingDirectory(values, env),
       webRoot: env.WEB_ROOT ?? defaultWebRoot,
       extraOrigins: (env.EXTRA_ALLOWED_ORIGINS ?? '')
         .split(',')
@@ -113,6 +142,37 @@ export function parseCli(argv: readonly string[], env: NodeJS.ProcessEnv): Cli {
         values.debug === true || env.OMNISCIENT_DEBUG === '1' || env.AGENT_WEB_UI_DEBUG === '1',
     },
   };
+}
+
+/**
+ * The agent's working directory: --cwd, --here, AGENT_CWD, then the knowledge base when it exists,
+ * whatever folder Omniscient is started from, so its AGENTS.md is loaded in every conversation.
+ */
+function workingDirectory(
+  values: { cwd?: string; here?: boolean },
+  env: NodeJS.ProcessEnv,
+): Pick<Config, 'cwd' | 'cwdOrigin' | 'knowledgeDir'> {
+  // An empty HOME counts as unset.
+  const home = env.HOME !== undefined && env.HOME !== '' ? env.HOME : homedir();
+  const knowledge = env.OMNISCIENT_KNOWLEDGE?.trim();
+  const knowledgeDir = knowledge
+    ? path.resolve(knowledge.replace(/^~(?=$|\/)/, home))
+    : path.join(home, KNOWLEDGE_DIR_NAME);
+  if (values.cwd !== undefined) {
+    return { cwd: parseCwd(values.cwd), cwdOrigin: 'option', knowledgeDir };
+  }
+  if (values.here) return { cwd: parseCwd(process.cwd()), cwdOrigin: 'here', knowledgeDir };
+  if (env.AGENT_CWD) return { cwd: parseCwd(env.AGENT_CWD), cwdOrigin: 'env', knowledgeDir };
+  if (isDirectory(knowledgeDir)) return { cwd: knowledgeDir, cwdOrigin: 'knowledge', knowledgeDir };
+  return { cwd: parseCwd(process.cwd()), cwdOrigin: 'current', knowledgeDir };
+}
+
+function isDirectory(dir: string): boolean {
+  try {
+    return statSync(dir).isDirectory();
+  } catch {
+    return false;
+  }
 }
 
 function parsePort(value: string | undefined): number {
@@ -128,13 +188,7 @@ function parsePort(value: string | undefined): number {
 
 function parseCwd(value: string): string {
   const resolved = path.resolve(value);
-  let isDirectory = false;
-  try {
-    isDirectory = statSync(resolved).isDirectory();
-  } catch {
-    // reported below
-  }
-  if (!isDirectory) {
+  if (!isDirectory(resolved)) {
     throw new CliError(`Working directory not found: ${resolved}`);
   }
   return resolved;

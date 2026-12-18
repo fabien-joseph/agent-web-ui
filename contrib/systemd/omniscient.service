@@ -17,9 +17,10 @@ After=network.target
 [Service]
 Type=simple
 # EDIT: the output of `command -v node`, then the path of your clone.
-ExecStart=/usr/bin/node /path/to/omniscient/packages/server/dist/bin.js --cwd %h
+ExecStart=/usr/bin/node /path/to/omniscient/packages/server/dist/bin.js
 # EDIT: must contain the directory of `copilot` (`dirname "$(command -v copilot)"`) and of node.
 Environment=PATH=/usr/local/bin:/usr/bin:/bin
+# The agent works in ~/omniscient-knowledge if it exists, otherwise here.
 WorkingDirectory=%h
 Restart=on-failure
 RestartSec=5

@@ -117,17 +117,24 @@ To update: `git pull && npm ci && npm run build`. To uninstall: `npm rm -g omnis
 ## Usage
 
 ```sh
-cd ~/dev/my-project
-omniscient
+omniscient                           # in ~/omniscient-knowledge if it exists
+omniscient --here                    # in the current directory
+omniscient --cwd ~/dev/my-project    # in this directory
 ```
 
-Then open <http://localhost:7420> (from Windows too, when running in WSL). The agent works in the
-current directory, and starts when the page opens. Stop the server with Ctrl+C.
+Then open <http://localhost:7420> (from Windows too, when running in WSL). The agent starts when the
+page opens. Stop the server with Ctrl+C.
+
+The agent works in the **knowledge base** `~/omniscient-knowledge` when that folder exists, whatever
+folder you start Omniscient from, so the base's `AGENTS.md` is loaded in every conversation;
+otherwise in the current directory. `OMNISCIENT_KNOWLEDGE` sets another folder for the base.
 
 ```
 omniscient [options] [-- <agent command>...]
 
-  -C, --cwd <dir>    Working directory of the agent (default: current directory)
+  -C, --cwd <dir>    Working directory of the agent (default: ~/omniscient-knowledge if it
+                     exists, otherwise the current directory)
+      --here         Use the current directory instead of the knowledge base
   -p, --port <port>  HTTP port, always bound to 127.0.0.1 (default: 7420)
       --debug        Log a summary of every ACP message
   -h, --help         Show this help
@@ -138,7 +145,7 @@ The agent command defaults to `copilot --acp --stdio`. Anything after `--` repla
 `omniscient -- copilot --acp --stdio --model gpt-5`.
 
 Several conversations can run at once (sidebar); each one has its own working directory, chosen when
-it starts (`--cwd` is the default). Conversations live in the server's memory; with Copilot CLI, past
+it starts (the folder above is the default). Conversations live in the server's memory; with Copilot CLI, past
 sessions (including those started in its terminal UI) can be resumed from the sidebar's History.
 
 ### Run as a service (systemd)
@@ -183,7 +190,7 @@ for example with a `.cmd` file (replace `Ubuntu` with your distribution, see `ws
 
 ```bat
 @echo off
-start "" wsl.exe -d Ubuntu -- bash -lc "omniscient --cwd ~"
+start "" wsl.exe -d Ubuntu -- bash -lc "cd ~ && omniscient"
 timeout /t 3 /nobreak >nul
 start "" msedge.exe --app=http://localhost:7420
 ```
@@ -216,14 +223,15 @@ real agent account is needed for development or tests.
 
 Environment variables (command-line options take precedence):
 
-| Variable                | Default                 | Description                                                            |
-| ----------------------- | ----------------------- | ---------------------------------------------------------------------- |
-| `PORT`                  | `7420`                  | HTTP port (always bound to `127.0.0.1`)                                |
-| `AGENT_COMMAND`         | `copilot --acp --stdio` | Agent command line, split on whitespace                                |
-| `AGENT_CWD`             | current directory       | Working directory of the agent                                         |
-| `WEB_ROOT`              | `packages/web/dist`     | Directory of the built web UI                                          |
-| `EXTRA_ALLOWED_ORIGINS` | _(none)_                | Comma-separated extra origins allowed to open the WebSocket (dev only) |
-| `OMNISCIENT_DEBUG`      | _(unset)_               | Set to `1` to log a summary of every ACP message (prefix `[acp]`)      |
+| Variable                | Default                  | Description                                                            |
+| ----------------------- | ------------------------ | ---------------------------------------------------------------------- |
+| `PORT`                  | `7420`                   | HTTP port (always bound to `127.0.0.1`)                                |
+| `AGENT_COMMAND`         | `copilot --acp --stdio`  | Agent command line, split on whitespace                                |
+| `AGENT_CWD`             | _(see Usage)_            | Working directory of the agent                                         |
+| `OMNISCIENT_KNOWLEDGE`  | `~/omniscient-knowledge` | Knowledge base folder, the default working directory when it exists    |
+| `WEB_ROOT`              | `packages/web/dist`      | Directory of the built web UI                                          |
+| `EXTRA_ALLOWED_ORIGINS` | _(none)_                 | Comma-separated extra origins allowed to open the WebSocket (dev only) |
+| `OMNISCIENT_DEBUG`      | _(unset)_                | Set to `1` to log a summary of every ACP message (prefix `[acp]`)      |
 
 Attached files are kept while their conversation lasts, in
 `$XDG_CACHE_HOME/omniscient/uploads` (default `~/.cache/omniscient/uploads`), outside your

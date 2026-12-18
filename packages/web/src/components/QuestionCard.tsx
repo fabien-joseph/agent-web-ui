@@ -23,6 +23,13 @@ interface QuestionCardProps {
 
 /** What the inputs hold: numbers stay text while typed. */
 type Draft = Record<string, AnswerValue | undefined>;
+/** "Other" on a choice field: picked (or checked), and what the user wrote. */
+interface Other {
+  on: boolean;
+  text: string;
+}
+type Others = Record<string, Other | undefined>;
+const NO_OTHER: Other = { on: false, text: '' };
 
 function initialDraft(fields: readonly QuestionField[]): Draft {
   const draft: Draft = {};
@@ -38,10 +45,33 @@ function initialDraft(fields: readonly QuestionField[]): Draft {
   return draft;
 }
 
-/** The values to send: empty ones left out, numbers parsed. */
-function toValues(fields: readonly QuestionField[], draft: Draft): Record<string, AnswerValue> {
+/** The first choice field whose "Other" is picked but empty, if any. */
+function emptyOther(fields: readonly QuestionField[], others: Others): QuestionField | undefined {
+  return fields.find((f) => {
+    const other = others[f.name];
+    return other?.on === true && other.text.trim() === '';
+  });
+}
+
+/** The values to send: empty ones left out, numbers parsed, "Other" answers put in. */
+function toValues(
+  fields: readonly QuestionField[],
+  draft: Draft,
+  others: Others,
+): Record<string, AnswerValue> {
   const values: Record<string, AnswerValue> = {};
   for (const field of fields) {
+    const other = others[field.name];
+    const free = other?.on === true ? other.text.trim() : '';
+    if (field.kind === 'choice' && other?.on === true) {
+      if (free !== '') values[field.name] = free;
+      continue;
+    }
+    if (field.kind === 'multi' && free !== '') {
+      const list = Array.isArray(draft[field.name]) ? (draft[field.name] as string[]) : [];
+      values[field.name] = [...list, free];
+      continue;
+    }
     const value = draft[field.name];
     if (value === undefined || value === '') continue;
     if (field.kind === 'number') {
@@ -59,11 +89,13 @@ function toValues(fields: readonly QuestionField[], draft: Draft): Record<string
 /**
  * A question of the agent as a form, in the chat and in the side panel. A
  * single choice (or yes/no) is answered with one click; anything else with
- * Send. Skip declines. Never answered on the user's behalf.
+ * Send. Choice fields also take a free answer, "Other" (Fabien). Skip
+ * declines. Never answered on the user's behalf.
  */
 export function QuestionCard({ requestId, request, status, answer, onAnswer }: QuestionCardProps) {
   const uid = useId();
   const [draft, setDraft] = useState<Draft>(() => initialDraft(request.fields));
+  const [others, setOthers] = useState<Others>({});
   const [error, setError] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
   const quick = quickChoices(request);
@@ -85,8 +117,19 @@ export function QuestionCard({ requestId, request, status, answer, onAnswer }: Q
   const submit = (e: SyntheticEvent) => {
     e.preventDefault();
     if (busy) return;
-    send(toValues(request.fields, draft));
+    const empty = emptyOther(request.fields, others);
+    if (empty) {
+      setError(`${fieldLabel(empty)}: write your answer next to Other`);
+      return;
+    }
+    send(toValues(request.fields, draft, others));
   };
+  const setOther = (name: string, other: Other) => {
+    setOthers({ ...others, [name]: other });
+    setError(null);
+  };
+  /** The quick question's "Other" is open: its text and Send show. */
+  const quickOther = quick ? (others[quick.field]?.on ?? false) : false;
   const set = (name: string, value: AnswerValue | undefined) => {
     setDraft({ ...draft, [name]: value });
     setError(null);
@@ -144,6 +187,33 @@ export function QuestionCard({ requestId, request, status, answer, onAnswer }: Q
                   {option.label}
                 </button>
               ))}
+              {quick.other ? (
+                <button
+                  type="button"
+                  className="btn btn-sm btn-allow-soft question-choice"
+                  data-testid="question-other"
+                  aria-pressed={quickOther}
+                  disabled={busy}
+                  onClick={() => {
+                    setOther(quick.field, {
+                      on: !quickOther,
+                      text: others[quick.field]?.text ?? '',
+                    });
+                  }}
+                >
+                  Other…
+                </button>
+              ) : null}
+              {quickOther ? (
+                <OtherInput
+                  label={`${quickLabel}: your answer`}
+                  value={others[quick.field]?.text ?? ''}
+                  disabled={busy}
+                  onChange={(text) => {
+                    setOther(quick.field, { on: true, text });
+                  }}
+                />
+              ) : null}
             </div>
           ) : (
             request.fields.map((field) => (
@@ -152,9 +222,13 @@ export function QuestionCard({ requestId, request, status, answer, onAnswer }: Q
                 id={`${uid}-${field.name}`}
                 field={field}
                 value={draft[field.name]}
+                other={others[field.name] ?? NO_OTHER}
                 disabled={busy}
                 onChange={(value) => {
                   set(field.name, value);
+                }}
+                onOther={(other) => {
+                  setOther(field.name, other);
                 }}
               />
             ))
@@ -180,7 +254,7 @@ export function QuestionCard({ requestId, request, status, answer, onAnswer }: Q
             >
               Skip
             </button>
-            {quick ? null : (
+            {quick && !quickOther ? null : (
               <button
                 type="submit"
                 className="btn btn-sm btn-allow"
@@ -197,18 +271,52 @@ export function QuestionCard({ requestId, request, status, answer, onAnswer }: Q
   );
 }
 
-function Field({
-  id,
-  field,
+/** The free answer of "Other". */
+function OtherInput({
+  label,
   value,
   disabled,
   onChange,
 }: {
+  label: string;
+  value: string;
+  disabled: boolean;
+  onChange: (text: string) => void;
+}) {
+  return (
+    <input
+      className="question-input question-other-input"
+      data-testid="question-other-input"
+      aria-label={label}
+      placeholder="Your answer"
+      autoComplete="off"
+      autoFocus
+      maxLength={1000}
+      disabled={disabled}
+      value={value}
+      onChange={(e) => {
+        onChange(e.target.value);
+      }}
+    />
+  );
+}
+
+function Field({
+  id,
+  field,
+  value,
+  other,
+  disabled,
+  onChange,
+  onOther,
+}: {
   id: string;
   field: QuestionField;
   value: AnswerValue | undefined;
+  other: Other;
   disabled: boolean;
   onChange: (value: AnswerValue | undefined) => void;
+  onOther: (other: Other) => void;
 }) {
   const label = (
     <>
@@ -242,7 +350,8 @@ function Field({
         ? Array.isArray(value) && value.includes(option)
         : field.kind === 'boolean'
           ? value !== undefined && String(value) === option
-          : value === option;
+          : !other.on && value === option;
+    const canOther = field.kind !== 'boolean';
     return (
       <fieldset
         className="question-field"
@@ -272,13 +381,40 @@ function Field({
                     onChange(option.value === 'true');
                   } else {
                     onChange(option.value);
+                    if (other.on) onOther({ ...other, on: false });
                   }
                 }}
               />
               <span>{option.label}</span>
             </label>
           ))}
+          {canOther ? (
+            <label className="question-option">
+              <input
+                type={multi ? 'checkbox' : 'radio'}
+                name={id}
+                value=""
+                data-testid="question-other-option"
+                checked={other.on}
+                disabled={disabled}
+                onChange={(e) => {
+                  onOther({ ...other, on: multi ? e.target.checked : true });
+                }}
+              />
+              <span>Other</span>
+            </label>
+          ) : null}
         </div>
+        {canOther && other.on ? (
+          <OtherInput
+            label={`${fieldLabel(field)}: your answer`}
+            value={other.text}
+            disabled={disabled}
+            onChange={(text) => {
+              onOther({ on: true, text });
+            }}
+          />
+        ) : null}
       </fieldset>
     );
   }

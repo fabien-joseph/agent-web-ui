@@ -101,4 +101,70 @@ describe('QuestionCard', () => {
       'Summary: Fix it · Urgent: Yes',
     );
   });
+
+  it('takes a free answer with Other, on a quick question', async () => {
+    const onAnswer = vi.fn();
+    render(
+      <QuestionCard
+        requestId="q4"
+        request={choice}
+        status="pending"
+        answer={null}
+        onAnswer={onAnswer}
+      />,
+    );
+    await userEvent.click(screen.getByTestId('question-other'));
+    await userEvent.click(screen.getByTestId('question-send'));
+    expect(screen.getByTestId('question-error')).toHaveTextContent(
+      'write your answer next to Other',
+    );
+    await userEvent.type(screen.getByTestId('question-other-input'), 'Green{Enter}');
+    expect(onAnswer).toHaveBeenCalledWith('q4', { action: 'accept', values: { color: 'Green' } });
+  });
+
+  it('adds Other to single and multiple choices in a form, not to yes/no', async () => {
+    const onAnswer = vi.fn();
+    const request: QuestionRequest = {
+      message: 'Where?',
+      fields: [
+        {
+          kind: 'choice',
+          name: 'region',
+          title: 'Region',
+          required: true,
+          options: [{ value: 'eu', label: 'Europe' }],
+        },
+        {
+          kind: 'multi',
+          name: 'envs',
+          title: 'Envs',
+          required: false,
+          options: [{ value: 'dev', label: 'dev' }],
+        },
+        { kind: 'boolean', name: 'urgent', title: 'Urgent', required: false },
+      ],
+    };
+    render(
+      <QuestionCard
+        requestId="q5"
+        request={request}
+        status="pending"
+        answer={null}
+        onAnswer={onAnswer}
+      />,
+    );
+    const [regionOther, envsOther, extra] = screen.getAllByTestId('question-other-option');
+    if (!regionOther || !envsOther) throw new Error('no Other');
+    expect(extra).toBeUndefined();
+    await userEvent.click(regionOther);
+    await userEvent.type(screen.getByLabelText('Region: your answer'), 'Asia');
+    await userEvent.click(screen.getByLabelText('dev'));
+    await userEvent.click(envsOther);
+    await userEvent.type(screen.getByLabelText('Envs: your answer'), 'qa');
+    await userEvent.click(screen.getByTestId('question-send'));
+    expect(onAnswer).toHaveBeenCalledWith('q5', {
+      action: 'accept',
+      values: { region: 'Asia', envs: ['dev', 'qa'] },
+    });
+  });
 });

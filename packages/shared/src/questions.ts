@@ -56,6 +56,8 @@ export type QuestionAnswer =
 export type QuestionStatus = 'pending' | 'answered' | 'declined' | 'dismissed';
 
 export const MAX_ANSWER_LENGTH = 20_000;
+/** An "Other" answer among the checked boxes of a multiple choice. */
+export const MAX_OTHER_LENGTH = 1000;
 
 export function fieldLabel(field: QuestionField): string {
   return field.title?.trim() ? field.title.trim() : field.name;
@@ -97,13 +99,17 @@ export function answerError(
       case 'boolean':
         if (typeof value !== 'boolean') return `${label} must be yes or no`;
         break;
+      // A value that is none of the options is the user's own ("Other"):
+      // Copilot CLI 1.0.129 passes it on to the model as written.
       case 'choice':
-        if (typeof value !== 'string' || !field.options.some((o) => o.value === value))
-          return `${label}: choose one of the options`;
+        if (typeof value !== 'string') return `${label}: choose one of the options`;
+        if (value.length > MAX_ANSWER_LENGTH) return `${label} is too long`;
         break;
       case 'multi': {
-        if (!Array.isArray(value) || value.some((v) => !field.options.some((o) => o.value === v)))
+        if (!Array.isArray(value) || value.some((v) => typeof v !== 'string' || v.trim() === ''))
           return `${label}: choose among the options`;
+        if (value.some((v) => v.length > MAX_OTHER_LENGTH))
+          return `${label}: the other answer is too long`;
         if (field.required && value.length === 0) return `${label} is required`;
         if (field.minItems !== undefined && value.length < field.minItems)
           return `${label}: choose at least ${String(field.minItems)}`;
@@ -119,16 +125,18 @@ export function answerError(
 /**
  * A question answered with one click: a single choice or yes/no field. Its
  * choices can be offered where there is little room (the floating bubble).
+ * `other`: a free answer is also possible (single choices, not yes/no).
  */
 export function quickChoices(
   request: QuestionRequest,
-): { field: string; options: { label: string; value: AnswerValue }[] } | null {
+): { field: string; options: { label: string; value: AnswerValue }[]; other: boolean } | null {
   const [field, ...others] = request.fields;
   if (!field || others.length > 0) return null;
   if (field.kind === 'choice' && field.options.length <= 4) {
     return {
       field: field.name,
       options: field.options.map((o) => ({ label: o.label, value: o.value })),
+      other: true,
     };
   }
   if (field.kind === 'boolean') {
@@ -138,6 +146,7 @@ export function quickChoices(
         { label: 'Yes', value: true },
         { label: 'No', value: false },
       ],
+      other: false,
     };
   }
   return null;

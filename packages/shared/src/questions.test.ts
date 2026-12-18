@@ -37,8 +37,14 @@ describe('questions', () => {
     );
     expect(answerError(form, { summary: 'ok', priority: 7 })).toBe('priority must be at most 5');
     expect(answerError(form, { summary: 'ok', urgent: 'yes' })).toBe('urgent must be yes or no');
-    expect(answerError(form, { summary: 'ok', target: 'asia' })).toBe(
+    // A free answer ("Other") is the user's own: accepted.
+    expect(answerError(form, { summary: 'ok', target: 'Asia, maybe' })).toBeNull();
+    expect(answerError(form, { summary: 'ok', target: 3 })).toBe(
       'target: choose one of the options',
+    );
+    expect(answerError(form, { summary: 'ok', envs: ['dev', 'qa'] })).toBeNull();
+    expect(answerError(form, { summary: 'ok', envs: ['dev', ' '] })).toBe(
+      'envs: choose among the options',
     );
     expect(answerError(form, { summary: 'ok', envs: ['dev', 'staging', 'prod'] })).toBe(
       'envs: choose at most 2',
@@ -60,6 +66,7 @@ describe('questions', () => {
         { label: 'Europe', value: 'eu' },
         { label: 'United States', value: 'us' },
       ],
+      other: true,
     });
     expect(
       quickChoices({ message: 'Go?', fields: [{ kind: 'boolean', name: 'go', required: true }] })

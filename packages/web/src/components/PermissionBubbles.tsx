@@ -50,6 +50,17 @@ function QuestionRow({ item, onAnswerQuestion, onShow }: { item: QuestionItem } 
             {option.label}
           </button>
         ))}
+        {quick?.other ? (
+          <button
+            type="button"
+            className="btn btn-sm btn-allow-soft"
+            onClick={() => {
+              onShow(item.requestId);
+            }}
+          >
+            Other…
+          </button>
+        ) : null}
         <button
           type="button"
           className={quick ? 'bubble-show' : 'btn btn-sm btn-allow'}

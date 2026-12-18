@@ -3265,3 +3265,11 @@ body[data-resizing] .alerts-panel {
 .empty-logo {
   margin-bottom: 18px;
 }
+/* "Other": a free answer under the choices */
+.question-other-input {
+  margin-top: 6px;
+}
+.question-choices .question-other-input {
+  flex-basis: 100%;
+  margin-top: 2px;
+}

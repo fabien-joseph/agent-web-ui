@@ -152,8 +152,7 @@ function workingDirectory(
   values: { cwd?: string; here?: boolean },
   env: NodeJS.ProcessEnv,
 ): Pick<Config, 'cwd' | 'cwdOrigin' | 'knowledgeDir'> {
-  // An empty HOME counts as unset.
-  const home = env.HOME !== undefined && env.HOME !== '' ? env.HOME : homedir();
+  const home = homeDirectory(env);
   const knowledge = env.OMNISCIENT_KNOWLEDGE?.trim();
   const knowledgeDir = knowledge
     ? path.resolve(knowledge.replace(/^~(?=$|\/)/, home))
@@ -165,6 +164,11 @@ function workingDirectory(
   if (env.AGENT_CWD) return { cwd: parseCwd(env.AGENT_CWD), cwdOrigin: 'env', knowledgeDir };
   if (isDirectory(knowledgeDir)) return { cwd: knowledgeDir, cwdOrigin: 'knowledge', knowledgeDir };
   return { cwd: parseCwd(process.cwd()), cwdOrigin: 'current', knowledgeDir };
+}
+
+/** HOME, or the account's home directory when HOME is unset or empty. */
+export function homeDirectory(env: NodeJS.ProcessEnv): string {
+  return env.HOME !== undefined && env.HOME !== '' ? env.HOME : homedir();
 }
 
 function isDirectory(dir: string): boolean {

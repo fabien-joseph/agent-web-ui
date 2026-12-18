@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 import { readFileSync } from 'node:fs';
 import { createApp } from './app.js';
-import { CliError, parseCli, USAGE, type Cli, type Config } from './config.js';
+import { CliError, homeDirectory, parseCli, USAGE, type Cli, type Config } from './config.js';
+import { knowledgeAccess } from './knowledge/agent-access.js';
 import { migrateOldFolders } from './legacy.js';
 
 let cli: Cli;
@@ -27,7 +28,18 @@ if (cli.action === 'version') {
   process.exit(0);
 }
 
-const { config } = cli;
+const access = knowledgeAccess(
+  cli.config.agent,
+  cli.config.knowledgeDir,
+  process.env,
+  homeDirectory(process.env),
+);
+// Agent processes inherit this process's environment.
+Object.assign(process.env, access.env);
+const config: Config = {
+  ...cli.config,
+  agent: { ...cli.config.agent, args: [...cli.config.agent.args, ...access.args] },
+};
 for (const line of migrateOldFolders()) console.log(`omniscient: ${line}`);
 const app = createApp(config, { debug: config.debug });
 
@@ -46,6 +58,7 @@ try {
 console.log(`Omniscient is running: http://localhost:${String(config.port)}`);
 console.log(`agent: ${[config.agent.command, ...config.agent.args].join(' ')}`);
 console.log(`working directory: ${config.cwd}${cwdNote(config)}`);
+for (const note of access.notes) console.log(`knowledge base: ${note}`);
 if (config.debug) console.log('debug: ACP messages are logged with the [acp] prefix');
 console.log('Press Ctrl+C to stop.');
 

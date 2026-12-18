@@ -128,6 +128,9 @@ page opens. Stop the server with Ctrl+C.
 The agent works in the **knowledge base** `~/omniscient-knowledge` when that folder exists, whatever
 folder you start Omniscient from, so the base's `AGENTS.md` is loaded in every conversation;
 otherwise in the current directory. `OMNISCIENT_KNOWLEDGE` sets another folder for the base.
+With Copilot CLI, Omniscient also gives the agent access to the projects' root (`root` in the
+base's `locations.local.yaml`, else `locations.yaml`) and to the base (`--add-dir`), and names the
+base in `COPILOT_CUSTOM_INSTRUCTIONS_DIRS` for conversations opened elsewhere.
 
 ```
 omniscient [options] [-- <agent command>...]

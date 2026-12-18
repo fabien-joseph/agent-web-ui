@@ -9,7 +9,7 @@ const limits: WidthLimits = { storageKey: 'test.width', initial: 300, min: 200, 
 function Panel({ edge }: { edge: 'left' | 'right' }) {
   const [width, setWidth] = useResizableWidth(limits);
   return (
-    <ResizeHandle label="Resize" width={width} limits={limits} edge={edge} onChange={setWidth} />
+    <ResizeHandle label="Resize" size={width} limits={limits} edge={edge} onChange={setWidth} />
   );
 }
 
@@ -52,5 +52,57 @@ describe('ResizeHandle', () => {
     expect(handle).toHaveAttribute('aria-valuenow', '450');
     fireEvent.doubleClick(handle);
     expect(handle).toHaveAttribute('aria-valuenow', '300');
+  });
+
+  it('makes an element taller when its top edge is dragged up, with live bounds', () => {
+    Element.prototype.setPointerCapture = vi.fn();
+    const onChange = vi.fn();
+    render(
+      <ResizeHandle
+        label="Resize"
+        size={0}
+        limits={{ storageKey: 'test.height', initial: 0, min: 0, max: 10_000 }}
+        edge="top"
+        bounds={() => ({ min: 30, max: 400 })}
+        measure={() => 100}
+        onChange={onChange}
+      />,
+    );
+    const handle = screen.getByRole('separator', { name: 'Resize' });
+    expect(handle).toHaveAttribute('aria-orientation', 'horizontal');
+    fireEvent.pointerDown(handle, { button: 0, clientY: 500, pointerId: 1 });
+    expect(document.body.dataset.resizing).toBe('row');
+    expect(handle).toHaveAttribute('data-dragging', 'true');
+    fireEvent.pointerMove(handle, { clientY: 450, pointerId: 1 });
+    expect(onChange).toHaveBeenLastCalledWith(150);
+    fireEvent.pointerMove(handle, { clientY: 0, pointerId: 1 });
+    expect(onChange).toHaveBeenLastCalledWith(400);
+    fireEvent.pointerMove(handle, { clientY: 900, pointerId: 1 });
+    expect(onChange).toHaveBeenLastCalledWith(30);
+    fireEvent.pointerUp(handle, { pointerId: 1 });
+    expect(handle).not.toHaveAttribute('data-dragging');
+    handle.focus();
+    fireEvent.keyDown(handle, { key: 'ArrowUp' });
+    expect(onChange).toHaveBeenLastCalledWith(116);
+    fireEvent.keyDown(handle, { key: 'ArrowDown' });
+    expect(onChange).toHaveBeenLastCalledWith(84);
+  });
+
+  it('calls onReset on a double click when given', () => {
+    const onReset = vi.fn();
+    const onChange = vi.fn();
+    render(
+      <ResizeHandle
+        label="Resize"
+        size={200}
+        limits={limits}
+        edge="top"
+        onChange={onChange}
+        onReset={onReset}
+      />,
+    );
+    fireEvent.doubleClick(screen.getByRole('separator', { name: 'Resize' }));
+    expect(onReset).toHaveBeenCalledOnce();
+    expect(onChange).not.toHaveBeenCalled();
   });
 });

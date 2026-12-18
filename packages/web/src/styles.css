@@ -1160,7 +1160,7 @@ pre.diff {
   background: transparent;
   line-height: 1.5;
   font-size: 15.5px;
-  max-height: 40vh;
+  max-height: 70vh;
 }
 .composer textarea::placeholder {
   color: var(--muted);
@@ -1745,7 +1745,8 @@ pre.diff {
   .sidebar-inner {
     width: 260px;
   }
-  .resize-handle {
+  .resize-handle-left,
+  .resize-handle-right {
     display: none;
   }
   .sidebar[data-open='false'] {
@@ -2729,9 +2730,28 @@ pre.tool-text.command-output {
 .resize-handle-left::after {
   left: 0;
 }
+/* The composer's top edge: its height. */
+.resize-handle-top {
+  top: -5px;
+  bottom: auto;
+  left: 18px;
+  right: 18px;
+  width: auto;
+  height: 10px;
+  cursor: row-resize;
+}
+.resize-handle-top::after {
+  top: 4px;
+  bottom: auto;
+  left: 0;
+  right: 0;
+  width: auto;
+  height: 2px;
+  border-radius: 999px;
+}
 .resize-handle:hover::after,
 .resize-handle:focus-visible::after,
-body[data-resizing] .resize-handle::after {
+.resize-handle[data-dragging]::after {
   background: var(--accent);
 }
 .resize-handle:focus-visible {
@@ -2740,6 +2760,9 @@ body[data-resizing] .resize-handle::after {
 body[data-resizing] {
   cursor: col-resize;
   user-select: none;
+}
+body[data-resizing='row'] {
+  cursor: row-resize;
 }
 body[data-resizing] .sidebar,
 body[data-resizing] .alerts-panel {

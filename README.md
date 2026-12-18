@@ -53,6 +53,8 @@ but it works on any Linux or macOS machine.
   bubbles while it is open
 - Both side panels can be resized by dragging their edge (or with the arrow keys once focused;
   double click for the default width); their widths are remembered
+- The message box grows with its text up to 70 % of the window; drag its top edge to make it taller
+  or smaller (remembered). Resized by hand, it keeps that height until the message is sent
 - Attach images and files of any type (paste, drop or pick; up to 10 files of 25 MB each): text
   files go in the message, PDFs as content, other files as a link to a copy the agent opens with
   its own tools

@@ -811,4 +811,36 @@ describe('Composer waiting for the conversation', () => {
     rerender(view(onSend, null));
     expect(onSend).not.toHaveBeenCalled();
   });
+
+  describe('height', () => {
+    afterEach(() => {
+      localStorage.clear();
+    });
+
+    it('keeps the height set on its top edge, remembered, and grows from it again after sending', async () => {
+      localStorage.setItem('agent-web-ui.composer-height', '200');
+      const { input, onSend } = setup();
+      const area = input as HTMLTextAreaElement;
+      expect(area.style.height).toBe('200px');
+      const handle = screen.getByRole('separator', { name: 'Resize the composer' });
+
+      // Made smaller by hand while writing: kept, even with more text.
+      handle.focus();
+      fireEvent.keyDown(handle, { key: 'ArrowDown' });
+      expect(area.style.height).toBe('184px');
+      expect(localStorage.getItem('agent-web-ui.composer-height')).toBe('184');
+      await userEvent.type(area, 'hello');
+      expect(area.style.height).toBe('184px');
+
+      // Sent: the next message starts at the remembered height.
+      await userEvent.keyboard('{Enter}');
+      expect(onSend).toHaveBeenCalled();
+      expect(area.style.height).toBe('184px');
+
+      // A double click goes back to the default: one line.
+      fireEvent.doubleClick(handle);
+      expect(localStorage.getItem('agent-web-ui.composer-height')).toBe('0');
+      expect(area.style.height).toBe('27px');
+    });
+  });
 });

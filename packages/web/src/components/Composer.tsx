@@ -28,6 +28,8 @@ import { Tooltip } from './Tooltip.tsx';
 import { collectFiles, findMention, insertMention } from '../chat/mentions.ts';
 import { PromptHistory } from '../chat/promptHistory.ts';
 import { UsageIndicator } from './UsageIndicator.tsx';
+import { ResizeHandle } from './ResizeHandle.tsx';
+import { useResizableWidth, type WidthLimits } from '../chat/useResizableWidth.ts';
 
 export interface ComposerProps {
   /**
@@ -124,7 +126,34 @@ function hasFiles(e: DragEvent): boolean {
   return Array.from(e.dataTransfer.types).includes('Files');
 }
 
-const MAX_HEIGHT_RATIO = 0.4;
+/** The tallest the input gets, grown by its text or dragged: messages stay in view above. */
+const MAX_HEIGHT_RATIO = 0.7;
+/**
+ * The input's height set by dragging the composer's top edge (0: not set),
+ * remembered for every conversation. The input still grows with its text
+ * beyond it, unless it was resized during the message being written.
+ */
+const INPUT_HEIGHT: WidthLimits = {
+  storageKey: 'agent-web-ui.composer-height',
+  initial: 0,
+  min: 0,
+  max: 10_000,
+};
+/** One line, when the computed style is unknown (tests). */
+const FALLBACK_LINE_HEIGHT = 27;
+
+/** The height of one line of the input, its padding included. */
+function oneLineHeight(el: HTMLTextAreaElement | null): number {
+  if (!el) return FALLBACK_LINE_HEIGHT;
+  const style = getComputedStyle(el);
+  const line = parseFloat(style.lineHeight);
+  if (!Number.isFinite(line)) return FALLBACK_LINE_HEIGHT;
+  return Math.ceil(
+    line + parseFloat(style.paddingTop || '0') + parseFloat(style.paddingBottom || '0'),
+  );
+}
+
+const maxInputHeight = () => Math.round(window.innerHeight * MAX_HEIGHT_RATIO);
 const PLACEHOLDER = 'Message the agent (Enter to send, Shift+Enter for a newline)';
 const PLACEHOLDER_COMMANDS = 'Message the agent \u2014 / for commands';
 const PLACEHOLDER_BUSY = 'Redirect the agent (Enter to send)';
@@ -206,6 +235,9 @@ export function Composer({
 }: ComposerProps) {
   const uid = useId();
   const [text, setText] = useState('');
+  const [minHeight, setMinHeight] = useResizableWidth(INPUT_HEIGHT);
+  /** Resized by hand during this message: keep that height, do not grow with the text. */
+  const [resized, setResized] = useState(false);
   const textRef = useRef(text);
   useLayoutEffect(() => {
     textRef.current = text;
@@ -270,9 +302,15 @@ export function Composer({
   useLayoutEffect(() => {
     const el = input.current;
     if (!el) return;
+    const max = maxInputHeight();
+    const least = Math.max(minHeight, oneLineHeight(el));
+    if (resized) {
+      el.style.height = `${String(Math.min(least, max))}px`;
+      return;
+    }
     el.style.height = 'auto';
-    el.style.height = `${String(Math.min(el.scrollHeight, window.innerHeight * MAX_HEIGHT_RATIO))}px`;
-  }, [text]);
+    el.style.height = `${String(Math.min(Math.max(el.scrollHeight, least), max))}px`;
+  }, [text, minHeight, resized]);
 
   // Give the focus back once the turn is over, unless the user went elsewhere.
   useEffect(() => {
@@ -520,6 +558,7 @@ export function Composer({
     updateUploads([]);
     setNotice(null);
     setText('');
+    setResized(false);
   };
 
   const submitRef = useRef(submitLater);
@@ -636,6 +675,25 @@ export function Composer({
       }}
       onDrop={onDrop}
     >
+      <ResizeHandle
+        label="Resize the composer"
+        size={minHeight}
+        limits={INPUT_HEIGHT}
+        edge="top"
+        bounds={() => ({ min: oneLineHeight(input.current), max: maxInputHeight() })}
+        measure={() => {
+          const el = input.current;
+          return el ? parseFloat(el.style.height) || el.offsetHeight : minHeight;
+        }}
+        onChange={(height) => {
+          setMinHeight(height);
+          setResized(true);
+        }}
+        onReset={() => {
+          setMinHeight(0);
+          setResized(false);
+        }}
+      />
       {dragging ? (
         <div className="drop-overlay" aria-hidden="true">
           {uploadFile ? 'Drop files here' : 'Drop images here'}
@@ -793,6 +851,7 @@ export function Composer({
         aria-activedescendant={navOpen ? optionId(active) : undefined}
         onChange={(e) => {
           setText(e.target.value);
+          if (e.target.value === '') setResized(false);
           setCaret(e.target.selectionStart);
           setActiveIndex(0);
           history.edited();

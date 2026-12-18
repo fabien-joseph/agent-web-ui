@@ -433,7 +433,7 @@ export function Sidebar({
         {open ? (
           <ResizeHandle
             label="Resize the conversations sidebar"
-            width={width}
+            size={width}
             limits={SIDEBAR_WIDTH}
             edge="right"
             onChange={setWidth}

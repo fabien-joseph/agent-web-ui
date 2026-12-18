@@ -973,3 +973,47 @@ test('shows the account usage as a ring, with the details on click', async ({ pa
   await expect(pop).toBeHidden();
   await expect(ring).toBeFocused();
 });
+
+test('resizes the composer from its top edge, and remembers it', async ({ page }) => {
+  await page.setViewportSize({ width: 1200, height: 800 });
+  await openChat(page);
+  const input = page.getByLabel('Message');
+  const handle = page.getByRole('separator', { name: 'Resize the composer' });
+  const height = async () => (await input.boundingBox())?.height ?? 0;
+  const dragBy = async (dy: number) => {
+    const box = await handle.boundingBox();
+    if (!box) throw new Error('no handle');
+    const x = box.x + box.width / 2;
+    const y = box.y + box.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x, y + dy / 2);
+    await page.mouse.move(x, y + dy);
+    await page.mouse.up();
+  };
+
+  const oneLine = await height();
+  await dragBy(-200);
+  expect(await height()).toBeCloseTo(oneLine + 200, -1);
+  await page.reload();
+  await expect(page.getByTestId('status')).toHaveText('Ready');
+  expect(await height()).toBeCloseTo(oneLine + 200, -1);
+  const set = await height();
+
+  // Longer text grows it beyond that height, up to 70 % of the window.
+  await input.fill(Array.from({ length: 40 }, (_, i) => `line ${String(i)}`).join('\n'));
+  await expect.poll(height).toBeCloseTo(800 * 0.7, -1);
+
+  // Made smaller by hand: kept while writing, even below its text.
+  await dragBy(450);
+  const small = await height();
+  expect(small).toBeLessThan(set);
+  await input.press('End');
+  await input.pressSequentially('\nmore');
+  expect(await height()).toBe(small);
+
+  // Sent: the next message starts at the height set last.
+  await input.press('Enter');
+  await expect(input).toHaveValue('');
+  expect(await height()).toBe(small);
+});

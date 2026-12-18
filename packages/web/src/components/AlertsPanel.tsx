@@ -109,7 +109,7 @@ export function AlertsPanel({ items, open, onToggle, onAnswer, onShow }: AlertsP
         {open ? (
           <ResizeHandle
             label="Resize the permissions panel"
-            width={width}
+            size={width}
             limits={PANEL_WIDTH}
             edge="left"
             onChange={setWidth}

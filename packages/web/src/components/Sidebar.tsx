@@ -16,6 +16,7 @@ import {
 import { ResizeHandle } from './ResizeHandle.tsx';
 import { AccountUsage } from './AccountUsage.tsx';
 import { ThemeToggle } from './ThemeToggle.tsx';
+import { OmniLogo } from './OmniLogo.tsx';
 import { Tooltip } from './Tooltip.tsx';
 
 const SIDEBAR_STORAGE_KEY = 'agent-web-ui.sidebar';
@@ -112,6 +113,8 @@ export function Sidebar({
   account = null,
 }: SidebarProps) {
   const [open, setOpenState] = useState(readInitialOpen);
+  // The logo moves while an agent works, in any conversation.
+  const anyWorking = conversations.some((c) => c.state === 'working');
   const [width, setWidth] = useResizableWidth(SIDEBAR_WIDTH);
   const [now, setNow] = useState(() => Date.now());
   const [historyOpen, setHistoryOpenState] = useState(readHistoryOpen);
@@ -202,6 +205,10 @@ export function Sidebar({
         style={{ '--sidebar-width': `${String(width)}px` } as CSSProperties}
       >
         <div className="sidebar-inner">
+          <div className="sidebar-brand" data-testid="brand">
+            <OmniLogo size={26} animated={anyWorking} />
+            <span className="sidebar-brand-name">Omniscient</span>
+          </div>
           <div className="sidebar-top">
             <button
               type="button"

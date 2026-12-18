@@ -1194,3 +1194,23 @@ test.describe('questions', () => {
     await expect(page.getByTestId('permission-bubble')).toHaveCount(0);
   });
 });
+
+test('shows the logo: still in the sidebar until an agent works, moving on the empty screen', async ({
+  page,
+}) => {
+  await openChat(page);
+  const href = await page.locator('link[rel="icon"]').getAttribute('href');
+  expect(href).toMatch(/^data:image\/svg\+xml,/);
+  const brand = page.getByTestId('brand');
+  await expect(brand).toContainText('Omniscient');
+  await expect(brand.getByTestId('logo')).toHaveAttribute('data-animated', 'false');
+  await expect(page.locator('.empty-state').getByTestId('logo')).toHaveAttribute(
+    'data-animated',
+    'true',
+  );
+
+  await send(page, 'slow');
+  await expect(brand.getByTestId('logo')).toHaveAttribute('data-animated', 'true');
+  await page.getByRole('button', { name: 'Stop' }).click();
+  await expect(brand.getByTestId('logo')).toHaveAttribute('data-animated', 'false');
+});

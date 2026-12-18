@@ -11,7 +11,9 @@ import { Composer } from './components/Composer.tsx';
 import { GrantsIndicator } from './components/GrantsIndicator.tsx';
 import { FolderPicker } from './components/FolderPicker.tsx';
 import { NewConversationDialog } from './components/NewConversationDialog.tsx';
-import { ArrowDownIcon, FolderIcon, PenIcon, SpinnerIcon } from './components/icons.tsx';
+import { OmniLogo } from './components/OmniLogo.tsx';
+import { useFavicon } from './logo.ts';
+import { ArrowDownIcon, FolderIcon, PenIcon } from './components/icons.tsx';
 import { MessageList } from './components/MessageList.tsx';
 import { PermissionBubbles } from './components/PermissionBubbles.tsx';
 import { PlanPanel } from './components/PlanPanel.tsx';
@@ -119,6 +121,7 @@ export function App() {
     newConversation(path);
   };
   useAttention(state);
+  useFavicon();
   const onSend = (
     text: string,
     images: ImageAttachment[],
@@ -184,7 +187,7 @@ export function App() {
             {opening && connection === 'open' ? (
               <div className="empty-state opening-state" data-testid="conversation-starting">
                 <div className="empty-title opening-title">
-                  <SpinnerIcon size={18} />
+                  <OmniLogo size={22} animated />
                   <span className="shimmer">
                     {opening.kind === 'new'
                       ? 'Starting a new conversation…'
@@ -236,6 +239,7 @@ export function App() {
               </div>
             ) : state.items.length === 0 && session && connection === 'open' && !fatalError ? (
               <div className="empty-state">
+                <OmniLogo size={140} animated className="empty-logo" />
                 <div className="empty-title">What should we work on?</div>
                 <div className="empty-agent">
                   {agent ? `${agent.name} ${agent.version}` : 'Unknown agent'}

@@ -18,6 +18,7 @@ import { ChevronIcon, CrossIcon, FileIcon, TemplateIcon } from './icons.tsx';
 import { Markdown } from './Markdown.tsx';
 import { PermissionCard } from './PermissionCard.tsx';
 import { QuestionCard } from './QuestionCard.tsx';
+import { OmniLogo } from './OmniLogo.tsx';
 import { SubagentCard } from './SubagentCard.tsx';
 import { ToolCallCard } from './ToolCallCard.tsx';
 
@@ -369,16 +370,7 @@ export function MessageList({
       )}
       {showWorking ? (
         <div className="working" data-testid="working" role="status" aria-label={label}>
-          <svg
-            className="working-orb"
-            width="18"
-            height="18"
-            viewBox="0 0 18 18"
-            aria-hidden="true"
-          >
-            <circle className="working-ring" cx="9" cy="9" r="6.5" />
-            <circle className="working-dot" cx="9" cy="9" r="2" />
-          </svg>
+          <OmniLogo size={20} animated className="working-orb" />
           <span className="working-text" aria-hidden="true">
             {label}…
           </span>

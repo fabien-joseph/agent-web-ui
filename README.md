@@ -117,6 +117,7 @@ To update: `git pull && npm ci && npm run build`. To uninstall: `npm rm -g omnis
 ## Usage
 
 ```sh
+omniscient init                      # once: creates the knowledge base ~/omniscient-knowledge
 omniscient                           # in ~/omniscient-knowledge if it exists
 omniscient --here                    # in the current directory
 omniscient --cwd ~/dev/my-project    # in this directory
@@ -128,6 +129,9 @@ page opens. Stop the server with Ctrl+C.
 The agent works in the **knowledge base** `~/omniscient-knowledge` when that folder exists, whatever
 folder you start Omniscient from, so the base's `AGENTS.md` is loaded in every conversation;
 otherwise in the current directory. `OMNISCIENT_KNOWLEDGE` sets another folder for the base.
+`omniscient init [dir]` creates the base from the kit shipped with Omniscient, with a first git
+commit, and never touches a folder that already has files. To join a base your team already
+shares, clone it to `~/omniscient-knowledge` instead.
 With Copilot CLI, Omniscient also gives the agent access to the projects' root (`root` in the
 base's `locations.local.yaml`, else `locations.yaml`) and to the base (`--add-dir`), and names the
 base in `COPILOT_CUSTOM_INSTRUCTIONS_DIRS` for conversations opened elsewhere.

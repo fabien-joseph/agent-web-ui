@@ -7,7 +7,7 @@ kit; works with Copilot CLI alone.
 
 ## Use it
 
-1. Clone this repository to `~/omniscient-knowledge`, and the projects' repositories under `~/dev`
+1. Clone this repository to `~/omniscient-knowledge` (a new base is created with `omniscient init`), and the projects' repositories under `~/dev`
    (or the `root` of `locations.yaml`). If your clones live elsewhere, copy
    `locations.local.example.yaml` to `locations.local.yaml` and set your paths: it is not committed.
 2. Start Copilot CLI in this folder, with access to the projects:

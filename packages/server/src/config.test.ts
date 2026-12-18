@@ -92,6 +92,24 @@ describe('parseCli', () => {
     expect(parseCli(['-v'], {})).toEqual({ action: 'version' });
   });
 
+  it('reads init, with the knowledge base folder as default', () => {
+    expect(parseCli(['init'], { HOME: emptyHome })).toEqual({
+      action: 'init',
+      dir: path.join(emptyHome, 'omniscient-knowledge'),
+    });
+    expect(parseCli(['init'], { HOME: emptyHome, OMNISCIENT_KNOWLEDGE: '~/kb' })).toEqual({
+      action: 'init',
+      dir: path.join(emptyHome, 'kb'),
+    });
+    expect(parseCli(['init', '~/other'], { HOME: emptyHome })).toEqual({
+      action: 'init',
+      dir: path.join(emptyHome, 'other'),
+    });
+    expect(parseCli(['init', '--help'], {})).toEqual({ action: 'help' });
+    expect(() => parseCli(['init', 'a', 'b'], {})).toThrow('at most one folder');
+    expect(() => parseCli(['init', '--port', '1'], {})).toThrow(CliError);
+  });
+
   it('rejects mistakes with a CliError', () => {
     expect(() => parseCli(['--nope'], {})).toThrow(CliError);
     expect(() => parseCli(['copilot'], {})).toThrow('Put the agent command after --');

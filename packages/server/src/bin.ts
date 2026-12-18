@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { createApp } from './app.js';
 import { CliError, homeDirectory, parseCli, USAGE, type Cli, type Config } from './config.js';
 import { knowledgeAccess } from './knowledge/agent-access.js';
+import { initKnowledgeBase, InitError } from './knowledge/init.js';
 import { migrateOldFolders } from './legacy.js';
 
 let cli: Cli;
@@ -18,6 +19,20 @@ try {
 
 if (cli.action === 'help') {
   console.log(USAGE);
+  process.exit(0);
+}
+if (cli.action === 'init') {
+  try {
+    for (const line of initKnowledgeBase(cli.dir, { home: homeDirectory(process.env) })) {
+      console.log(line);
+    }
+  } catch (error) {
+    if (error instanceof InitError) {
+      console.error(`omniscient init: ${error.message}`);
+      process.exit(1);
+    }
+    throw error;
+  }
   process.exit(0);
 }
 if (cli.action === 'version') {
@@ -77,7 +92,7 @@ function cwdNote(config: Config): string {
     case 'knowledge':
       return ' (the knowledge base; --here for the current folder, --cwd <dir> for another)';
     case 'current':
-      return ` (no knowledge base in ${config.knowledgeDir}: current folder)`;
+      return ` (no knowledge base in ${config.knowledgeDir}: current folder; create one with \`omniscient init\`)`;
     default:
       return '';
   }

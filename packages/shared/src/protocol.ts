@@ -19,6 +19,7 @@ import type {
   SessionSetting,
   StopReason,
 } from './domain.js';
+import type { ConversationTemplate, TemplateDraft } from './templates.js';
 
 export const PROTOCOL_VERSION = 1;
 
@@ -63,6 +64,18 @@ export type ClientMessage =
    * server's).
    */
   | { type: 'new_conversation'; cwd?: string }
+  /**
+   * Starts a new conversation from a template and shows it: in the template's
+   * folder, named from its title, its pre-prompt sent in front of the first
+   * message. `values`: one for each of its variables (`templateVariables`).
+   */
+  | { type: 'new_from_template'; templateId: string; values: Record<string, string> }
+  /** Asks for the saved templates (answer: `templates`). */
+  | { type: 'list_templates' }
+  /** Creates a template (no `id`) or changes one; answered with `templates`. */
+  | { type: 'save_template'; template: TemplateDraft }
+  /** Deletes a template; answered with `templates`. */
+  | { type: 'delete_template'; templateId: string }
   /**
    * Renames a conversation; an empty title goes back to the automatic one
    * (the start of the first message).
@@ -154,6 +167,11 @@ export type ServerMessage =
   | { type: 'account_usage'; usage: AccountUsage }
   /** Every conversation, most recent activity first; sent on connection and on every change. */
   | { type: 'conversations'; items: ConversationSummary[] }
+  /**
+   * The saved templates. `error`: why they could not be read or saved (the
+   * file is left as it is); `saved`: the id of the template just saved.
+   */
+  | { type: 'templates'; items: ConversationTemplate[]; error?: string; saved?: string }
   /**
    * The conversation shown is no longer shown here: opened in another tab,
    * closed elsewhere, or its agent exited. Open or start another one.

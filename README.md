@@ -41,6 +41,11 @@ but it works on any Linux or macOS machine.
   that says what runs now; open it for the details. A permission request always stays in view
 - Several conversations at once, in a sidebar, each in its own working directory; a background
   conversation that finishes or needs a permission notifies you
+- Conversation templates (the + button next to "New conversation"): a name, a pre-prompt sent in
+  front of the first message, a default folder and a title. `{{name}}` in the pre-prompt or title is
+  asked when a conversation starts (e.g. `Bug fix — {{issue}}`); `{{notes}}` is the path of a
+  file kept for that conversation, where the pre-prompt can ask the agent to keep its notes so a
+  long or resumed conversation loses nothing. The pre-prompt shows folded above the first message
 - Conversations survive a page reload (a turn keeps running and a permission request keeps waiting
   meanwhile); with Copilot CLI, past sessions (including those started in its terminal UI) can be
   resumed from the History
@@ -201,6 +206,12 @@ Environment variables (command-line options take precedence):
 Attached files are kept while their conversation lasts, in
 `$XDG_CACHE_HOME/agent-web-ui/uploads` (default `~/.cache/agent-web-ui/uploads`), outside your
 projects.
+
+Templates are saved in `$XDG_CONFIG_HOME/agent-web-ui/templates.json` (default
+`~/.config/agent-web-ui/templates.json`), which can also be edited by hand. The notes files of
+conversations started from a template are in `$XDG_DATA_HOME/agent-web-ui/notes/<template>/`
+(default `~/.local/share/agent-web-ui/notes/`), named after the conversation's title; with Copilot
+CLI, the agent asks once for permission to write there (outside the conversation's folder).
 
 With `npm start`, options go after an extra `--`: `npm start -- --cwd ~/dev -- node path/to/agent.js`.
 

@@ -12,6 +12,7 @@ import {
   type ServerMessage,
   type SessionSetting,
 } from '@agent-web-ui/shared';
+import { splitTemplatePrompt, withTemplatePrompt } from '@agent-web-ui/shared';
 import { resolveFileInside } from './files.js';
 import { attachmentOf, type UploadStore } from './uploads.js';
 import { offeredCommands, refusedCommand } from './slash-commands.js';
@@ -68,12 +69,29 @@ function agentOf(event: AgentEvent): string | undefined {
   }
 }
 
+/** What the user wrote: a template's pre-prompt in front of a first message left out. */
+function messageText(text: string): string {
+  const split = splitTemplatePrompt(text);
+  if (split) return split.text;
+  // Cut short (an agent's title for a session): nothing the user wrote is left.
+  return text.startsWith(TEMPLATE_TAG) ? '' : text;
+}
+
+const TEMPLATE_TAG = '<conversation_template name="';
+
+/** The template a first message was written from, if any. */
+function templateOf(text: string): string | undefined {
+  if (!text.startsWith(TEMPLATE_TAG)) return undefined;
+  const end = text.indexOf('"', TEMPLATE_TAG.length);
+  return end < 0 ? undefined : text.slice(TEMPLATE_TAG.length, end);
+}
+
 function titleOf(
   text: string,
   images: number,
   attachments: readonly FileAttachment[] = [],
 ): string {
-  const line = text.replace(/\s+/g, ' ').trim();
+  const line = messageText(text).replace(/\s+/g, ' ').trim();
   if (line === '' && images === 0 && attachments[0]) return attachments[0].name;
   if (line === '') return images > 1 ? `${String(images)} images` : 'Image';
   return line.length > TITLE_LENGTH ? `${line.slice(0, TITLE_LENGTH - 1)}…` : line;
@@ -140,6 +158,10 @@ export class Conversation {
   private inUserMessage = false;
   /** The title the agent gave a resumed session. */
   private agentTitle: string | null = null;
+  /** The template it was started from (else found in a resumed first message). */
+  private templateName: string | null = null;
+  /** The template's pre-prompt, until it goes with the first message. */
+  private templatePrompt: string | null = null;
   private readonly pendingPermissions = new Map<string, (decision: PermissionDecision) => void>();
   /** The requests behind `pendingPermissions`, to know what an answer grants. */
   private readonly permissionRequests = new Map<string, PermissionRequest>();
@@ -252,11 +274,29 @@ export class Conversation {
     this.emit({ type: 'user_prompt', text, ...(image ? { images: [image] } : {}) });
   }
 
+  /**
+   * Started from a template: its pre-prompt goes in front of the first
+   * message (one that is not a slash command), and it is named after it.
+   * Call before `start`; the title reaches the agent's session with `rename`.
+   */
+  useTemplate(name: string, prompt: string): void {
+    this.templateName = name;
+    this.templatePrompt = prompt;
+  }
+
+  private get template(): string | undefined {
+    if (this.templateName !== null) return this.templateName;
+    const first = this.history.find((m) => m.type === 'user_prompt');
+    return first ? templateOf(first.text) : undefined;
+  }
+
   get summary(): ConversationSummary {
+    const template = this.template;
     return {
       id: this.id,
       title: this.title,
       cwd: this.ready?.cwd ?? '',
+      ...(template !== undefined ? { template } : {}),
       createdAt: this.createdAt,
       lastActivity: this.lastActivity,
       state: !this.turnRunning
@@ -633,6 +673,10 @@ export class Conversation {
     }
     this.lastPrompt = number;
     this.turnActive = true;
+    if (this.templatePrompt !== null && this.templateName !== null && !text.startsWith('/')) {
+      text = withTemplatePrompt(this.templateName, this.templatePrompt, text);
+      this.templatePrompt = null;
+    }
     this.emit({
       type: 'user_prompt',
       text,

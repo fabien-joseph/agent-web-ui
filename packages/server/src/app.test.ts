@@ -1208,3 +1208,153 @@ describe('server (with the mock agent)', () => {
     expect(headers['referrer-policy']).toBe('no-referrer');
   });
 });
+
+describe('conversation templates', () => {
+  const templateOptions = () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'agent-web-ui-templates-'));
+    return {
+      templatesFile: path.join(dir, 'config', 'templates.json'),
+      notesDir: path.join(dir, 'notes'),
+    };
+  };
+
+  it('saves templates and starts a conversation from one', async () => {
+    const options = templateOptions();
+    const { port } = await startApp([MOCK_AGENT], options);
+    const client = connect(port);
+    const first = await client.next('session_ready');
+
+    client.send({ type: 'list_templates' });
+    await expect(client.next('templates')).resolves.toEqual({ type: 'templates', items: [] });
+
+    const folder = realpathSync(mkdtempSync(path.join(tmpdir(), 'agent-web-ui-tpl-cwd-')));
+    client.send({
+      type: 'save_template',
+      template: {
+        name: ' Bug fix ',
+        title: 'Bug fix — {{issue}}',
+        cwd: folder,
+        prompt: 'Issue {{issue}} ({{env}}). Notes: {{notes}}',
+      },
+    });
+    const saved = await client.next('templates');
+    expect(saved.error).toBeUndefined();
+    expect(saved.items).toEqual([
+      {
+        id: saved.saved,
+        name: 'Bug fix',
+        title: 'Bug fix — {{issue}}',
+        cwd: folder,
+        prompt: 'Issue {{issue}} ({{env}}). Notes: {{notes}}',
+      },
+    ]);
+    const id = saved.items[0]?.id ?? '';
+
+    // Every variable is needed.
+    client.send({ type: 'new_from_template', templateId: id, values: { issue: 'BUG-42' } });
+    await expect(client.next('request_error')).resolves.toMatchObject({
+      message: 'Fill in env',
+    });
+
+    client.send({
+      type: 'new_from_template',
+      templateId: id,
+      values: { issue: ' BUG-42 ', env: 'prod' },
+    });
+    const ready = await client.next('session_ready');
+    expect(ready.conversationId).not.toBe(first.conversationId);
+    expect(ready.cwd).toBe(folder);
+    const list = await client.nextList((items) =>
+      items.some((c) => c.id === ready.conversationId && c.title !== null),
+    );
+    expect(list.find((c) => c.id === ready.conversationId)).toMatchObject({
+      title: 'Bug fix — BUG-42',
+      template: 'Bug fix',
+    });
+    // The empty conversation left behind is not kept.
+    expect(list.some((c) => c.id === first.conversationId)).toBe(false);
+
+    // Its notes file exists, named after the title.
+    const notes = path.join(options.notesDir, 'bug-fix', 'bug-fix-bug-42.md');
+    expect(readdirSync(path.dirname(notes))).toEqual(['bug-fix-bug-42.md']);
+
+    // The pre-prompt goes in front of the first message only.
+    client.send({ type: 'prompt', text: 'look at it' });
+    const echo = await client.next('user_prompt');
+    expect(echo.text).toBe(
+      `<conversation_template name="Bug fix">\nIssue BUG-42 (prod). Notes: ${notes}\n</conversation_template>\n\nlook at it`,
+    );
+    await client.next('turn_end');
+    client.send({ type: 'prompt', text: 'and then' });
+    await expect(client.next('user_prompt')).resolves.toMatchObject({ text: 'and then' });
+    await client.next('turn_end');
+
+    // A second conversation for the same issue gets its own notes file.
+    client.send({
+      type: 'new_from_template',
+      templateId: id,
+      values: { issue: 'BUG-42', env: 'prod' },
+    });
+    await client.next('session_ready');
+    expect(readdirSync(path.dirname(notes)).sort()).toEqual([
+      'bug-fix-bug-42-2.md',
+      'bug-fix-bug-42.md',
+    ]);
+    client.ws.close();
+  });
+
+  it('finds the template of a resumed conversation in its first message', async () => {
+    const options = templateOptions();
+    const { port } = await startApp([MOCK_AGENT], options);
+    const client = connect(port);
+    await client.next('session_ready');
+    client.send({ type: 'save_template', template: { name: 'Review', prompt: 'Review it.' } });
+    const { saved } = await client.next('templates');
+    client.send({ type: 'new_from_template', templateId: saved, values: {} });
+    const started = await client.next('session_ready');
+    client.send({ type: 'prompt', text: 'the diff' });
+    await client.next('turn_end');
+
+    client.send({ type: 'close_conversation', conversationId: started.conversationId });
+    await client.next('session_ready');
+    client.send({ type: 'resume_session', sessionId: started.sessionId });
+    const resumed = await client.next('session_ready');
+    const list = await client.nextList((items) =>
+      items.some((c) => c.id === resumed.conversationId && c.template !== undefined),
+    );
+    expect(list.find((c) => c.id === resumed.conversationId)).toMatchObject({
+      template: 'Review',
+    });
+    client.ws.close();
+  });
+
+  it('changes and deletes templates, and never overwrites a broken file', async () => {
+    const options = templateOptions();
+    const { port } = await startApp([MOCK_AGENT], options);
+    const client = connect(port);
+    await client.next('session_ready');
+
+    client.send({ type: 'save_template', template: { name: 'A', prompt: 'a' } });
+    const { saved } = await client.next('templates');
+    client.send({
+      type: 'save_template',
+      template: { id: saved, name: 'B', prompt: 'b', cwd: '/no/such/folder' },
+    });
+    await expect(client.next('templates')).resolves.toMatchObject({
+      error: expect.stringContaining('No such directory') as string,
+      items: [{ name: 'A' }],
+    });
+    client.send({ type: 'save_template', template: { id: saved, name: 'B', prompt: 'b' } });
+    await expect(client.next('templates')).resolves.toMatchObject({ items: [{ name: 'B' }] });
+    client.send({ type: 'delete_template', templateId: saved ?? '' });
+    await expect(client.next('templates')).resolves.toMatchObject({ items: [] });
+
+    writeFileSync(options.templatesFile, '{ broken');
+    client.send({ type: 'save_template', template: { name: 'C', prompt: 'c' } });
+    await expect(client.next('templates')).resolves.toMatchObject({
+      items: [],
+      error: expect.stringContaining('is not valid JSON') as string,
+    });
+    client.ws.close();
+  });
+});

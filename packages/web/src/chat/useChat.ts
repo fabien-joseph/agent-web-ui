@@ -4,6 +4,7 @@ import type {
   FileAttachment,
   ImageAttachment,
   ServerMessage,
+  TemplateDraft,
 } from '@agent-web-ui/shared';
 import { useCallback, useEffect, useReducer, useRef } from 'react';
 import { addRecentFolder } from './recentFolders.ts';
@@ -29,6 +30,10 @@ export interface UseChat {
   setSetting: (settingId: string, value: string) => void;
   newConversation: (cwd?: string) => void;
   listDirectories: (path: string, hidden: boolean) => void;
+  newFromTemplate: (templateId: string, values: Record<string, string>) => void;
+  listTemplates: () => void;
+  saveTemplate: (template: TemplateDraft) => void;
+  deleteTemplate: (templateId: string) => void;
   openConversation: (conversationId: string) => void;
   closeConversation: (conversationId: string) => void;
   renameConversation: (conversationId: string, title: string) => void;
@@ -176,6 +181,29 @@ export function useChat(): UseChat {
     },
     [send],
   );
+  const newFromTemplate = useCallback(
+    (templateId: string, values: Record<string, string>) => {
+      if (send({ type: 'new_from_template', templateId, values })) {
+        dispatch({ type: 'opening', opening: { kind: 'new', cwd: null } });
+      }
+    },
+    [send],
+  );
+  const listTemplates = useCallback(() => {
+    send({ type: 'list_templates' });
+  }, [send]);
+  const saveTemplate = useCallback(
+    (template: TemplateDraft) => {
+      send({ type: 'save_template', template });
+    },
+    [send],
+  );
+  const deleteTemplate = useCallback(
+    (templateId: string) => {
+      send({ type: 'delete_template', templateId });
+    },
+    [send],
+  );
   const listDirectories = useCallback(
     (path: string, hidden: boolean) => {
       send(
@@ -243,6 +271,10 @@ export function useChat(): UseChat {
     setSetting,
     newConversation,
     listDirectories,
+    newFromTemplate,
+    listTemplates,
+    saveTemplate,
+    deleteTemplate,
     openConversation,
     closeConversation,
     renameConversation,

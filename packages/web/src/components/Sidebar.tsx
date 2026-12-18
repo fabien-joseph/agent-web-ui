@@ -8,7 +8,7 @@ import {
   ChevronIcon,
   CloseIcon,
   DownloadIcon,
-  FolderIcon,
+  PlusIcon,
   PenIcon,
   PencilIcon,
   SidebarIcon,
@@ -77,7 +77,8 @@ interface SidebarProps {
   currentId: string | null;
   disabled?: boolean;
   onNew: () => void;
-  onNewInFolder: () => void;
+  /** Opens the other ways to start one: in a folder, from a template. */
+  onNewMore: () => void;
   onOpen: (id: string) => void;
   onClose: (id: string) => void;
   /** An empty title goes back to the automatic one. */
@@ -99,7 +100,7 @@ export function Sidebar({
   currentId,
   disabled = false,
   onNew,
-  onNewInFolder,
+  onNewMore,
   onOpen,
   onClose,
   onRename,
@@ -215,19 +216,20 @@ export function Sidebar({
               <PenIcon size={14} />
               <span>New conversation</span>
             </button>
-            <Tooltip content="New conversation in a folder…">
+            <Tooltip content="Start in a folder or from a template…">
               <button
                 type="button"
                 className="icon-btn"
-                aria-label="New conversation in a folder…"
-                data-testid="new-in-folder"
+                aria-label="Start in a folder or from a template…"
+                aria-haspopup="dialog"
+                data-testid="new-more"
                 disabled={disabled}
                 onClick={() => {
-                  onNewInFolder();
+                  onNewMore();
                   closeIfOverlay();
                 }}
               >
-                <FolderIcon size={16} />
+                <PlusIcon size={16} />
               </button>
             </Tooltip>
             <Tooltip content="Hide sidebar">
@@ -264,6 +266,14 @@ export function Sidebar({
                             }}
                           />
                           <span className="conv-time">
+                            {conversation.template !== undefined ? (
+                              <>
+                                <span className="conv-template" data-testid="conversation-template">
+                                  {conversation.template}
+                                </span>
+                                {' · '}
+                              </>
+                            ) : null}
                             <Tooltip content={conversation.cwd}>
                               <span className="conv-folder" data-testid="conversation-folder">
                                 {folderName(conversation.cwd)}
@@ -321,6 +331,14 @@ export function Sidebar({
                             }}
                           />
                           <span className="conv-time">
+                            {conversation.template !== undefined ? (
+                              <>
+                                <span className="conv-template" data-testid="conversation-template">
+                                  {conversation.template}
+                                </span>
+                                {' · '}
+                              </>
+                            ) : null}
                             <Tooltip content={conversation.cwd}>
                               <span className="conv-folder" data-testid="conversation-folder">
                                 {folderName(conversation.cwd)}

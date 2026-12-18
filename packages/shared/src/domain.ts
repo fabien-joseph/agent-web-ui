@@ -164,6 +164,8 @@ export interface ConversationSummary {
   title: string | null;
   /** Working directory of the conversation. */
   cwd: string;
+  /** Name of the template it was started from, if any. */
+  template?: string;
   /** Epoch milliseconds. */
   createdAt: number;
   lastActivity: number;

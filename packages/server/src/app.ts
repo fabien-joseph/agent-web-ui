@@ -2,12 +2,19 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import {
   CONVERSATION_PARAM,
+  MAX_TITLE_LENGTH,
+  NOTES_VARIABLE,
   PROTOCOL_VERSION,
   WS_PATH,
+  fillTemplate,
+  templateTitle,
+  templateVariables,
+  usesNotes,
   type AccountUsage,
   type ClientMessage,
   type PastSession,
   type ServerMessage,
+  type TemplateDraft,
 } from '@agent-web-ui/shared';
 import { WebSocketServer, type WebSocket } from 'ws';
 import type { AgentProcess, AgentSession, SessionHandlers } from './acp/index.js';
@@ -26,6 +33,12 @@ import { expandPath, listDirectories, resolveDirectory } from './directories.js'
 import { listFiles, searchFiles } from './files.js';
 import { createStaticHandler } from './static-files.js';
 import { UploadStore } from './uploads.js';
+import {
+  TemplateStore,
+  createNotesFile,
+  defaultNotesDir,
+  defaultTemplatesFile,
+} from './templates.js';
 import { MAX_CLIENT_MESSAGE_BYTES, parseClientMessage } from './ws/client-message.js';
 import { isAllowedHost, isAllowedOrigin } from './ws/request-guard.js';
 
@@ -64,6 +77,10 @@ export interface AppOptions {
   maxConversations?: number;
   /** Folder under which this server keeps uploaded files (default: the user's cache). */
   uploadsParent?: string;
+  /** The conversation templates' file (default: `~/.config/agent-web-ui/templates.json`). */
+  templatesFile?: string;
+  /** Where conversations started from a template keep their notes (default: the user's data). */
+  notesDir?: string;
   /** Idle time before a conversation no tab shows sleeps (default 10 min). */
   sleepAfterMs?: number;
   /** How often to look for conversations to put to sleep (default 1 min). */
@@ -93,6 +110,8 @@ export function createApp(config: Config, options: AppOptions = {}): App {
   });
   const serveStatic = createStaticHandler(config.webRoot);
   const uploads = UploadStore.create(options.uploadsParent);
+  const templates = new TemplateStore(options.templatesFile ?? defaultTemplatesFile());
+  const notesDir = options.notesDir ?? defaultNotesDir();
   const server = createServer();
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_CLIENT_MESSAGE_BYTES });
 
@@ -206,11 +225,16 @@ export function createApp(config: Config, options: AppOptions = {}): App {
   }
 
   /** Starts a conversation in its own agent process. */
-  async function startConversation(cwd: string, past?: PastSession): Promise<Conversation> {
+  async function startConversation(
+    cwd: string,
+    past?: PastSession,
+    template?: { name: string; prompt: string; title: string },
+  ): Promise<Conversation> {
     const reload = (handlers: SessionHandlers, sessionId: string, at: string) =>
       inNewAgent(conversation, (agent) => agent.loadSession(sessionId, at, handlers));
     const conversation: Conversation = new Conversation(decorateSettings, uploads, reload);
     if (past) conversation.prepareResume(past);
+    if (template) conversation.useTemplate(template.name, template.prompt);
     const { agent, session } = await inNewAgent(conversation, (started) =>
       past
         ? started.loadSession(past.sessionId, cwd, conversation.handlers)
@@ -228,6 +252,7 @@ export function createApp(config: Config, options: AppOptions = {}): App {
       },
       agent,
     );
+    if (template) conversation.rename(template.title);
     evictDetachedConversations();
     conversations.set(conversation.id, conversation);
     return conversation;
@@ -436,6 +461,89 @@ export function createApp(config: Config, options: AppOptions = {}): App {
       await openEmpty(cwd);
     };
 
+    /** Sends the templates to this tab, with what went wrong, if anything. */
+    const sendTemplates = async (extra: { error?: string; saved?: string } = {}) => {
+      try {
+        send({ type: 'templates', items: await templates.list(), ...extra });
+      } catch (error) {
+        send({ type: 'templates', items: [], error: errorText(error) });
+      }
+    };
+
+    const saveTemplate = async (draft: TemplateDraft) => {
+      try {
+        // Checked now rather than when a conversation starts from it.
+        if (draft.cwd?.trim()) await resolveDirectory(draft.cwd.trim(), config.cwd);
+        const saved = await templates.save(draft);
+        await sendTemplates({ saved: saved.id });
+      } catch (error) {
+        await sendTemplates({ error: errorText(error) });
+      }
+    };
+
+    const deleteTemplate = async (id: string) => {
+      try {
+        await templates.delete(id);
+        await sendTemplates();
+      } catch (error) {
+        await sendTemplates({ error: errorText(error) });
+      }
+    };
+
+    /**
+     * Starts a conversation from a template: in its folder, named from its
+     * title, with its notes file when its pre-prompt asks for one.
+     */
+    const newFromTemplate = async (id: string, given: Record<string, string>) => {
+      const refuse = (message: string) => {
+        send({ type: 'request_error', message });
+      };
+      let started: { cwd: string; name: string; prompt: string; title: string };
+      try {
+        const template = await templates.get(id);
+        if (!template) {
+          refuse('This template no longer exists');
+          return;
+        }
+        const values: Record<string, string> = {};
+        for (const name of templateVariables(template)) {
+          values[name] = (Object.hasOwn(given, name) ? (given[name] ?? '') : '')
+            .replace(/\s+/g, ' ')
+            .trim();
+        }
+        const missing = Object.keys(values).filter((name) => values[name] === '');
+        if (missing.length > 0) {
+          refuse(`Fill in ${missing.join(', ')}`);
+          return;
+        }
+        const cwd = template.cwd ? await resolveDirectory(template.cwd, config.cwd) : config.cwd;
+        const title = templateTitle(template, values).slice(0, MAX_TITLE_LENGTH);
+        if (usesNotes(template)) {
+          values[NOTES_VARIABLE] = await createNotesFile(notesDir, template.name, title);
+        }
+        started = {
+          cwd,
+          name: template.name,
+          prompt: fillTemplate(template.prompt, values),
+          title,
+        };
+      } catch (error) {
+        refuse(`Cannot start from the template: ${errorText(error)}`);
+        return;
+      }
+      // Leaving an empty conversation: it is not kept (as for a new one).
+      const left = conversation?.isEmpty === true ? conversation : null;
+      await show(
+        async () => {
+          const next = await startConversation(started.cwd, undefined, started);
+          register(next);
+          return next;
+        },
+        (message) => ({ type: 'request_error', message: `Cannot start the agent: ${message}` }),
+      );
+      if (left && left !== conversation && !left.attached) endConversation(left);
+    };
+
     /** Past sessions not open in a conversation. */
     const pastSessions = async (): Promise<PastSession[]> => {
       const all = await agents.withAgent((agent) => agent.listSessions());
@@ -588,6 +696,14 @@ export function createApp(config: Config, options: AppOptions = {}): App {
         void sendDirectories(message.path, message.hidden === true);
       } else if (message.type === 'new_conversation') {
         void newConversation(message.cwd);
+      } else if (message.type === 'new_from_template') {
+        void newFromTemplate(message.templateId, message.values);
+      } else if (message.type === 'list_templates') {
+        void sendTemplates();
+      } else if (message.type === 'save_template') {
+        void saveTemplate(message.template);
+      } else if (message.type === 'delete_template') {
+        void deleteTemplate(message.templateId);
       } else if (message.type === 'open_conversation') {
         const target = conversations.get(message.conversationId);
         if (!target) {
@@ -686,4 +802,8 @@ function looksLikePrompt(raw: string): boolean {
   } catch {
     return false;
   }
+}
+
+function errorText(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
 }

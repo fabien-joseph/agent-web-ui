@@ -211,3 +211,14 @@ export const PanelRightIcon = (p: IconProps) => (
     <path d="M15 4v16" />
   </Svg>
 );
+export const TemplateIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <rect x="4" y="3" width="16" height="18" rx="2" />
+    <path d="M8 8h8M8 12h8M8 16h5" />
+  </Svg>
+);
+export const PlusIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M12 5v14M5 12h14" />
+  </Svg>
+);

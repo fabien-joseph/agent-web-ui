@@ -572,7 +572,8 @@ test.describe('folder picker', () => {
 
   test('opens from the sidebar and reports a missing folder', async ({ page }) => {
     await openChat(page);
-    await page.getByTestId('new-in-folder').click();
+    await page.getByTestId('new-more').click();
+    await page.getByTestId('new-choice-folder').click();
     const input = page.getByTestId('folder-input');
     await input.fill(`${packages}/missing-folder/x`);
     await expect(page.getByTestId('folder-error')).toContainText('No such directory');
@@ -1016,4 +1017,95 @@ test('resizes the composer from its top edge, and remembers it', async ({ page }
   await input.press('Enter');
   await expect(input).toHaveValue('');
   expect(await height()).toBe(small);
+});
+
+test.describe('templates', () => {
+  const web = path.resolve('packages/web');
+
+  test('creates a template, starts a conversation from it, and folds its pre-prompt', async ({
+    page,
+  }) => {
+    await openChat(page);
+    await page.getByTestId('new-more').click();
+    const dialog = page.getByTestId('new-dialog');
+    await dialog.getByTestId('new-choice-create').click();
+    await dialog.getByTestId('template-name').fill('Bug fix');
+    await dialog.getByTestId('template-title').fill('Bug fix — {{issue}}');
+    await dialog.getByTestId('template-folder').fill(web);
+    await dialog
+      .getByTestId('template-prompt')
+      .fill('You help with issue {{issue}}.\nKeep notes in {{notes}}.');
+    await expect(dialog.getByTestId('template-variables')).toHaveText('Asked at the start: issue');
+    await dialog.getByTestId('template-save').click();
+
+    // Saved: back to the list.
+    const item = dialog.getByTestId('template-item');
+    await expect(item).toHaveCount(1);
+    await expect(item).toContainText('Bug fix');
+    await expect(item).toContainText(web);
+    await item.getByTestId('template-open').click();
+    await dialog.getByTestId('template-value').fill('BUG-42');
+    await expect(dialog.getByTestId('template-title-preview')).toHaveText('Bug fix — BUG-42');
+    await dialog.getByTestId('template-value').press('Enter');
+
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByTestId('status')).toHaveText('Ready');
+    const current = page.locator('.conv-row[data-current="true"]');
+    await expect(current).toContainText('Bug fix — BUG-42');
+    await expect(current.getByTestId('conversation-template')).toHaveText('Bug fix');
+    await expect(page.getByTestId('change-folder')).toContainText(web);
+
+    await send(page, 'first look');
+    await expect(page.getByTestId('user-message')).toHaveText('first look');
+    const note = page.getByTestId('template-prompt');
+    await expect(note).toHaveCount(1);
+    await expect(note.getByRole('button')).toHaveText('Template: Bug fix');
+    await note.getByRole('button').click();
+    await expect(note).toContainText('You help with issue BUG-42.');
+    await expect(note).toContainText(
+      /Keep notes in \/.+\/agent-web-ui\/notes\/bug-fix\/bug-fix-bug-42\.md\./,
+    );
+    // The agent got the pre-prompt.
+    await expect(page.getByTestId('agent-message')).toContainText('BUG-42');
+    await expect(page.getByTestId('status')).toHaveText('Ready');
+
+    // Only in front of the first message.
+    await send(page, 'second look');
+    await expect(page.getByTestId('user-message')).toHaveCount(2);
+    await expect(page.getByTestId('template-prompt')).toHaveCount(1);
+  });
+
+  test('duplicates and deletes templates, and leads to the folder picker', async ({ page }) => {
+    await openChat(page);
+    await page.getByTestId('new-more').click();
+    const dialog = page.getByTestId('new-dialog');
+    await dialog.getByTestId('new-choice-create').click();
+    await dialog.getByTestId('template-name').fill('Review');
+    await dialog.getByTestId('template-prompt').fill('Review the changes.');
+    await dialog.getByTestId('template-save').click();
+    await expect(dialog.getByTestId('template-item')).toHaveCount(1);
+
+    await dialog.getByRole('button', { name: 'Duplicate Review' }).click();
+    await expect(dialog.getByTestId('template-name')).toHaveValue('Review (copy)');
+    await dialog.getByTestId('template-save').click();
+    await expect(dialog.getByTestId('template-item')).toHaveCount(2);
+
+    await dialog.getByRole('button', { name: 'Delete Review (copy)' }).click();
+    await dialog.getByTestId('template-delete-confirm').click();
+    await expect(dialog.getByTestId('template-item')).toHaveCount(1);
+    await expect(dialog.getByTestId('template-item')).toHaveText(/^Review/);
+
+    // A template with no variable starts at once, in the server's folder.
+    await dialog.getByTestId('template-open').click();
+    await dialog.getByTestId('template-start-button').click();
+    await expect(dialog).toHaveCount(0);
+    await expect(
+      page.locator('.conv-row[data-current="true"]').getByTestId('conversation-template'),
+    ).toHaveText('Review');
+
+    await page.getByTestId('new-more').click();
+    await page.getByTestId('new-choice-folder').click();
+    await expect(page.getByTestId('new-dialog')).toHaveCount(0);
+    await expect(page.getByTestId('folder-picker')).toBeVisible();
+  });
 });

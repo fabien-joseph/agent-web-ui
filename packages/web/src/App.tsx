@@ -10,6 +10,7 @@ import { AlertsPanel, PanelToggle } from './components/AlertsPanel.tsx';
 import { Composer } from './components/Composer.tsx';
 import { GrantsIndicator } from './components/GrantsIndicator.tsx';
 import { FolderPicker } from './components/FolderPicker.tsx';
+import { NewConversationDialog } from './components/NewConversationDialog.tsx';
 import { ArrowDownIcon, FolderIcon, PenIcon, SpinnerIcon } from './components/icons.tsx';
 import { MessageList } from './components/MessageList.tsx';
 import { PermissionBubbles } from './components/PermissionBubbles.tsx';
@@ -30,6 +31,10 @@ export function App() {
     setSetting,
     newConversation,
     listDirectories,
+    newFromTemplate,
+    listTemplates,
+    saveTemplate,
+    deleteTemplate,
     openConversation,
     closeConversation,
     renameConversation,
@@ -87,19 +92,26 @@ export function App() {
           : 'ready'
         : 'wait';
   const agent = session?.agent;
-  const [picker, setPicker] = useState(false);
+  /** The "start a conversation" dialog, or the folder picker it leads to. */
+  const [dialog, setDialog] = useState<'new' | 'folder' | null>(null);
   // The dialog ends when a conversation is shown (the server always answers
   // a start with one), or stays open with the error.
   const [readyWhenOpened, setReadyWhenOpened] = useState(0);
-  const pickerOpen = picker && state.readyCount === readyWhenOpened;
-  if (picker && !pickerOpen) setPicker(false);
+  const shownDialog = state.readyCount === readyWhenOpened ? dialog : null;
+  if (dialog !== null && shownDialog === null) setDialog(null);
   const cwd = session?.cwd;
   const newHere = useCallback(() => {
     newConversation(cwd);
   }, [newConversation, cwd]);
-  const openPicker = () => {
+  const openDialog = (which: 'new' | 'folder') => {
     setReadyWhenOpened(state.readyCount);
-    setPicker(true);
+    setDialog(which);
+  };
+  const openNewDialog = () => {
+    openDialog('new');
+  };
+  const openPicker = () => {
+    openDialog('folder');
   };
   const startInFolder = (path: string) => {
     newConversation(path);
@@ -149,7 +161,7 @@ export function App() {
         currentId={opening ? null : state.currentConversationId}
         disabled={connection !== 'open'}
         onNew={newHere}
-        onNewInFolder={openPicker}
+        onNewMore={openNewDialog}
         onOpen={openConversation}
         onClose={closeConversation}
         onRename={renameConversation}
@@ -332,7 +344,23 @@ export function App() {
         onAnswer={answerPermission}
         onShow={showInChat}
       />
-      {pickerOpen ? (
+      {shownDialog === 'new' ? (
+        <NewConversationDialog
+          templates={state.templates}
+          error={state.lastTurnError}
+          onListTemplates={listTemplates}
+          onSaveTemplate={saveTemplate}
+          onDeleteTemplate={deleteTemplate}
+          onStart={newFromTemplate}
+          onPickFolder={() => {
+            setDialog('folder');
+          }}
+          onCancel={() => {
+            setDialog(null);
+          }}
+        />
+      ) : null}
+      {shownDialog === 'folder' ? (
         <FolderPicker
           initialPath={session?.cwd ?? ''}
           directories={state.directories}
@@ -340,7 +368,7 @@ export function App() {
           onList={listDirectories}
           onStart={startInFolder}
           onCancel={() => {
-            setPicker(false);
+            setDialog(null);
           }}
         />
       ) : null}

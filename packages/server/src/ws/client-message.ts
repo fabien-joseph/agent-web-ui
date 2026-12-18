@@ -5,6 +5,10 @@ import {
   MAX_IMAGE_BYTES,
   MAX_FILES_PER_PROMPT,
   MAX_IMAGES_PER_PROMPT,
+  MAX_TEMPLATE_NAME_LENGTH,
+  MAX_TEMPLATE_PROMPT_LENGTH,
+  MAX_TEMPLATE_VARIABLE_LENGTH,
+  MAX_TITLE_LENGTH,
   type ClientMessage,
 } from '@agent-web-ui/shared';
 import { z } from 'zod';
@@ -68,6 +72,28 @@ const clientMessageSchema = z.discriminatedUnion('type', [
   }),
   z.object({ type: z.literal('discard_upload'), uploadId }),
   z.object({ type: z.literal('new_conversation'), cwd: z.string().min(1).max(4096).optional() }),
+  z.object({
+    type: z.literal('new_from_template'),
+    templateId: z.string().min(1).max(200),
+    values: z
+      .record(z.string().max(100), z.string().max(MAX_TEMPLATE_VARIABLE_LENGTH))
+      .refine((values) => Object.keys(values).length <= 50, 'Too many values'),
+  }),
+  z.object({ type: z.literal('list_templates') }),
+  z.object({
+    type: z.literal('save_template'),
+    template: z.object({
+      id: z.string().min(1).max(200).optional(),
+      name: z.string().max(MAX_TEMPLATE_NAME_LENGTH),
+      prompt: z.string().max(MAX_TEMPLATE_PROMPT_LENGTH),
+      cwd: z.string().max(4096).optional(),
+      title: z
+        .string()
+        .max(MAX_TITLE_LENGTH * 2)
+        .optional(),
+    }),
+  }),
+  z.object({ type: z.literal('delete_template'), templateId: z.string().min(1).max(200) }),
   z.object({ type: z.literal('list_past_sessions') }),
   z.object({
     type: z.literal('rename_conversation'),

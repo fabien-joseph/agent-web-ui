@@ -47,12 +47,14 @@ export const test = base.extend<{ server: string }>({
       'node',
       ['packages/server/dist/bin.js', '--', 'node', 'packages/mock-agent/dist/bin.js'],
       {
-        // Uploaded files go to a temporary cache, not the user's.
+        // Uploaded files, templates and notes go to temporary folders, not the user's.
         env: {
           ...process.env,
           PORT: String(port),
           MOCK_AGENT_DELAY_MS: '5',
           XDG_CACHE_HOME: cache,
+          XDG_CONFIG_HOME: path.join(cache, 'config'),
+          XDG_DATA_HOME: path.join(cache, 'data'),
         },
         stdio: 'ignore',
       },

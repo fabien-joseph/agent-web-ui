@@ -1,4 +1,4 @@
-import type { ImageAttachment } from '@agent-web-ui/shared';
+import { splitTemplatePrompt, type ImageAttachment } from '@agent-web-ui/shared';
 import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { ReactNode } from 'react';
@@ -10,7 +10,7 @@ import { allTools, indexSubagents, type SubagentIndex } from '../chat/subagents.
 import { ActivityGroup } from './ActivityGroup.tsx';
 import { Collapsible } from './Collapsible.tsx';
 import { CopyButton } from './CopyButton.tsx';
-import { ChevronIcon, CrossIcon, FileIcon } from './icons.tsx';
+import { ChevronIcon, CrossIcon, FileIcon, TemplateIcon } from './icons.tsx';
 import { Markdown } from './Markdown.tsx';
 import { PermissionCard } from './PermissionCard.tsx';
 import { SubagentCard } from './SubagentCard.tsx';
@@ -189,9 +189,14 @@ function Item({ item, items, subagents, turnActive, onAnswer, streaming }: ItemP
     />
   );
   switch (item.kind) {
-    case 'user':
+    case 'user': {
+      const fromTemplate = splitTemplatePrompt(item.text);
+      const text = fromTemplate ? fromTemplate.text : item.text;
       return (
         <div className="item user-wrap">
+          {fromTemplate ? (
+            <TemplatePrompt name={fromTemplate.name} prompt={fromTemplate.prompt} />
+          ) : null}
           {item.images && item.images.length > 0 ? <UserImages images={item.images} /> : null}
           {item.attachments && item.attachments.length > 0 ? (
             <ul className="file-chips" aria-label="Attached files">
@@ -204,13 +209,14 @@ function Item({ item, items, subagents, turnActive, onAnswer, streaming }: ItemP
               ))}
             </ul>
           ) : null}
-          {item.text === '' ? null : (
+          {text === '' ? null : (
             <div className="user" data-testid="user-message">
-              <UserText text={item.text} files={item.files} />
+              <UserText text={text} files={item.files} />
             </div>
           )}
         </div>
       );
+    }
     case 'agent':
       if (isNotice(item)) {
         const isError = item.text.startsWith('Error:');
@@ -344,6 +350,32 @@ export function MessageList({ items, onAnswer, turnActive = false }: MessageList
           </span>
         </div>
       ) : null}
+    </div>
+  );
+}
+
+/** A template's pre-prompt, sent in front of the first message: folded, unfolds on click. */
+function TemplatePrompt({ name, prompt }: { name: string; prompt: string }) {
+  const id = useId();
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="template-note" data-testid="template-prompt">
+      <button
+        type="button"
+        className="template-note-toggle"
+        aria-expanded={open}
+        aria-controls={id}
+        onClick={() => {
+          setOpen(!open);
+        }}
+      >
+        <TemplateIcon size={13} />
+        <span>Template: {name}</span>
+        <ChevronIcon size={12} className={`template-note-chevron${open ? ' open' : ''}`} />
+      </button>
+      <Collapsible open={open} id={id}>
+        <div className="template-note-text">{prompt}</div>
+      </Collapsible>
     </div>
   );
 }

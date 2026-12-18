@@ -1,4 +1,4 @@
-import type { SessionGrant } from '@agent-web-ui/shared';
+import { splitTemplatePrompt, type SessionGrant } from '@agent-web-ui/shared';
 import type { ChatItem } from './state.ts';
 import { indexSubagents, type SubagentItem } from './subagents.ts';
 
@@ -121,7 +121,13 @@ export function toMarkdown(items: readonly ChatItem[], meta: ExportMeta): string
       case 'user': {
         section = null;
         heading('user');
-        if (item.text.trim() !== '') blocks.push(item.text.trim());
+        const fromTemplate = splitTemplatePrompt(item.text);
+        if (fromTemplate) {
+          const quoted = fromTemplate.prompt.trim().replace(/^/gm, '> ');
+          blocks.push(`> **Template: ${singleLine(fromTemplate.name)}**\n>\n${quoted}`);
+        }
+        const text = fromTemplate ? fromTemplate.text : item.text;
+        if (text.trim() !== '') blocks.push(text.trim());
         for (const image of item.images ?? []) blocks.push(`*[image: ${image.mimeType}]*`);
         for (const file of item.attachments ?? [])
           blocks.push(`*[file: ${singleLine(file.name)}]*`);

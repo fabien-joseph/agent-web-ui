@@ -14,7 +14,16 @@ import type {
   ToolCallPatch,
   Usage,
 } from '@agent-web-ui/shared';
-import type { ServerMessage } from '@agent-web-ui/shared';
+import type { ConversationTemplate, ServerMessage } from '@agent-web-ui/shared';
+
+/** The latest `templates` answer; `n` counts them, to tell a new one. */
+export interface TemplateList {
+  items: ConversationTemplate[];
+  error: string | null;
+  /** The template just saved, when this answers a save. */
+  saved: string | null;
+  n: number;
+}
 
 export type ConnectionStatus = 'connecting' | 'open' | 'closed';
 
@@ -130,6 +139,8 @@ export interface ChatState {
   grants: SessionGrant[];
   /** The account's quotas across conversations (Copilot), once read. */
   accountUsage: AccountUsage | null;
+  /** The conversation templates; null until asked for. */
+  templates: TemplateList | null;
 }
 
 export type ChatAction =
@@ -166,6 +177,7 @@ export const initialChatState: ChatState = {
   promptRefusedCount: 0,
   grants: [],
   accountUsage: null,
+  templates: null,
 };
 
 const STOP_NOTICES: Record<StopReason, string | null> = {
@@ -488,6 +500,16 @@ function reduceServer(state: ChatState, message: ServerMessage): ChatState {
       return state;
     case 'conversations':
       return { ...state, conversations: message.items };
+    case 'templates':
+      return {
+        ...state,
+        templates: {
+          items: message.items,
+          error: message.error ?? null,
+          saved: message.saved ?? null,
+          n: (state.templates?.n ?? 0) + 1,
+        },
+      };
     case 'account_usage':
       return { ...state, accountUsage: message.usage };
     case 'past_sessions':

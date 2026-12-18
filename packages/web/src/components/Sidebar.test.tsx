@@ -24,7 +24,7 @@ function setup(
 ) {
   const handlers = {
     onNew: vi.fn(),
-    onNewInFolder: vi.fn(),
+    onNewMore: vi.fn(),
     onOpen: vi.fn(),
     onClose: vi.fn(),
     onRename: vi.fn(),
@@ -96,8 +96,8 @@ describe('Sidebar', () => {
     expect(nth(screen.getAllByTestId('conversation-item'), 0)).toHaveTextContent(
       'project · 5 min ago',
     );
-    await userEvent.click(screen.getByTestId('new-in-folder'));
-    expect(handlers.onNewInFolder).toHaveBeenCalledOnce();
+    await userEvent.click(screen.getByTestId('new-more'));
+    expect(handlers.onNewMore).toHaveBeenCalledOnce();
   });
 
   it('shows the state of a conversation', () => {

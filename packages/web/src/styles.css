@@ -1683,9 +1683,8 @@ pre.diff {
 .sidebar-bottom {
   flex: none;
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 10px;
+  align-items: center;
+  gap: 8px;
   padding: 8px 10px 10px;
   border-top: 1px solid var(--border);
 }
@@ -2302,10 +2301,9 @@ pre.tool-text.command-output {
 .grants-pill {
   gap: 5px;
 }
-.grants-pop {
+.popover {
   position: fixed;
   z-index: 60;
-  width: min(340px, calc(100vw - 16px));
   max-height: 360px;
   overflow-y: auto;
   padding: 10px 12px;
@@ -2315,6 +2313,9 @@ pre.tool-text.command-output {
   box-shadow: var(--shadow-md);
   outline: 0;
   animation: pop-in 0.14s ease-out both;
+}
+.grants-pop {
+  width: min(340px, calc(100vw - 16px));
 }
 .grants-title {
   margin: 0 0 8px;
@@ -2747,14 +2748,15 @@ body[data-resizing] .alerts-panel {
 
 /* ---------- account usage (bottom left) ---------- */
 .account-usage {
-  align-self: stretch;
+  flex: 1;
   display: flex;
-  flex-direction: column;
+  align-items: center;
   gap: 6px;
-  padding: 2px 2px 0;
+  min-width: 0;
   font-size: 12px;
 }
-.account-head {
+.account-name {
+  flex: 1;
   display: flex;
   align-items: baseline;
   gap: 6px;
@@ -2768,28 +2770,65 @@ body[data-resizing] .alerts-panel {
   white-space: nowrap;
   text-overflow: ellipsis;
   color: var(--muted);
+  font-weight: 400;
+}
+.account-ring {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  cursor: pointer;
+}
+.account-ring:hover,
+.account-ring[aria-expanded='true'] {
+  background: var(--subtle);
+}
+.account-ring circle {
+  fill: none;
+  stroke-width: 2.5;
+}
+.account-pop {
+  width: min(300px, calc(100vw - 16px));
+  font-size: 12.5px;
+}
+.account-pop-title {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin: 0 0 10px;
+  font-size: 13px;
+  font-weight: 600;
 }
 .account-quotas {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 12px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
-.account-quota {
-  border-radius: 6px;
-  outline-offset: 2px;
-}
 .account-quota-line {
   display: flex;
   justify-content: space-between;
+  align-items: baseline;
   gap: 8px;
-  margin-bottom: 3px;
+  margin-bottom: 4px;
 }
-.account-quota-value {
-  color: var(--muted);
+.account-quota-left {
+  font-size: 15px;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
+}
+.account-quota.usage-warn .account-quota-left {
+  color: var(--warning);
+}
+.account-quota.usage-danger .account-quota-left {
+  color: var(--danger);
 }
 .account-bar {
   height: 4px;
@@ -2809,7 +2848,13 @@ body[data-resizing] .alerts-panel {
 .account-quota.usage-danger .account-bar-fill {
   background: var(--danger);
 }
+.account-quota-meta {
+  margin-top: 4px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
 .account-foot {
+  margin: 10px 0 0;
   color: var(--muted);
   font-size: 11.5px;
 }

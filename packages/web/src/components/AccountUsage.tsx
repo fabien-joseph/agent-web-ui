@@ -1,5 +1,7 @@
 import type { AccountQuota, AccountUsage as Usage } from '@agent-web-ui/shared';
+import { useCallback, useId, useRef, useState } from 'react';
 import { formatRelativeTime, usageLevel } from '../format.ts';
+import { Popover } from './Popover.tsx';
 import { Tooltip } from './Tooltip.tsx';
 
 const LABELS: Record<string, string> = {
@@ -8,13 +10,15 @@ const LABELS: Record<string, string> = {
   premium_interactions: 'Premium requests',
 };
 
+const RADIUS = 7;
+const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
+
 function quotaLabel(id: string): string {
   return LABELS[id] ?? id.charAt(0).toUpperCase() + id.slice(1).replace(/_/g, ' ');
 }
 
 /** Share of the quota used, 0 to 100 (from what remains: more precise than the counts). */
 function usedPercent(quota: AccountQuota): number {
-  if (quota.unlimited) return 0;
   return Math.min(100, Math.max(0, 100 - quota.remainingPercent));
 }
 
@@ -26,63 +30,112 @@ function formatReset(iso: string): string {
   return new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 }
 
-function quotaDetail(quota: AccountQuota): string {
-  if (quota.unlimited) return `${quotaLabel(quota.id)}: unlimited`;
-  const parts = [
-    `${formatNumber(quota.used)} of ${formatNumber(quota.entitlement)} used`,
-    `${formatNumber(quota.remainingPercent)}% left`,
-  ];
-  if (quota.overage > 0) parts.push(`${formatNumber(quota.overage)} over the quota`);
-  if (quota.resetDate) parts.push(`resets ${formatReset(quota.resetDate)}`);
-  return `${quotaLabel(quota.id)}: ${parts.join(' · ')}`;
+function ringLabel(quota: AccountQuota): string {
+  return `${quotaLabel(quota.id)}: ${formatNumber(usedPercent(quota))}% used`;
 }
 
 /**
- * The account's quotas, for every conversation and every tool using the
- * same account (bottom left, like the plan usage in Claude). The context
- * usage of one conversation stays in its composer.
+ * The account's usage, for every conversation and every tool using the same
+ * account (bottom left, like the plan usage in Claude): a small ring for the
+ * most used limited quota, the details on click. Unlimited quotas are left out:
+ * there is nothing to watch. The context usage of one conversation stays in its
+ * composer.
  */
-export function AccountUsage({ usage, now }: { usage: Usage; now: number }) {
-  const reset = usage.quotas.find((q) => q.resetDate !== undefined)?.resetDate;
+export function AccountUsage({ usage }: { usage: Usage }) {
+  const uid = useId();
+  const [open, setOpen] = useState(false);
+  const [now, setNow] = useState(0);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const close = useCallback(() => {
+    setOpen(false);
+  }, []);
+
+  const limited = usage.quotas.filter((q) => !q.unlimited);
+  const shown = limited.reduce<AccountQuota | undefined>(
+    (most, q) => (most === undefined || usedPercent(q) > usedPercent(most) ? q : most),
+    undefined,
+  );
+  const percent = shown ? usedPercent(shown) : 0;
+  const titleId = `${uid}-title`;
+
   return (
     <section className="account-usage" aria-label="Account usage" data-testid="account-usage">
-      <div className="account-head">
+      <span className="account-name">
         <span className="account-title">Copilot</span>
         {usage.login ? <span className="account-login">{usage.login}</span> : null}
-      </div>
-      <ul className="account-quotas">
-        {usage.quotas.map((quota) => {
-          const percent = usedPercent(quota);
-          return (
-            <li key={quota.id}>
-              <Tooltip content={quotaDetail(quota)}>
-                <div
-                  className={`account-quota usage-${usageLevel(percent)}`}
-                  data-testid="account-quota"
-                  tabIndex={0}
-                  aria-label={quotaDetail(quota)}
-                >
-                  <div className="account-quota-line">
-                    <span className="account-quota-label">{quotaLabel(quota.id)}</span>
-                    <span className="account-quota-value">
-                      {quota.unlimited
-                        ? 'Unlimited'
-                        : `${formatNumber(quota.used)} / ${formatNumber(quota.entitlement)}`}
-                    </span>
-                  </div>
-                  <div className="account-bar" aria-hidden="true">
-                    <div className="account-bar-fill" style={{ width: `${String(percent)}%` }} />
-                  </div>
-                </div>
-              </Tooltip>
-            </li>
-          );
-        })}
-      </ul>
-      <div className="account-foot">
-        {reset ? `Resets ${formatReset(reset)} · ` : ''}
-        updated {formatRelativeTime(usage.updatedAt, now)}
-      </div>
+      </span>
+      {shown ? (
+        <Tooltip content={open ? null : ringLabel(shown)}>
+          <button
+            ref={trigger}
+            type="button"
+            className={`account-ring usage-${usageLevel(percent)}`}
+            data-testid="account-ring"
+            aria-label={`Account usage. ${ringLabel(shown)}`}
+            aria-haspopup="dialog"
+            aria-expanded={open}
+            onClick={() => {
+              setNow(Date.now());
+              setOpen(!open);
+            }}
+          >
+            <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true" focusable="false">
+              <circle className="usage-track" cx="9" cy="9" r={RADIUS} />
+              <circle
+                className="usage-value"
+                cx="9"
+                cy="9"
+                r={RADIUS}
+                strokeDasharray={CIRCUMFERENCE}
+                strokeDashoffset={CIRCUMFERENCE * (1 - percent / 100)}
+                transform="rotate(-90 9 9)"
+              />
+            </svg>
+          </button>
+        </Tooltip>
+      ) : null}
+      {open ? (
+        <Popover
+          anchor={trigger}
+          onClose={close}
+          labelledBy={titleId}
+          className="account-pop"
+          testId="account-popover"
+        >
+          <h3 id={titleId} className="account-pop-title">
+            Copilot usage
+            {usage.login ? <span className="account-login">{usage.login}</span> : null}
+          </h3>
+          <ul className="account-quotas">
+            {limited.map((quota) => (
+              <QuotaDetail key={quota.id} quota={quota} />
+            ))}
+          </ul>
+          <p className="account-foot">Updated {formatRelativeTime(usage.updatedAt, now)}</p>
+        </Popover>
+      ) : null}
     </section>
+  );
+}
+
+function QuotaDetail({ quota }: { quota: AccountQuota }) {
+  const percent = usedPercent(quota);
+  const left = Math.max(0, quota.entitlement - quota.used);
+  return (
+    <li className={`account-quota usage-${usageLevel(percent)}`} data-testid="account-quota">
+      <div className="account-quota-line">
+        <span className="account-quota-label">{quotaLabel(quota.id)}</span>
+        <span className="account-quota-left">{formatNumber(left)} left</span>
+      </div>
+      <div className="account-bar" aria-hidden="true">
+        <div className="account-bar-fill" style={{ width: `${String(percent)}%` }} />
+      </div>
+      <div className="account-quota-meta">
+        {formatNumber(quota.used)} of {formatNumber(quota.entitlement)} used ·{' '}
+        {formatNumber(quota.remainingPercent)}% left
+        {quota.overage > 0 ? ` · ${formatNumber(quota.overage)} over the quota` : ''}
+        {quota.resetDate ? ` · resets ${formatReset(quota.resetDate)}` : ''}
+      </div>
+    </li>
   );
 }

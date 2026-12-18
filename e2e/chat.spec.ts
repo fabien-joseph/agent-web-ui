@@ -927,3 +927,49 @@ test('shows a new conversation at once, while its agent starts', async ({ page }
   await expect(page.getByTestId('user-message')).toHaveText('early');
   await expect(page.getByTestId('agent-message')).toContainText('You said: early');
 });
+
+test('shows the account usage as a ring, with the details on click', async ({ page }) => {
+  // The mock agent has no quotas (Copilot's headless mode): add them to what the server sends.
+  const usage = {
+    login: 'someone',
+    quotas: [
+      { id: 'chat', unlimited: true, entitlement: 0, used: 0, remainingPercent: 100, overage: 0 },
+      {
+        id: 'premium_interactions',
+        unlimited: false,
+        entitlement: 300,
+        used: 240,
+        remainingPercent: 20,
+        overage: 0,
+        resetDate: '2027-01-01T00:00:00.000Z',
+      },
+    ],
+    updatedAt: Date.now(),
+  };
+  await page.routeWebSocket(/\/ws/, (ws) => {
+    const server = ws.connectToServer();
+    let injected = false;
+    server.onMessage((message) => {
+      ws.send(message);
+      if (!injected) {
+        injected = true;
+        ws.send(JSON.stringify({ type: 'account_usage', usage }));
+      }
+    });
+  });
+  await openChat(page);
+
+  const ring = page.getByTestId('account-ring');
+  await expect(ring).toHaveAccessibleName('Account usage. Premium requests: 80% used');
+  await expect(ring).toHaveClass(/usage-warn/);
+  await expect(page.getByTestId('account-usage')).not.toContainText('Chat');
+
+  await ring.click();
+  const pop = page.getByRole('dialog', { name: /Copilot usage/ });
+  await expect(pop).toContainText('60 left');
+  await expect(pop).toContainText('240 of 300 used');
+  await expect(pop).not.toContainText('Chat');
+  await page.keyboard.press('Escape');
+  await expect(pop).toBeHidden();
+  await expect(ring).toBeFocused();
+});

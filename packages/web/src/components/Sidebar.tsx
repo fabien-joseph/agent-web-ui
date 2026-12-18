@@ -426,7 +426,7 @@ export function Sidebar({
             )}
           </div>
           <div className="sidebar-bottom">
-            {account ? <AccountUsage usage={account} now={now} /> : null}
+            {account ? <AccountUsage usage={account} /> : null}
             <ThemeToggle />
           </div>
         </div>

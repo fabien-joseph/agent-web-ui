@@ -5,7 +5,7 @@ summary: <One sentence: what the project does, for whom.>
 branch_read: main # the reference branch this sheet describes
 commit_read: <short sha> # last commit read
 read_date: <yyyy-mm-dd>
-author: agent (<model>)
+author: agent (<model's real name, never auto>)
 reviewed_by: # filled in when a person merges the review
 status: draft # draft | reviewed
 ---
@@ -55,7 +55,8 @@ The commands, and what they need.
 
 ## Pitfalls
 
-Surprising behavior, known debt, traps for a newcomer.
+Surprising behavior, known debt, traps for a newcomer. Secrets committed in the code: file and key,
+never the value.
 
 ## Open questions
 

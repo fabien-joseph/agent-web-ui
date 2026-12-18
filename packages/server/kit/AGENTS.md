@@ -33,6 +33,8 @@ Across projects: `system-map.md` (who calls whom), `glossary.md` (business terms
 - Read `locations.yaml`, then `locations.local.yaml` if it exists: local values win, key by key.
 - `root` is the folder that holds the projects' clones. A project is in `<root>/<id>` unless its
   `path` says otherwise. Expand `${root}` and a leading `~`.
+- A folder in `<root>` that is not in the index is a known project, not documented yet: name it by
+  its folder name (its id), never as an external system.
 - If the folder is missing or you may not read it, tell the user: clone the project there, set its
   `path` in `locations.local.yaml`, or start Copilot with `--add-dir <root>`.
 
@@ -58,8 +60,15 @@ changed, tell the user which parts may be stale.
 - **Cite sources.** Every technical claim points to the code: `path/File.java#method`, a class, a
   config key. A claim you cannot source goes to "Open questions".
 - **Observed or inferred.** Mark what you deduce ("probably", "to confirm").
+- **Comments are not evidence.** A comment, a README or a name states an intent. Before you claim
+  what the code does, find the code that does it. A claim of safety (idempotent, thread-safe, safe
+  across instances, transactional) names its mechanism: a lock, a version column, a unique
+  constraint, a transaction boundary. Without one, it goes to "Pitfalls" or "Open questions".
 - **No secrets.** No password, token, key, sensitive internal URL, customer data or production
-  configuration value. Variable names are fine, their values are not.
+  configuration value. Variable names are fine, their values are not. A secret committed in a
+  project's code is itself a pitfall: name the file and the key, never the value.
+- **Your model.** `author` and `reviewer` give the model's real name ("claude-opus-4.5"), never
+  "auto". If you do not know which model you run on, ask the user.
 - **Small files.** A sheet stays under ~400 lines; beyond that, split it by flow or module.
 - **English** for every committed file: content, file and folder names, YAML keys, commit messages,
   branch names. Class names and terms from the code stay as they are, and so do the business terms

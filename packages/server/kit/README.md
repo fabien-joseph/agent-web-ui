@@ -28,7 +28,7 @@ kit; works with Copilot CLI alone.
 | `/kb-explore <project>`        | First documentation of a project: `projects/<id>/overview.md`                            |
 | `/kb-explore <project> <flow>` | One business flow, followed through the code: `projects/<id>/flows/<flow>.md`            |
 | `/kb-update [project]`         | Proposes updates after code changes or what a conversation taught; writes once you agree |
-| `/kb-review <branch>`          | Checks a `kb/` branch against the code, in a new session, ideally with another model     |
+| `/kb-review <branch>`          | Checks a `kb/` branch against the code, in a new session, with another model (not Auto)  |
 | `/kb-ingest <folder>`          | Adds a reference document put in `<folder>/original/`                                    |
 | `/kb-index`                    | Rebuilds the index in `AGENTS.md` and `system-map.md`                                    |
 

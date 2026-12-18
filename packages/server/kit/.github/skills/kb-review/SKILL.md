@@ -6,8 +6,9 @@ disable-model-invocation: true
 
 Review the knowledge-base branch: $ARGUMENTS
 
-You did not write this branch and must not trust it. Check it against the code. Ideally this session
-runs on another model than the one that wrote the branch.
+You did not write this branch and must not trust it. Check it against the code. This session should
+run on another model than the one in the sheets' `author`: if it is the same, or either is "auto"
+or unknown, tell the user before you start.
 
 ## 1. Read the change
 
@@ -25,9 +26,12 @@ For each technical statement in the added or changed lines, open the cited sourc
 - **Wrong**: the code says otherwise.
 - **No source**: no citation, or the cited file, class or method does not exist.
 - **Unsupported**: the source exists but does not show what is claimed; an inference not marked as
-  one.
+  one; a claim resting only on a comment, a README or a name. Comments state intent: check what the
+  code does. Test every claim of safety (idempotent, thread-safe, safe across instances, rollback)
+  against the scenario it rules out, such as two instances or a retry, and look for its mechanism.
 - **Missing**: something important in the code that the sheet leaves out (an entry point, an error
-  path, a dependency).
+  path, a dependency, a secret committed in the project's code), or a project of `<root>` described
+  as an external or unknown system.
 - **Sensitive**: a secret, a configuration value, customer data, a sensitive internal URL.
 
 Also check the form: front matter complete, template sections present, English, relative links that
@@ -41,7 +45,7 @@ resolve, files under ~400 lines, index and system map in line with the sheets.
    ---
    branch: <branch>
    reviewed_commit: <short sha of the branch>
-   reviewer: agent (<model>)
+   reviewer: agent (<your model's real name>)
    date: <yyyy-mm-dd>
    verdict: to fix | acceptable
    ---

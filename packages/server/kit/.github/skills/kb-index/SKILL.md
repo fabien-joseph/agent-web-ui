@@ -29,7 +29,9 @@ by hand, and resolve a merge conflict in them by running this again.
      with its purpose in a few words;
    - below it, a table `| From | To | Why | Source sheet |`.
 
-   A system outside the base (a carrier, a SaaS) is a node too, shown with `[(name)]`.
+   A project of `<root>` without a sheet yet is a plain node, like the others. Only a system
+   outside the base (a carrier, a SaaS, a service with no folder in `<root>`) is shown with
+   `[(name)]`.
 
 3. When two sheets disagree (A says it calls B, B does not list A among its callers), keep the arrow
    and list the disagreement under the table for the next `/kb-update`.

@@ -26,9 +26,14 @@ limited, so read what you need, not everything.
 1. Read, in this order and only as far as needed: README, build files (`pom.xml`, `build.gradle`,
    `package.json`, `go.mod`…), the folder tree two or three levels deep, configuration files, then
    the entry points (controllers, consumers, jobs, `main`).
-2. Write `projects/<id>/overview.md` from `templates/overview.md`, every section filled or marked
+2. For every service the project calls or is called by, look for a folder of that name in `<root>`:
+   if there is one, it is a project of the base, named by its id even if it has no sheet yet. Read
+   no further than its README and the entry point the project uses.
+3. Look for secrets committed in the project (configuration files, profiles, scripts): list each
+   one in "Pitfalls" by file and key, never its value.
+4. Write `projects/<id>/overview.md` from `templates/overview.md`, every section filled or marked
    "Not established". Keep its front matter complete: `summary` and `aliases` feed the index.
-3. List the business flows you saw in "Business flows" without sheets yet, and ask the user which
+5. List the business flows you saw in "Business flows" without sheets yet, and ask the user which
    ones to document next.
 
 ## 2b. Flow pass (project and flow)
@@ -42,8 +47,9 @@ limited, so read what you need, not everything.
 ## 3. Finish
 
 1. Run `/kb-index` to refresh the index in AGENTS.md and `system-map.md`.
-2. Check your own files: every technical claim has a source, no secret or configuration value, under
-   ~400 lines each, `status: draft`.
+2. Check your own files: every technical claim has a source in the code, not only in a comment;
+   every claim of safety names its mechanism; no secret or configuration value; under ~400 lines
+   each; `status: draft`; `author` gives your model's real name.
 3. Commit on the `kb/` branch (`docs(<id>): explore <project or flow>`). Tell the user what you
    wrote, what stays open, and that the next step is a review in a new session:
-   `/kb-review <branch>`, ideally with another model.
+   `/kb-review <branch>`, with another model picked explicitly, not "Auto".

@@ -5,7 +5,7 @@ summary: <One sentence: what the flow does.>
 branch_read: main
 commit_read: <short sha>
 read_date: <yyyy-mm-dd>
-author: agent (<model>)
+author: agent (<model's real name, never auto>)
 reviewed_by:
 status: draft # draft | reviewed
 ---

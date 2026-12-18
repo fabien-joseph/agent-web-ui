@@ -1,4 +1,4 @@
-import type { Usage } from '@agent-web-ui/shared';
+import type { Usage } from '@omniscient/shared';
 
 export function usagePercent(usage: Usage): number {
   if (usage.contextSize <= 0) return 0;

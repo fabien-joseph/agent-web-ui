@@ -1,4 +1,4 @@
-import type { ImageAttachment } from '@agent-web-ui/shared';
+import type { ImageAttachment } from '@omniscient/shared';
 import { useCallback, useRef, useState } from 'react';
 import { requestNotificationPermission, useAttention } from './chat/useAttention.ts';
 import { downloadText, exportFileName, toMarkdown } from './chat/exportMarkdown.ts';

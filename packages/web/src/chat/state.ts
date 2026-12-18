@@ -13,14 +13,14 @@ import type {
   ToolCall,
   ToolCallPatch,
   Usage,
-} from '@agent-web-ui/shared';
+} from '@omniscient/shared';
 import type {
   ConversationTemplate,
   QuestionAnswer,
   QuestionRequest,
   QuestionStatus,
   ServerMessage,
-} from '@agent-web-ui/shared';
+} from '@omniscient/shared';
 
 /** The latest `templates` answer; `n` counts them, to tell a new one. */
 export interface TemplateList {

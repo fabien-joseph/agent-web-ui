@@ -1,4 +1,4 @@
-import type { PlanEntry } from '@agent-web-ui/shared';
+import type { PlanEntry } from '@omniscient/shared';
 import { useId, useState } from 'react';
 import { Collapsible } from './Collapsible.tsx';
 import { CheckIcon, ChevronIcon, CircleIcon, ListCheckIcon, SpinnerIcon } from './icons.tsx';

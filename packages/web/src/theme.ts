@@ -1,6 +1,6 @@
 export type ThemeChoice = 'system' | 'light' | 'dark';
 
-export const THEME_STORAGE_KEY = 'agent-web-ui.theme';
+export const THEME_STORAGE_KEY = 'omniscient.theme';
 
 export const THEME_CHOICES: readonly ThemeChoice[] = ['system', 'light', 'dark'];
 

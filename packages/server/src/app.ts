@@ -15,7 +15,7 @@ import {
   type PastSession,
   type ServerMessage,
   type TemplateDraft,
-} from '@agent-web-ui/shared';
+} from '@omniscient/shared';
 import { WebSocketServer, type WebSocket } from 'ws';
 import type { AgentProcess, AgentSession, SessionHandlers } from './acp/index.js';
 import { AccountWatcher } from './account-watcher.js';
@@ -77,7 +77,7 @@ export interface AppOptions {
   maxConversations?: number;
   /** Folder under which this server keeps uploaded files (default: the user's cache). */
   uploadsParent?: string;
-  /** The conversation templates' file (default: `~/.config/agent-web-ui/templates.json`). */
+  /** The conversation templates' file (default: `~/.config/omniscient/templates.json`). */
   templatesFile?: string;
   /** Where conversations started from a template keep their notes (default: the user's data). */
   notesDir?: string;

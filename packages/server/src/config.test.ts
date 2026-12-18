@@ -4,7 +4,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { CliError, DEFAULT_PORT, parseCli, type Config } from './config.js';
 
-const dir = mkdtempSync(path.join(tmpdir(), 'agent-web-ui-config-'));
+const dir = mkdtempSync(path.join(tmpdir(), 'omniscient-config-'));
 
 function run(argv: string[], env: NodeJS.ProcessEnv = {}): Config {
   const cli = parseCli(argv, env);
@@ -30,7 +30,7 @@ describe('parseCli', () => {
   });
 
   it('reads environment variables, options taking precedence', () => {
-    const env = { PORT: '9000', AGENT_CWD: dir, AGENT_WEB_UI_DEBUG: '1' };
+    const env = { PORT: '9000', AGENT_CWD: dir, OMNISCIENT_DEBUG: '1' };
     expect(run([], env)).toMatchObject({ port: 9000, cwd: dir, debug: true });
     expect(run(['--port', '9001'], env).port).toBe(9001);
   });

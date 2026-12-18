@@ -11,14 +11,14 @@ import {
   type SessionGrant,
   type ServerMessage,
   type SessionSetting,
-} from '@agent-web-ui/shared';
+} from '@omniscient/shared';
 import {
   answerError,
   splitTemplatePrompt,
   withTemplatePrompt,
   type QuestionAnswer,
   type QuestionRequest,
-} from '@agent-web-ui/shared';
+} from '@omniscient/shared';
 import { resolveFileInside } from './files.js';
 import { attachmentOf, type UploadStore } from './uploads.js';
 import { offeredCommands, refusedCommand } from './slash-commands.js';

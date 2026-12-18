@@ -80,7 +80,7 @@ process.stdin.on('data', (chunk) => {
 `;
 
 function script(source: string): string {
-  const dir = mkdtempSync(path.join(tmpdir(), 'agent-web-ui-catalog-'));
+  const dir = mkdtempSync(path.join(tmpdir(), 'omniscient-catalog-'));
   const file = path.join(dir, 'headless.cjs');
   writeFileSync(file, source);
   return file;

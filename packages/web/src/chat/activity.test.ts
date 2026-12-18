@@ -1,4 +1,4 @@
-import type { ToolCall } from '@agent-web-ui/shared';
+import type { ToolCall } from '@omniscient/shared';
 import { describe, expect, it } from 'vitest';
 import { segmentItems, summarizeActivity } from './activity.ts';
 import type { ChatItem } from './state.ts';

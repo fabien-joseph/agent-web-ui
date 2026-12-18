@@ -1,6 +1,6 @@
 import { useState } from 'react';
 
-const PANEL_STORAGE_KEY = 'agent-web-ui.alerts-panel';
+const PANEL_STORAGE_KEY = 'omniscient.alerts-panel';
 const WIDE_QUERY = '(min-width: 900px)';
 
 /** Same breakpoint as the conversations sidebar: below it, panels cover the chat. */

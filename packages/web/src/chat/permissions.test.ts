@@ -1,4 +1,4 @@
-import type { PermissionOption } from '@agent-web-ui/shared';
+import type { PermissionOption } from '@omniscient/shared';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   pendingPermissions,

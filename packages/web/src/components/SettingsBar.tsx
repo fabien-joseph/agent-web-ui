@@ -1,4 +1,4 @@
-import type { SessionSetting } from '@agent-web-ui/shared';
+import type { SessionSetting } from '@omniscient/shared';
 import { Select } from './Select.tsx';
 
 interface SettingsBarProps {

@@ -1,4 +1,4 @@
-import type { SessionSetting } from '@agent-web-ui/shared';
+import type { SessionSetting } from '@omniscient/shared';
 import type { ModelPrices } from './copilot-catalog.js';
 
 export { fetchCopilotPrices, isCopilotCommand, type ModelPrices } from './copilot-catalog.js';

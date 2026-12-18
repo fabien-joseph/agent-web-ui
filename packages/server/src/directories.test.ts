@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { expandPath, listDirectories, resolveDirectory } from './directories.js';
 
 function tree(): string {
-  const root = realpathSync(mkdtempSync(path.join(tmpdir(), 'agent-web-ui-dirs-')));
+  const root = realpathSync(mkdtempSync(path.join(tmpdir(), 'omniscient-dirs-')));
   mkdirSync(path.join(root, 'beta'));
   mkdirSync(path.join(root, 'alpha'));
   mkdirSync(path.join(root, '.hidden'));

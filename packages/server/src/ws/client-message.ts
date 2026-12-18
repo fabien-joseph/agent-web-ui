@@ -11,7 +11,7 @@ import {
   MAX_TEMPLATE_VARIABLE_LENGTH,
   MAX_TITLE_LENGTH,
   type ClientMessage,
-} from '@agent-web-ui/shared';
+} from '@omniscient/shared';
 import { z } from 'zod';
 
 const MAX_PROMPT_LENGTH = 200_000;

@@ -818,7 +818,7 @@ describe('Composer waiting for the conversation', () => {
     });
 
     it('keeps the height set on its top edge, remembered, and grows from it again after sending', async () => {
-      localStorage.setItem('agent-web-ui.composer-height', '200');
+      localStorage.setItem('omniscient.composer-height', '200');
       const { input, onSend } = setup();
       const area = input as HTMLTextAreaElement;
       expect(area.style.height).toBe('200px');
@@ -828,7 +828,7 @@ describe('Composer waiting for the conversation', () => {
       handle.focus();
       fireEvent.keyDown(handle, { key: 'ArrowDown' });
       expect(area.style.height).toBe('184px');
-      expect(localStorage.getItem('agent-web-ui.composer-height')).toBe('184');
+      expect(localStorage.getItem('omniscient.composer-height')).toBe('184');
       await userEvent.type(area, 'hello');
       expect(area.style.height).toBe('184px');
 
@@ -839,7 +839,7 @@ describe('Composer waiting for the conversation', () => {
 
       // A double click goes back to the default: one line.
       fireEvent.doubleClick(handle);
-      expect(localStorage.getItem('agent-web-ui.composer-height')).toBe('0');
+      expect(localStorage.getItem('omniscient.composer-height')).toBe('0');
       expect(area.style.height).toBe('27px');
     });
   });

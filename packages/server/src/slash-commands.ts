@@ -1,4 +1,4 @@
-import type { SlashCommand } from '@agent-web-ui/shared';
+import type { SlashCommand } from '@omniscient/shared';
 
 /**
  * Commands that would let the agent act without asking (rule: every

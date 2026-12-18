@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { MAX_ATTACHMENT_BYTES } from '@agent-web-ui/shared';
+import { MAX_ATTACHMENT_BYTES } from '@omniscient/shared';
 import { describe, expect, it } from 'vitest';
 import { classify, defaultUploadsParent, safeFileName, UploadStore } from './uploads.js';
 
@@ -31,8 +31,8 @@ describe('safeFileName', () => {
 
 describe('defaultUploadsParent', () => {
   it('uses the XDG cache, else ~/.cache', () => {
-    expect(defaultUploadsParent({ XDG_CACHE_HOME: '/c' })).toBe('/c/agent-web-ui/uploads');
-    expect(defaultUploadsParent({})).toMatch(/\.cache\/agent-web-ui\/uploads$/);
+    expect(defaultUploadsParent({ XDG_CACHE_HOME: '/c' })).toBe('/c/omniscient/uploads');
+    expect(defaultUploadsParent({})).toMatch(/\.cache\/omniscient\/uploads$/);
   });
 });
 

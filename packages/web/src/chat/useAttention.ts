@@ -1,8 +1,8 @@
-import type { ConversationSummary } from '@agent-web-ui/shared';
+import type { ConversationSummary } from '@omniscient/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ChatState } from './state.ts';
 
-const APP_NAME = 'agent-web-ui';
+const APP_NAME = 'Omniscient';
 const BODY_MAX = 140;
 
 function folderOf(cwd: string | undefined): string | undefined {

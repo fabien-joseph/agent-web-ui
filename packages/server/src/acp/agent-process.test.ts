@@ -2,7 +2,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import type { AgentEvent, PermissionDecision, PermissionRequest } from '@agent-web-ui/shared';
+import type { AgentEvent, PermissionDecision, PermissionRequest } from '@omniscient/shared';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { attachmentBlock } from './agent-process.js';
 import {
@@ -197,7 +197,7 @@ describe('startAgent (with the mock agent)', () => {
 
   it('fails clearly when the agent command does not exist', async () => {
     const attempt = startAgent({
-      command: 'agent-web-ui-no-such-command',
+      command: 'omniscient-no-such-command',
       args: [],
       cwd: process.cwd(),
     });

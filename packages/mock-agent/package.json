@@ -1,5 +1,5 @@
 {
-  "name": "@agent-web-ui/mock-agent",
+  "name": "@omniscient/mock-agent",
   "version": "0.0.0",
   "private": true,
   "type": "module",

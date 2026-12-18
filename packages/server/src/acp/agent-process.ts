@@ -26,7 +26,7 @@ import type {
   QuestionRequest,
   SessionSetting,
   StopReason,
-} from '@agent-web-ui/shared';
+} from '@omniscient/shared';
 import {
   isSettingChoiceAllowed,
   toAgentEvent,
@@ -180,7 +180,7 @@ export async function startAgent(options: AgentLaunchOptions): Promise<AgentProc
   const sessions = new Map<string, SessionEntry>();
   const debug = options.onDebug ?? (() => undefined);
 
-  const connection: ClientConnection = client({ name: 'agent-web-ui' })
+  const connection: ClientConnection = client({ name: 'omniscient' })
     .onNotification(methods.client.session.update, ({ params }) => {
       debug(`<- session/update ${describeUpdate(params.update)}`);
       const session = sessions.get(params.sessionId);
@@ -302,7 +302,7 @@ export async function startAgent(options: AgentLaunchOptions): Promise<AgentProc
           protocolVersion: PROTOCOL_VERSION,
           // Forms only: Copilot CLI then asks its questions (`ask_user`) this way.
           clientCapabilities: { elicitation: { form: {} } },
-          clientInfo: { name: 'agent-web-ui', version: '0.0.0' },
+          clientInfo: { name: 'omniscient', version: '0.0.0' },
         },
         { cancellationSignal: timeout, stopWaitingOnCancel: true },
       )

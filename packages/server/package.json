@@ -1,12 +1,12 @@
 {
-  "name": "agent-web-ui",
+  "name": "omniscient",
   "version": "0.0.0",
   "private": true,
   "description": "Local web chat UI for ACP agents such as GitHub Copilot CLI",
   "type": "module",
   "license": "GPL-3.0-or-later",
   "bin": {
-    "agent-web-ui": "./dist/bin.js"
+    "omniscient": "./dist/bin.js"
   },
   "files": [
     "dist",
@@ -16,7 +16,7 @@
     "dev": "EXTRA_ALLOWED_ORIGINS=http://127.0.0.1:5173,http://localhost:5173 node --watch --watch-preserve-output dist/bin.js -- node ../mock-agent/dist/bin.js"
   },
   "dependencies": {
-    "@agent-web-ui/shared": "0.0.0",
+    "@omniscient/shared": "0.0.0",
     "@agentclientprotocol/sdk": "^2.15.0",
     "ws": "^8.23.2",
     "zod": "^4.6.7"

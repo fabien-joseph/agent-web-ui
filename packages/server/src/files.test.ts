@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { listFiles, resolveFileInside, searchFiles } from './files.js';
 
 function tree(): string {
-  const root = realpathSync(mkdtempSync(path.join(tmpdir(), 'agent-web-ui-files-')));
+  const root = realpathSync(mkdtempSync(path.join(tmpdir(), 'omniscient-files-')));
   mkdirSync(path.join(root, 'src/components'), { recursive: true });
   mkdirSync(path.join(root, 'node_modules/lib'), { recursive: true });
   mkdirSync(path.join(root, '.cache'));

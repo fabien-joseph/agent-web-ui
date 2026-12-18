@@ -7,7 +7,7 @@ import {
   MAX_ATTACHMENT_BYTES,
   type AttachmentKind,
   type FileAttachment,
-} from '@agent-web-ui/shared';
+} from '@omniscient/shared';
 
 /** An uploaded file and where it is kept. */
 export interface StoredUpload extends FileAttachment {
@@ -21,10 +21,10 @@ const STALE_MS = 7 * 24 * 60 * 60 * 1000;
 /** Bytes looked at to tell text from binary. */
 const SNIFF_BYTES = 64 * 1024;
 
-/** `$XDG_CACHE_HOME/agent-web-ui/uploads`, else `~/.cache/agent-web-ui/uploads`. */
+/** `$XDG_CACHE_HOME/omniscient/uploads`, else `~/.cache/omniscient/uploads`. */
 export function defaultUploadsParent(env: NodeJS.ProcessEnv = process.env): string {
   const cache = env.XDG_CACHE_HOME ?? path.join(homedir(), '.cache');
-  return path.join(cache, 'agent-web-ui', 'uploads');
+  return path.join(cache, 'omniscient', 'uploads');
 }
 
 /** A file name safe to use on disk: no directories, no control characters. */

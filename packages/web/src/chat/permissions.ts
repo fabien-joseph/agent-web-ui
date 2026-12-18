@@ -1,4 +1,4 @@
-import type { PermissionOption } from '@agent-web-ui/shared';
+import type { PermissionOption } from '@omniscient/shared';
 import { isNotice } from './activity.ts';
 import type { ChatItem } from './state.ts';
 

@@ -1,4 +1,4 @@
-import type { ConversationSummary, PastSession } from '@agent-web-ui/shared';
+import type { ConversationSummary, PastSession } from '@omniscient/shared';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -6,7 +6,7 @@ import { formatRelativeTime } from '../format.ts';
 import type { PastSessions } from '../chat/state.ts';
 import { Sidebar } from './Sidebar.tsx';
 
-const SIDEBAR_STORAGE_KEY = 'agent-web-ui.sidebar';
+const SIDEBAR_STORAGE_KEY = 'omniscient.sidebar';
 
 const NOW = Date.now();
 const conv = (
@@ -49,7 +49,7 @@ const past = (id: string, title: string | null, cwd = '/home/me/project'): PastS
   title,
   updatedAt: new Date(NOW - 5 * 60_000).toISOString(),
 });
-const HISTORY_KEY = 'agent-web-ui.history-open';
+const HISTORY_KEY = 'omniscient.history-open';
 
 beforeEach(() => {
   localStorage.clear();

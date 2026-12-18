@@ -1,4 +1,4 @@
-const KEY = 'agent-web-ui.recent-folders';
+const KEY = 'omniscient.recent-folders';
 const MAX = 10;
 
 export function readRecentFolders(): string[] {

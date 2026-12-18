@@ -2,13 +2,14 @@
 import { readFileSync } from 'node:fs';
 import { createApp } from './app.js';
 import { CliError, parseCli, USAGE, type Cli } from './config.js';
+import { migrateOldFolders } from './legacy.js';
 
 let cli: Cli;
 try {
   cli = parseCli(process.argv.slice(2), process.env);
 } catch (error) {
   if (error instanceof CliError) {
-    console.error(`agent-web-ui: ${error.message}\n\n${USAGE}`);
+    console.error(`omniscient: ${error.message}\n\n${USAGE}`);
     process.exit(2);
   }
   throw error;
@@ -27,6 +28,7 @@ if (cli.action === 'version') {
 }
 
 const { config } = cli;
+for (const line of migrateOldFolders()) console.log(`omniscient: ${line}`);
 const app = createApp(config, { debug: config.debug });
 
 try {
@@ -34,14 +36,14 @@ try {
 } catch (error) {
   if ((error as NodeJS.ErrnoException).code === 'EADDRINUSE') {
     console.error(
-      `agent-web-ui: port ${String(config.port)} is already in use (another agent-web-ui?). Use --port.`,
+      `omniscient: port ${String(config.port)} is already in use (another Omniscient?). Use --port.`,
     );
     process.exit(1);
   }
   throw error;
 }
 
-console.log(`agent-web-ui is running: http://localhost:${String(config.port)}`);
+console.log(`Omniscient is running: http://localhost:${String(config.port)}`);
 console.log(`agent: ${[config.agent.command, ...config.agent.args].join(' ')}`);
 console.log(`working directory: ${config.cwd}`);
 if (config.debug) console.log('debug: ACP messages are logged with the [acp] prefix');

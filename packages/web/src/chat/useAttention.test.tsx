@@ -1,4 +1,4 @@
-import type { ConversationSummary } from '@agent-web-ui/shared';
+import type { ConversationSummary } from '@omniscient/shared';
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { initialChatState, type ChatItem, type ChatState } from './state.ts';
@@ -67,13 +67,13 @@ describe('useAttention', () => {
     expect(created).toEqual([
       { title: 'Copilot has finished', body: 'All done: the file is created.' },
     ]);
-    expect(document.title).toBe('● project · agent-web-ui');
+    expect(document.title).toBe('● project · Omniscient');
 
     setHidden(false);
     act(() => {
       document.dispatchEvent(new Event('visibilitychange'));
     });
-    expect(document.title).toBe('project · agent-web-ui');
+    expect(document.title).toBe('project · Omniscient');
   });
 
   it('notifies once per new permission request', () => {
@@ -99,7 +99,7 @@ describe('useAttention', () => {
     );
     rerender(stateWith([answer, permission], false));
     expect(created).toEqual([]);
-    expect(document.title).toBe('project · agent-web-ui');
+    expect(document.title).toBe('project · Omniscient');
   });
 
   it('only marks the title when notifications are not allowed', () => {
@@ -113,7 +113,7 @@ describe('useAttention', () => {
     );
     rerender(stateWith([answer], false));
     expect(created).toEqual([]);
-    expect(document.title).toBe('● project · agent-web-ui');
+    expect(document.title).toBe('● project · Omniscient');
   });
 });
 
@@ -148,7 +148,7 @@ describe('useAttention, other conversations', () => {
     expect(created).toEqual([{ title: 'Copilot has finished', body: 'Title b' }]);
     rerender(withList([summary('a', 'idle'), summary('b', 'waiting_permission')]));
     expect(created.at(-1)).toEqual({ title: 'Copilot needs you', body: 'Title b' });
-    expect(document.title).toBe('● project · agent-web-ui');
+    expect(document.title).toBe('● project · Omniscient');
   });
 
   it('leaves the shown conversation to the regular logic', () => {

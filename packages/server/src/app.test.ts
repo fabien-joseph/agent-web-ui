@@ -9,7 +9,7 @@ import type {
   ConversationSummary,
   ServerMessage,
   TokenPricing,
-} from '@agent-web-ui/shared';
+} from '@omniscient/shared';
 import { afterEach, describe, expect, it } from 'vitest';
 import WebSocket from 'ws';
 import { createApp, type App, type AppOptions } from './app.js';
@@ -24,7 +24,7 @@ afterEach(async () => {
 });
 
 async function startApp(agentArgs: string[] = [MOCK_AGENT], options: Partial<AppOptions> = {}) {
-  const webRoot = mkdtempSync(path.join(tmpdir(), 'agent-web-ui-test-'));
+  const webRoot = mkdtempSync(path.join(tmpdir(), 'omniscient-test-'));
   writeFileSync(path.join(webRoot, 'index.html'), '<h1>test</h1>');
   const config: Config = {
     host: '127.0.0.1',
@@ -665,7 +665,7 @@ describe('server (with the mock agent)', () => {
   });
 
   it('starts a conversation in another directory, and lists directories', async () => {
-    const dir = realpathSync(mkdtempSync(path.join(tmpdir(), 'agent-web-ui-cwd-')));
+    const dir = realpathSync(mkdtempSync(path.join(tmpdir(), 'omniscient-cwd-')));
     mkdirSync(path.join(dir, 'sub'));
     const { port } = await startApp();
     const client = connect(port);
@@ -740,7 +740,7 @@ describe('server (with the mock agent)', () => {
   });
 
   it('searches files and sends mentioned files to the agent as links', async () => {
-    const dir = realpathSync(mkdtempSync(path.join(tmpdir(), 'agent-web-ui-at-')));
+    const dir = realpathSync(mkdtempSync(path.join(tmpdir(), 'omniscient-at-')));
     mkdirSync(path.join(dir, 'src'));
     writeFileSync(path.join(dir, 'src/main.ts'), '');
     const { port } = await startApp();
@@ -910,7 +910,7 @@ describe('server (with the mock agent)', () => {
   });
 
   it('sends prompts in the order received, and drops those stopped before sending', async () => {
-    const dir = realpathSync(mkdtempSync(path.join(tmpdir(), 'agent-web-ui-order-')));
+    const dir = realpathSync(mkdtempSync(path.join(tmpdir(), 'omniscient-order-')));
     writeFileSync(path.join(dir, 'a.ts'), '');
     const { port } = await startApp();
     const client = connect(port);
@@ -995,7 +995,7 @@ describe('server (with the mock agent)', () => {
   });
 
   it('does not throw away an empty conversation the user has named', async () => {
-    const dir = realpathSync(mkdtempSync(path.join(tmpdir(), 'agent-web-ui-named-')));
+    const dir = realpathSync(mkdtempSync(path.join(tmpdir(), 'omniscient-named-')));
     const { port } = await startApp();
     const client = connect(port);
     const named = await client.next('session_ready');
@@ -1211,7 +1211,7 @@ describe('server (with the mock agent)', () => {
 
 describe('conversation templates', () => {
   const templateOptions = () => {
-    const dir = mkdtempSync(path.join(tmpdir(), 'agent-web-ui-templates-'));
+    const dir = mkdtempSync(path.join(tmpdir(), 'omniscient-templates-'));
     return {
       templatesFile: path.join(dir, 'config', 'templates.json'),
       notesDir: path.join(dir, 'notes'),
@@ -1227,7 +1227,7 @@ describe('conversation templates', () => {
     client.send({ type: 'list_templates' });
     await expect(client.next('templates')).resolves.toEqual({ type: 'templates', items: [] });
 
-    const folder = realpathSync(mkdtempSync(path.join(tmpdir(), 'agent-web-ui-tpl-cwd-')));
+    const folder = realpathSync(mkdtempSync(path.join(tmpdir(), 'omniscient-tpl-cwd-')));
     client.send({
       type: 'save_template',
       template: {

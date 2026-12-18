@@ -1,5 +1,5 @@
 {
-  "name": "agent-web-ui-monorepo",
+  "name": "omniscient-monorepo",
   "private": true,
   "type": "module",
   "license": "GPL-3.0-or-later",
@@ -13,8 +13,8 @@
     "packages/web"
   ],
   "scripts": {
-    "build": "tsc -b && npm run build -w @agent-web-ui/web",
-    "dev": "tsc -b && concurrently -k -n tsc,server,web -c blue,green,magenta \"tsc -b -w --preserveWatchOutput\" \"npm run dev -w agent-web-ui\" \"npm run dev -w @agent-web-ui/web\"",
+    "build": "tsc -b && npm run build -w @omniscient/web",
+    "dev": "tsc -b && concurrently -k -n tsc,server,web -c blue,green,magenta \"tsc -b -w --preserveWatchOutput\" \"npm run dev -w omniscient\" \"npm run dev -w @omniscient/web\"",
     "start": "node packages/server/dist/bin.js",
     "typecheck": "tsc -b && tsc --noEmit -p packages/web && tsc --noEmit -p e2e",
     "lint": "tsc -b && eslint .",

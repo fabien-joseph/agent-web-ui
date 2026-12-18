@@ -17,7 +17,7 @@ const images = process.env.MOCK_AGENT_IMAGES !== '0';
 
 const endlessList = process.env.MOCK_AGENT_ENDLESS_LIST === '1';
 
-// Shared by the mock processes of one agent-web-ui server (its pid), like
+// Shared by the mock processes of one Omniscient server (its pid), like
 // Copilot CLI's sessions on disk: any of them can list and load them.
 const sessionsDir =
   process.env.MOCK_AGENT_SESSIONS_DIR ??

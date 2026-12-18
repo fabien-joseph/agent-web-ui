@@ -191,11 +191,11 @@ describe('App', () => {
       ws?.open();
       ws?.receive(ready('abc'));
     });
-    expect(sessionStorage.getItem('agent-web-ui.conversation')).toBe('abc');
+    expect(sessionStorage.getItem('omniscient.conversation')).toBe('abc');
   });
 
   it('resumes the stored conversation', () => {
-    sessionStorage.setItem('agent-web-ui.conversation', 'a b/1');
+    sessionStorage.setItem('omniscient.conversation', 'a b/1');
     render(<App />);
     expect(live()?.url).toMatch(/\/ws\?conversation=a%20b%2F1$/);
   });
@@ -238,7 +238,7 @@ describe('App', () => {
       ws?.receive(ready('c2'));
     });
     expect(screen.queryByTestId('user-message')).toBeNull();
-    expect(sessionStorage.getItem('agent-web-ui.conversation')).toBe('c2');
+    expect(sessionStorage.getItem('omniscient.conversation')).toBe('c2');
   });
 
   it('lists conversations, opens one, and offers a way out when the shown one is closed', async () => {

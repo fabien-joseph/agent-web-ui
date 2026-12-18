@@ -1069,7 +1069,7 @@ test.describe('templates', () => {
     await note.getByRole('button').click();
     await expect(note).toContainText('You help with issue BUG-42.');
     await expect(note).toContainText(
-      /Keep notes in \/.+\/agent-web-ui\/notes\/bug-fix\/bug-fix-bug-42\.md\./,
+      /Keep notes in \/.+\/omniscient\/notes\/bug-fix\/bug-fix-bug-42\.md\./,
     );
     // The agent got the pre-prompt.
     await expect(page.getByTestId('agent-message')).toContainText('BUG-42');
@@ -1213,4 +1213,21 @@ test('shows the logo: still in the sidebar until an agent works, moving on the e
   await expect(brand.getByTestId('logo')).toHaveAttribute('data-animated', 'true');
   await page.getByRole('button', { name: 'Stop' }).click();
   await expect(brand.getByTestId('logo')).toHaveAttribute('data-animated', 'false');
+});
+
+test('keeps the preferences saved under the old name, agent-web-ui', async ({ page }) => {
+  await page.addInitScript(() => {
+    if (sessionStorage.getItem('seeded') !== null) return;
+    sessionStorage.setItem('seeded', '1');
+    localStorage.setItem('agent-web-ui.theme', 'dark');
+    localStorage.setItem('agent-web-ui.sidebar-width', '320');
+  });
+  await openChat(page);
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  const keys = await page.evaluate(() => ({
+    theme: localStorage.getItem('omniscient.theme'),
+    width: localStorage.getItem('omniscient.sidebar-width'),
+    old: Object.keys(localStorage).filter((k) => k.startsWith('agent-web-ui.')),
+  }));
+  expect(keys).toEqual({ theme: 'dark', width: '320', old: [] });
 });

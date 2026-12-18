@@ -1,4 +1,4 @@
-const STORAGE_KEY = 'agent-web-ui.history';
+const STORAGE_KEY = 'omniscient.history';
 export const MAX_HISTORY = 100;
 
 function load(storage: Storage | undefined): string[] {

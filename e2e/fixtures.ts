@@ -42,7 +42,7 @@ export const test = base.extend<{ server: string }>({
   // eslint-disable-next-line no-empty-pattern
   server: async ({}, use) => {
     const port = await freePort();
-    const cache = mkdtempSync(path.join(tmpdir(), 'agent-web-ui-e2e-'));
+    const cache = mkdtempSync(path.join(tmpdir(), 'omniscient-e2e-'));
     const child = spawn(
       'node',
       ['packages/server/dist/bin.js', '--', 'node', 'packages/mock-agent/dist/bin.js'],

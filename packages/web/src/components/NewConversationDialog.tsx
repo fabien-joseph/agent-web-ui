@@ -4,7 +4,7 @@ import {
   templateVariables,
   type ConversationTemplate,
   type TemplateDraft,
-} from '@agent-web-ui/shared';
+} from '@omniscient/shared';
 import { useEffect, useId, useState, type ReactNode, type SyntheticEvent } from 'react';
 import { createPortal } from 'react-dom';
 import type { TemplateList } from '../chat/state.ts';

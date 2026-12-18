@@ -18,7 +18,7 @@ import {
   type ToolCallContent,
   type ToolCallPatch,
   type ToolKind,
-} from '@agent-web-ui/shared';
+} from '@omniscient/shared';
 
 const TOOL_KINDS: ReadonlySet<string> = new Set<ToolKind>([
   'read',
@@ -239,7 +239,7 @@ const SETTING_CATEGORIES: ReadonlySet<string> = new Set<SettingCategory>([
 
 /**
  * Options that let the agent act without asking for permission, such as
- * Copilot's Autopilot mode ("enables allow-all"). agent-web-ui never offers them.
+ * Copilot's Autopilot mode ("enables allow-all"). Omniscient never offers them.
  */
 const UNSAFE_OPTION = /autopilot|allow[-_ ]?all|yolo/i;
 

@@ -1,8 +1,8 @@
-import type { AccountUsage as AccountUsageData, ConversationSummary } from '@agent-web-ui/shared';
+import type { AccountUsage as AccountUsageData, ConversationSummary } from '@omniscient/shared';
 import type { PastSessions } from '../chat/state.ts';
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { useResizableWidth, type WidthLimits } from '../chat/useResizableWidth.ts';
-import { MAX_TITLE_LENGTH } from '@agent-web-ui/shared';
+import { MAX_TITLE_LENGTH } from '@omniscient/shared';
 import { formatRelativeTime, MINUTE } from '../format.ts';
 import {
   ChevronIcon,
@@ -19,11 +19,11 @@ import { ThemeToggle } from './ThemeToggle.tsx';
 import { OmniLogo } from './OmniLogo.tsx';
 import { Tooltip } from './Tooltip.tsx';
 
-const SIDEBAR_STORAGE_KEY = 'agent-web-ui.sidebar';
-const HISTORY_STORAGE_KEY = 'agent-web-ui.history-open';
+const SIDEBAR_STORAGE_KEY = 'omniscient.sidebar';
+const HISTORY_STORAGE_KEY = 'omniscient.history-open';
 const WIDE_QUERY = '(min-width: 900px)';
 const SIDEBAR_WIDTH: WidthLimits = {
-  storageKey: 'agent-web-ui.sidebar-width',
+  storageKey: 'omniscient.sidebar-width',
   initial: 260,
   min: 200,
   max: 480,

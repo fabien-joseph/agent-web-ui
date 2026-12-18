@@ -1,4 +1,4 @@
-import type { AccountUsage } from '@agent-web-ui/shared';
+import type { AccountUsage } from '@omniscient/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AccountWatcher } from './account-watcher.js';
 

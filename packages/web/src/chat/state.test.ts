@@ -1,4 +1,4 @@
-import type { PlanEntry, ServerMessage, SessionSetting, ToolCall } from '@agent-web-ui/shared';
+import type { PlanEntry, ServerMessage, SessionSetting, ToolCall } from '@omniscient/shared';
 import { describe, expect, it } from 'vitest';
 import { chatReducer, initialChatState } from './state.ts';
 import type { ChatAction, ChatState } from './state.ts';

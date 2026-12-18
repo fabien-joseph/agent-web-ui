@@ -1,5 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import type { TokenPricing } from '@agent-web-ui/shared';
+import type { TokenPricing } from '@omniscient/shared';
 import type { KeyboardEvent, ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { CheckIcon, ChevronIcon } from './icons.tsx';

@@ -9,19 +9,19 @@ import {
   MAX_TITLE_LENGTH,
   type ConversationTemplate,
   type TemplateDraft,
-} from '@agent-web-ui/shared';
+} from '@omniscient/shared';
 import { z } from 'zod';
 
-/** `$XDG_CONFIG_HOME/agent-web-ui/templates.json`, else `~/.config/agent-web-ui/templates.json`. */
+/** `$XDG_CONFIG_HOME/omniscient/templates.json`, else `~/.config/omniscient/templates.json`. */
 export function defaultTemplatesFile(env: NodeJS.ProcessEnv = process.env): string {
   const config = env.XDG_CONFIG_HOME ?? path.join(homedir(), '.config');
-  return path.join(config, 'agent-web-ui', 'templates.json');
+  return path.join(config, 'omniscient', 'templates.json');
 }
 
-/** `$XDG_DATA_HOME/agent-web-ui/notes`, else `~/.local/share/agent-web-ui/notes`. */
+/** `$XDG_DATA_HOME/omniscient/notes`, else `~/.local/share/omniscient/notes`. */
 export function defaultNotesDir(env: NodeJS.ProcessEnv = process.env): string {
   const data = env.XDG_DATA_HOME ?? path.join(homedir(), '.local', 'share');
-  return path.join(data, 'agent-web-ui', 'notes');
+  return path.join(data, 'omniscient', 'notes');
 }
 
 export class TemplateError extends Error {}

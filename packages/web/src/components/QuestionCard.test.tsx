@@ -1,4 +1,4 @@
-import type { QuestionRequest } from '@agent-web-ui/shared';
+import type { QuestionRequest } from '@omniscient/shared';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';

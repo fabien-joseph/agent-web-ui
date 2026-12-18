@@ -126,7 +126,7 @@ describe('FolderPicker', () => {
   });
 
   it('lists recent folders while the input is unchanged and completes them', async () => {
-    localStorage.setItem('agent-web-ui.recent-folders', JSON.stringify(['/srv/a', '/srv/b']));
+    localStorage.setItem('omniscient.recent-folders', JSON.stringify(['/srv/a', '/srv/b']));
     setup();
     await listed();
     const recent = screen.getAllByTestId('folder-recent');

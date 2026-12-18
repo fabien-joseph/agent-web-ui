@@ -5,14 +5,14 @@ import {
   MAX_FILES_PER_PROMPT,
   MAX_IMAGE_BYTES,
   MAX_IMAGES_PER_PROMPT,
-} from '@agent-web-ui/shared';
+} from '@omniscient/shared';
 import type {
   FileAttachment,
   ImageAttachment,
   ImageMimeType,
   SlashCommand,
   Usage,
-} from '@agent-web-ui/shared';
+} from '@omniscient/shared';
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { ClipboardEvent, DragEvent, KeyboardEvent, ReactNode } from 'react';
 import { formatBytes } from '../format.ts';
@@ -134,7 +134,7 @@ const MAX_HEIGHT_RATIO = 0.7;
  * beyond it, unless it was resized during the message being written.
  */
 const INPUT_HEIGHT: WidthLimits = {
-  storageKey: 'agent-web-ui.composer-height',
+  storageKey: 'omniscient.composer-height',
   initial: 0,
   min: 0,
   max: 10_000,

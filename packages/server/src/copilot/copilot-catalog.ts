@@ -1,5 +1,5 @@
 import path from 'node:path';
-import type { TokenPricing } from '@agent-web-ui/shared';
+import type { TokenPricing } from '@omniscient/shared';
 import { withCopilotHeadless, type HeadlessOptions } from './headless.js';
 
 // Model token prices, read from the Copilot CLI catalog (see headless.ts).

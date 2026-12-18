@@ -24,7 +24,7 @@ describe('ThemeToggle', () => {
     await userEvent.keyboard('{ArrowDown}{ArrowDown}{Enter}');
     expect(screen.queryByRole('menu')).not.toBeInTheDocument();
     expect(document.documentElement).toHaveAttribute('data-theme', 'dark');
-    expect(localStorage.getItem('agent-web-ui.theme')).toBe('dark');
+    expect(localStorage.getItem('omniscient.theme')).toBe('dark');
     expect(button).toHaveAccessibleName('Theme: Dark');
     expect(button).toHaveFocus();
   });

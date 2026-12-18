@@ -8,7 +8,7 @@ import {
   type QuestionField,
   type QuestionRequest,
   type QuestionStatus,
-} from '@agent-web-ui/shared';
+} from '@omniscient/shared';
 import { useId, useState, type SyntheticEvent } from 'react';
 import { Markdown } from './Markdown.tsx';
 import { CheckIcon, QuestionIcon } from './icons.tsx';

@@ -1,4 +1,4 @@
-import type { ConversationTemplate } from '@agent-web-ui/shared';
+import type { ConversationTemplate } from '@omniscient/shared';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';

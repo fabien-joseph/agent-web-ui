@@ -1,4 +1,4 @@
-import type { AccountQuota, AccountUsage } from '@agent-web-ui/shared';
+import type { AccountQuota, AccountUsage } from '@omniscient/shared';
 import { withCopilotHeadless, type HeadlessOptions } from './headless.js';
 
 interface QuotaSnapshot {

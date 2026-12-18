@@ -1,4 +1,4 @@
-import type { PermissionOption, PermissionRequest, ToolCallPatch } from '@agent-web-ui/shared';
+import type { PermissionOption, PermissionRequest, ToolCallPatch } from '@omniscient/shared';
 import { useId, useState } from 'react';
 import type { PermissionStatus } from '../chat/state.ts';
 import { Collapsible } from './Collapsible.tsx';

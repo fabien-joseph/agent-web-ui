@@ -1,6 +1,6 @@
-# agent-web-ui
+# Omniscient
 
-A local web chat UI for coding agents that speak the
+Omniscient (formerly agent-web-ui) is a local web chat UI for coding agents that speak the
 [Agent Client Protocol (ACP)](https://agentclientprotocol.com), starting with
 [GitHub Copilot CLI](https://docs.github.com/en/copilot/reference/copilot-cli-reference/acp-server).
 
@@ -10,7 +10,7 @@ A local web chat UI for coding agents that speak the
 ## How it works
 
 ```
-Browser  ──WebSocket──▶  agent-web-ui server  ──stdio (ACP)──▶  copilot --acp --stdio
+Browser  ──WebSocket──▶  Omniscient server    ──stdio (ACP)──▶  copilot --acp --stdio
          127.0.0.1 only                         child process
 ```
 
@@ -23,7 +23,7 @@ Browser  ──WebSocket──▶  agent-web-ui server  ──stdio (ACP)──�
 - Only requests addressed to `127.0.0.1`/`localhost` are served, and the WebSocket only accepts the
   server's own origin (protection against DNS rebinding and cross-site WebSocket hijacking).
 - Every permission request from the agent (writing a file, running a command…) is shown in the UI and waits
-  for your decision: agent-web-ui never approves anything on its own. The agent decides which actions need
+  for your decision: Omniscient never approves anything on its own. The agent decides which actions need
   permission: GitHub Copilot CLI, for example, runs commands it considers read-only (such as `ls`) without
   asking.
 
@@ -89,27 +89,27 @@ but it works on any Linux or macOS machine.
 There is no npm package yet: install from a clone. In WSL (or any Linux/macOS shell):
 
 ```sh
-git clone https://github.com/fabien-joseph/agent-web-ui.git
-cd agent-web-ui
+git clone https://github.com/fabien-joseph/omniscient.git
+cd omniscient
 npm ci
 npm run build
-npm link -w packages/server   # puts the `agent-web-ui` command on your PATH
+npm link -w packages/server   # puts the `omniscient` command on your PATH
 ```
 
-To update: `git pull && npm ci && npm run build`. To uninstall: `npm rm -g agent-web-ui`.
+To update: `git pull && npm ci && npm run build`. To uninstall: `npm rm -g omniscient`.
 
 ## Usage
 
 ```sh
 cd ~/dev/my-project
-agent-web-ui
+omniscient
 ```
 
 Then open <http://localhost:7420> (from Windows too, when running in WSL). The agent works in the
 current directory, and starts when the page opens. Stop the server with Ctrl+C.
 
 ```
-agent-web-ui [options] [-- <agent command>...]
+omniscient [options] [-- <agent command>...]
 
   -C, --cwd <dir>    Working directory of the agent (default: current directory)
   -p, --port <port>  HTTP port, always bound to 127.0.0.1 (default: 7420)
@@ -119,7 +119,7 @@ agent-web-ui [options] [-- <agent command>...]
 ```
 
 The agent command defaults to `copilot --acp --stdio`. Anything after `--` replaces it, for example
-`agent-web-ui -- copilot --acp --stdio --model gpt-5`.
+`omniscient -- copilot --acp --stdio --model gpt-5`.
 
 Several conversations can run at once (sidebar); each one has its own working directory, chosen when
 it starts (`--cwd` is the default). Conversations live in the server's memory; with Copilot CLI, past
@@ -128,7 +128,7 @@ sessions (including those started in its terminal UI) can be resumed from the si
 ### Run as a service (systemd)
 
 To have the server always running, use the systemd user service in
-[`contrib/systemd/agent-web-ui.service`](contrib/systemd/agent-web-ui.service). In WSL, systemd must
+[`contrib/systemd/omniscient.service`](contrib/systemd/omniscient.service). In WSL, systemd must
 be enabled first: add the following to `/etc/wsl.conf`, then run `wsl --shutdown` from Windows.
 
 ```ini
@@ -140,12 +140,12 @@ Then:
 
 ```sh
 mkdir -p ~/.config/systemd/user
-cp contrib/systemd/agent-web-ui.service ~/.config/systemd/user/
+cp contrib/systemd/omniscient.service ~/.config/systemd/user/
 # Edit the ExecStart and PATH lines (see the comments in the file):
 #   command -v node; dirname "$(command -v copilot)"; pwd
 systemctl --user daemon-reload
-systemctl --user enable --now agent-web-ui
-journalctl --user -u agent-web-ui -f   # logs
+systemctl --user enable --now omniscient
+journalctl --user -u omniscient -f   # logs
 ```
 
 The service starts with your first WSL session. To keep it running when no WSL terminal is open, run
@@ -167,7 +167,7 @@ for example with a `.cmd` file (replace `Ubuntu` with your distribution, see `ws
 
 ```bat
 @echo off
-start "" wsl.exe -d Ubuntu -- bash -lc "agent-web-ui --cwd ~"
+start "" wsl.exe -d Ubuntu -- bash -lc "omniscient --cwd ~"
 timeout /t 3 /nobreak >nul
 start "" msedge.exe --app=http://localhost:7420
 ```
@@ -206,17 +206,22 @@ Environment variables (command-line options take precedence):
 | `AGENT_CWD`             | current directory       | Working directory of the agent                                         |
 | `WEB_ROOT`              | `packages/web/dist`     | Directory of the built web UI                                          |
 | `EXTRA_ALLOWED_ORIGINS` | _(none)_                | Comma-separated extra origins allowed to open the WebSocket (dev only) |
-| `AGENT_WEB_UI_DEBUG`    | _(unset)_               | Set to `1` to log a summary of every ACP message (prefix `[acp]`)      |
+| `OMNISCIENT_DEBUG`      | _(unset)_               | Set to `1` to log a summary of every ACP message (prefix `[acp]`)      |
 
 Attached files are kept while their conversation lasts, in
-`$XDG_CACHE_HOME/agent-web-ui/uploads` (default `~/.cache/agent-web-ui/uploads`), outside your
+`$XDG_CACHE_HOME/omniscient/uploads` (default `~/.cache/omniscient/uploads`), outside your
 projects.
 
-Templates are saved in `$XDG_CONFIG_HOME/agent-web-ui/templates.json` (default
-`~/.config/agent-web-ui/templates.json`), which can also be edited by hand. The notes files of
-conversations started from a template are in `$XDG_DATA_HOME/agent-web-ui/notes/<template>/`
-(default `~/.local/share/agent-web-ui/notes/`), named after the conversation's title; with Copilot
+Templates are saved in `$XDG_CONFIG_HOME/omniscient/templates.json` (default
+`~/.config/omniscient/templates.json`), which can also be edited by hand. The notes files of
+conversations started from a template are in `$XDG_DATA_HOME/omniscient/notes/<template>/`
+(default `~/.local/share/omniscient/notes/`), named after the conversation's title; with Copilot
 CLI, the agent asks once for permission to write there (outside the conversation's folder).
+
+Coming from agent-web-ui (the former name): on its first start, Omniscient moves
+`~/.config/agent-web-ui` and `~/.local/share/agent-web-ui` to the new folders (the old data path
+stays as a link, so conversations started before still find their notes), and the page keeps the
+preferences saved in the browser. `AGENT_WEB_UI_DEBUG` still works.
 
 With `npm start`, options go after an extra `--`: `npm start -- --cwd ~/dev -- node path/to/agent.js`.
 
@@ -225,7 +230,7 @@ With `npm start`, options go after an extra `--`: `npm start -- --cwd ~/dev -- n
 ```
 packages/
   shared/      WebSocket protocol types shared by server and web UI
-  server/      HTTP + WebSocket server, ACP client (the `agent-web-ui` command)
+  server/      HTTP + WebSocket server, ACP client (the `omniscient` command)
   web/         React + Vite web UI
   mock-agent/  Fake ACP agent for development and tests
 e2e/           Playwright end-to-end tests

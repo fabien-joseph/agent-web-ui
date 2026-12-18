@@ -1,4 +1,4 @@
-import type { SessionSetting } from '@agent-web-ui/shared';
+import type { SessionSetting } from '@omniscient/shared';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';

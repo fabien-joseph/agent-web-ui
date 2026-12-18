@@ -1,4 +1,4 @@
-import type { SessionGrant } from '@agent-web-ui/shared';
+import type { SessionGrant } from '@omniscient/shared';
 import { useCallback, useId, useRef, useState } from 'react';
 import { formatRelativeTime } from '../format.ts';
 import { ShieldIcon } from './icons.tsx';

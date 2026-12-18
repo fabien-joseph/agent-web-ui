@@ -1,4 +1,4 @@
-import type { ToolCallContent } from '@agent-web-ui/shared';
+import type { ToolCallContent } from '@omniscient/shared';
 import type { ReactNode } from 'react';
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { Collapsible } from './Collapsible.tsx';

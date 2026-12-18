@@ -1,4 +1,4 @@
-import type { AccountQuota, AccountUsage as Usage } from '@agent-web-ui/shared';
+import type { AccountQuota, AccountUsage as Usage } from '@omniscient/shared';
 import { useCallback, useId, useRef, useState } from 'react';
 import { formatRelativeTime, usageLevel } from '../format.ts';
 import { Popover } from './Popover.tsx';

@@ -1,4 +1,4 @@
-# @agent-web-ui/mock-agent
+# @omniscient/mock-agent
 
 A fake [ACP](https://agentclientprotocol.com) agent speaking JSON-RPC (NDJSON) over stdio, built with
 `@agentclientprotocol/sdk`. Used for development, unit tests, end-to-end tests and CI, so that no real
@@ -55,7 +55,7 @@ replays its messages as `user_message_chunk` and `agent_message_chunk` updates.
 Like Copilot CLI, which keeps sessions on disk, the mock saves them (without
 "Always allow") as JSON files in `MOCK_AGENT_SESSIONS_DIR`, by default
 `$TMPDIR/mock-agent-sessions-<parent pid>`: every mock started by one
-agent-web-ui server (one per conversation) can list and load them.
+Omniscient server (one per conversation) can list and load them.
 
 With `MOCK_AGENT_ENDLESS_LIST=1`, `session/list` always returns a next cursor,
 like a misbehaving agent.

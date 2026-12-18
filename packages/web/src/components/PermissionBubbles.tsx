@@ -1,4 +1,4 @@
-import { quickChoices, type QuestionAnswer } from '@agent-web-ui/shared';
+import { quickChoices, type QuestionAnswer } from '@omniscient/shared';
 import { useId, useState } from 'react';
 import { quickOptions, type AlertItem, type QuestionItem } from '../chat/permissions.ts';
 import { Collapsible } from './Collapsible.tsx';

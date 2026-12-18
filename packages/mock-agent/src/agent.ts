@@ -80,7 +80,7 @@ const MODES = [
   {
     value: 'mock-mode#autopilot',
     name: 'Autopilot',
-    description: 'Autonomous mode that enables allow-all (never offered by agent-web-ui)',
+    description: 'Autonomous mode that enables allow-all (never offered by Omniscient)',
   },
 ];
 const MODELS = [
@@ -857,7 +857,7 @@ async function streamText(turn: TurnContext, text: string, delayMs = turn.chunkD
   }
 }
 
-/** An attached text file, as agent-web-ui puts it in the message (its name is captured). */
+/** An attached text file, as Omniscient puts it in the message (its name is captured). */
 const ATTACHED_TEXT = /^<attached_file name="([^"]*)"/;
 
 /** What the user typed: text blocks, without attached text files. */

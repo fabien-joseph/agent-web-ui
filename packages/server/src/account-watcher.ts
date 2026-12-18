@@ -1,4 +1,4 @@
-import type { AccountUsage } from '@agent-web-ui/shared';
+import type { AccountUsage } from '@omniscient/shared';
 
 export interface AccountWatcherOptions {
   /** Reads the usage; null when it cannot be read. */

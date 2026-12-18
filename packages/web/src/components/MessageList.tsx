@@ -1,8 +1,4 @@
-import {
-  splitTemplatePrompt,
-  type ImageAttachment,
-  type QuestionAnswer,
-} from '@agent-web-ui/shared';
+import { splitTemplatePrompt, type ImageAttachment, type QuestionAnswer } from '@omniscient/shared';
 import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { ReactNode } from 'react';

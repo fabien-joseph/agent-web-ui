@@ -29,7 +29,7 @@ export class CliError extends Error {}
 export const DEFAULT_PORT = 7420;
 export const DEFAULT_AGENT_COMMAND = 'copilot --acp --stdio';
 
-export const USAGE = `Usage: agent-web-ui [options] [-- <agent command>...]
+export const USAGE = `Usage: omniscient [options] [-- <agent command>...]
 
 Local web chat UI for ACP agents. Serves http://localhost:<port> and starts
 the agent (default: ${DEFAULT_AGENT_COMMAND}) when the page opens.
@@ -41,12 +41,12 @@ Options:
   -h, --help         Show this help
   -v, --version      Show the version
 
-Environment: AGENT_CWD, PORT, AGENT_COMMAND, AGENT_WEB_UI_DEBUG=1 (options win).
+Environment: AGENT_CWD, PORT, AGENT_COMMAND, OMNISCIENT_DEBUG=1 (options win).
 
 Examples:
-  agent-web-ui
-  agent-web-ui --cwd ~/dev/my-project --port 8080
-  agent-web-ui -- copilot --acp --stdio --model gpt-5`;
+  omniscient
+  omniscient --cwd ~/dev/my-project --port 8080
+  omniscient -- copilot --acp --stdio --model gpt-5`;
 
 const defaultWebRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../web/dist');
 
@@ -78,7 +78,7 @@ export function parseCli(argv: readonly string[], env: NodeJS.ProcessEnv): Cli {
     const message = error instanceof Error ? error.message : String(error);
     throw new CliError(
       /positional/i.test(message)
-        ? `${message}. Put the agent command after --, e.g. agent-web-ui -- my-agent --acp`
+        ? `${message}. Put the agent command after --, e.g. omniscient -- my-agent --acp`
         : message,
     );
   }
@@ -108,7 +108,9 @@ export function parseCli(argv: readonly string[], env: NodeJS.ProcessEnv): Cli {
         // Compared with the browser's Origin header: lowercase, no trailing slash.
         .map((origin) => origin.trim().toLowerCase().replace(/\/+$/, ''))
         .filter((origin) => origin !== ''),
-      debug: values.debug === true || env.AGENT_WEB_UI_DEBUG === '1',
+      // AGENT_WEB_UI_DEBUG: the name before the app was renamed Omniscient.
+      debug:
+        values.debug === true || env.OMNISCIENT_DEBUG === '1' || env.AGENT_WEB_UI_DEBUG === '1',
     },
   };
 }

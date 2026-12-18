@@ -27,7 +27,7 @@ export const MAX_TEMPLATE_VARIABLE_LENGTH = 200;
 
 /**
  * Filled by the server, not asked: the path of a file kept for the
- * conversation (`~/.local/share/agent-web-ui/notes/…`), where the pre-prompt
+ * conversation (`~/.local/share/omniscient/notes/…`), where the pre-prompt
  * can ask the agent to keep its notes. It survives restarts, so a resumed
  * conversation finds it again.
  */

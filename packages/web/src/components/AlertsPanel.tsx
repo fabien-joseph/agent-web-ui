@@ -1,4 +1,4 @@
-import type { QuestionAnswer } from '@agent-web-ui/shared';
+import type { QuestionAnswer } from '@omniscient/shared';
 import {
   alertItems,
   pendingAlerts,
@@ -17,7 +17,7 @@ import { QuestionCard } from './QuestionCard.tsx';
 import { Tooltip } from './Tooltip.tsx';
 
 const PANEL_WIDTH: WidthLimits = {
-  storageKey: 'agent-web-ui.alerts-width',
+  storageKey: 'omniscient.alerts-width',
   initial: 360,
   min: 280,
   max: 720,

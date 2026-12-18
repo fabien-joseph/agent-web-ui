@@ -55,9 +55,9 @@ describe('PromptHistory', () => {
   it('survives a reload through localStorage, and tolerates bad data', () => {
     new PromptHistory().add('kept');
     expect(new PromptHistory().previous('')).toBe('kept');
-    localStorage.setItem('agent-web-ui.history', '{not json');
+    localStorage.setItem('omniscient.history', '{not json');
     expect(new PromptHistory().previous('')).toBeNull();
-    localStorage.setItem('agent-web-ui.history', '[1, "ok", null]');
+    localStorage.setItem('omniscient.history', '[1, "ok", null]');
     expect(new PromptHistory().previous('')).toBe('ok');
   });
 });

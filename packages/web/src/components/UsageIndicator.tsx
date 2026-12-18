@@ -1,4 +1,4 @@
-import type { Usage } from '@agent-web-ui/shared';
+import type { Usage } from '@omniscient/shared';
 import { usageLevel, usagePercent, usageTitle } from '../format.ts';
 import { Tooltip } from './Tooltip.tsx';
 

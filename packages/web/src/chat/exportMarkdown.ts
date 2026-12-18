@@ -1,4 +1,4 @@
-import { describeAnswer, splitTemplatePrompt, type SessionGrant } from '@agent-web-ui/shared';
+import { describeAnswer, splitTemplatePrompt, type SessionGrant } from '@omniscient/shared';
 import type { ChatItem } from './state.ts';
 import { indexSubagents, type SubagentItem } from './subagents.ts';
 

@@ -1,5 +1,5 @@
 // ACP adapter: the only module allowed to import @agentclientprotocol/sdk.
-// Everything exported here uses domain types from @agent-web-ui/shared.
+// Everything exported here uses domain types from @omniscient/shared.
 export {
   AgentStartError,
   SettingNotAllowedError,

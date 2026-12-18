@@ -1,4 +1,4 @@
-import { CONVERSATION_PARAM, WS_PATH } from '@agent-web-ui/shared';
+import { CONVERSATION_PARAM, WS_PATH } from '@omniscient/shared';
 import type {
   ClientMessage,
   FileAttachment,
@@ -6,7 +6,7 @@ import type {
   ServerMessage,
   QuestionAnswer,
   TemplateDraft,
-} from '@agent-web-ui/shared';
+} from '@omniscient/shared';
 import { useCallback, useEffect, useReducer, useRef } from 'react';
 import { addRecentFolder } from './recentFolders.ts';
 import { chatReducer, initialChatState } from './state.ts';
@@ -43,7 +43,7 @@ export interface UseChat {
   resumeSession: (sessionId: string) => void;
 }
 
-export const CONVERSATION_STORAGE_KEY = 'agent-web-ui.conversation';
+export const CONVERSATION_STORAGE_KEY = 'omniscient.conversation';
 
 function readStoredConversation(): string | null {
   try {

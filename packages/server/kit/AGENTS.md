@@ -16,17 +16,40 @@ when the two disagree. Answer the user in their language; write the base in Engl
 Across projects: `system-map.md` (who calls whom), `glossary.md` (business terms),
 `references/INDEX.md` (reference documents such as specifications).
 
-## When the user mentions a project
+## What the user asks, and what you do
 
-1. Find it in the index by id or alias, ignoring case. If it is not there, say so and offer
-   `/kb-explore <id>`.
-2. Read its `overview.md`, then only the sheets in `projects/<id>/flows/` that match the question.
-   Never read the whole base, nor a whole reference document.
-3. Find the project's code (see Project locations) and check there what you need. The base tells
-   you where to look; the code is the truth.
-4. If a sheet and the code disagree, tell the user and follow the code.
-5. For a reference document: `INDEX.md`, then its `summary.md`, then only the section you need of
-   its converted text.
+The user talks to you freely: never wait for a command. The `/kb-*` commands are only shortcuts
+to the same procedures. Recognize the intent and follow the matching procedure:
+
+| When the user…                                                     | Follow                               |
+| ------------------------------------------------------------------ | ------------------------------------ |
+| asks about a project: explain, summarize, find, "how does … work"  | Answer and learn, below              |
+| cloned or pulled a new project, or asks to explore or document one | `.github/skills/kb-explore/SKILL.md` |
+| says a project changed, or asks to bring the base up to date       | `.github/skills/kb-update/SKILL.md`  |
+| put a document in a `references/<doc>/original/` folder            | `.github/skills/kb-ingest/SKILL.md`  |
+| asks to review a `kb/` branch                                      | `.github/skills/kb-review/SKILL.md`  |
+
+If the intent is unclear, ask one short question.
+
+## Answer and learn
+
+Every question about a project goes through these steps, in this order:
+
+1. **Read what the base knows.** Find the project in the index by id or alias, ignoring case; a
+   folder in `<root>` that is not in the index is a project not documented yet. Read its
+   `overview.md`, then only the flow sheets that match the question. Its open branch, if any
+   (`git branch --list 'kb/<id>-*'`), may hold knowledge not merged yet: read it with
+   `git show <branch>:<file>`. Never read the whole base, nor a whole reference document
+   (`INDEX.md`, then its `summary.md`, then only the section you need).
+2. **Check and complete in the code** (Project locations). The base tells you where to look; the
+   code is the truth. Note where the base is wrong, stale (Freshness) or silent.
+3. **Improve the base before you answer**, when step 2 taught you something it does not hold or
+   showed it wrong: fix the sheet, or write the missing one (a flow not documented yet gets its
+   `flows/<flow>.md`; a project without a sheet gets a short `overview.md` first). Follow Writing
+   to the base. Skip this step when the base was right and complete, or the question was a one-off
+   detail (a single value, a yes or no).
+4. **Answer** from what you established; when a sheet covers it, answer with a summary of that sheet
+   and its path. End with one line: what you added to or fixed in the base, and on which branch.
 
 ## Project locations
 
@@ -47,12 +70,16 @@ changed, tell the user which parts may be stale.
 
 ## Writing to the base
 
-- Never write to the base on your own. When you learned something worth keeping, or found a stale
-  sheet, suggest `/kb-update <project>` in one line at a natural pause. Write only after the user
-  says yes.
-- Every write goes on a branch `kb/<project>-<yyyy-mm-dd>`, never on the default branch. Commit
-  there; pushing and opening the merge request are the user's, unless they ask you to.
-- Workflows (skills): `/kb-explore <project> [flow]`, `/kb-update [project]`, `/kb-review <branch>`,
+- You write on your own, as part of the procedures above, but never on the default branch. Use the
+  project's open branch `kb/<id>-<yyyy-mm-dd>` if there is one, else create it from the default
+  branch. A reference document goes on `kb/ref-<doc>-<yyyy-mm-dd>`.
+- Before switching branch, `git status --short` must be empty; otherwise ask the user. When done,
+  switch back to the branch you started on.
+- Commit each change (`docs(<id>): <what>`), with `status: draft` in the sheets you wrote. Pushing,
+  merge requests and merging are the user's; a person sets `status: reviewed` when merging.
+- When a sheet's `summary`, `aliases`, dependencies or flows change, rebuild the generated parts
+  (`.github/skills/kb-index/SKILL.md`).
+- Shortcuts: `/kb-explore <project> [flow]`, `/kb-update [project]`, `/kb-review <branch>`,
   `/kb-ingest <reference folder>`, `/kb-index`.
 
 ## Conventions for everything you write here

@@ -1,7 +1,6 @@
 ---
 name: kb-ingest
-description: Add a reference document (specification, standard, manual) to the knowledge base, converting it to text, summarizing it and indexing it. Use when the user has put a document in a references/<doc>/original/ folder.
-disable-model-invocation: true
+description: Add a reference document (specification, standard, manual) to the knowledge base, converting it to text, summarizing it and indexing it. Use when the user says they added a document, or put one in a references/<doc>/original/ folder.
 ---
 
 Add the reference document in: $ARGUMENTS

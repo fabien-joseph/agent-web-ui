@@ -54,6 +54,16 @@ describe('knowledge kit', () => {
     }
   });
 
+  it('lets the agent start every procedure from what the user says, without a command', async () => {
+    const agents = await read('AGENTS.md');
+    for (const name of await skillNames()) {
+      expect(agents, name).toContain(`.github/skills/${name}/SKILL.md`);
+      // A skill the model may not invoke only runs from a typed command.
+      const keys = frontMatter(await read(`.github/skills/${name}/SKILL.md`));
+      expect(keys.has('disable-model-invocation'), name).toBe(false);
+    }
+  });
+
   it('describes the reviewer agent and points it at the review skill', async () => {
     const agent = await read('.github/agents/kb-reviewer.agent.md');
     expect(frontMatter(agent).get('description')).toBeTruthy();

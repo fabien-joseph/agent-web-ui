@@ -18,23 +18,26 @@ kit; works with Copilot CLI alone.
 
    In Omniscient, open the conversation in this folder.
 
-3. Ask about a project by its name: "In Orders, explain how returns work". The agent finds the
-   project in the index of `AGENTS.md`, reads its sheet, then checks in the code.
+3. Talk to the agent; no command is needed.
 
-## Add to it
+## What you can ask
 
-| Command                        | What it does                                                                             |
-| ------------------------------ | ---------------------------------------------------------------------------------------- |
-| `/kb-explore <project>`        | First documentation of a project: `projects/<id>/overview.md`                            |
-| `/kb-explore <project> <flow>` | One business flow, followed through the code: `projects/<id>/flows/<flow>.md`            |
-| `/kb-update [project]`         | Proposes updates after code changes or what a conversation taught; writes once you agree |
-| `/kb-review <branch>`          | Checks a `kb/` branch against the code, in a new session, with another model (not Auto)  |
-| `/kb-ingest <folder>`          | Adds a reference document put in `<folder>/original/`                                    |
-| `/kb-index`                    | Rebuilds the index in `AGENTS.md` and `system-map.md`                                    |
+| You say                                                      | The agent                                                                                                          |
+| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------ |
+| "In Orders, explain how returns work"                        | Reads what the base knows, checks the code, writes or fixes the sheet, then answers with a summary of it           |
+| "I just cloned a new project, billing: explore it"           | Documents the project: `projects/billing/overview.md`                                                              |
+| "Document the return flow of Orders"                         | Follows the flow through the code: `projects/orders/flows/returns.md`                                              |
+| "Orders changed a lot, update the base"                      | Compares the sheets with the code since the commit they describe, and updates them                                 |
+| "I put the partner API spec in references/api-spec/original" | Converts it, summarizes it, indexes it                                                                             |
+| "Review the branch kb/orders-2026-12-18" (new session)       | Checks every claim of the branch against the code and writes a report; use another model than the writer, not Auto |
 
-Every change is made on a `kb/…` branch and goes through a merge request; a person merges it after
-the review. Generated parts (the index, the system map) are never edited by hand: on a merge
-conflict there, run `/kb-index` again.
+The same procedures exist as shortcuts: `/kb-explore <project> [flow]`, `/kb-update [project]`,
+`/kb-review <branch>`, `/kb-ingest <folder>`, `/kb-index` (rebuilds the index and the system map).
+
+The agent writes to the base on its own, but only on a branch `kb/<project>-<date>` (one open
+branch per project), and tells you what it added. You review and merge: nothing reaches the default
+branch without a person. Generated parts (the index in `AGENTS.md`, `system-map.md`) are never
+edited by hand: on a merge conflict there, ask the agent to rebuild them.
 
 ## Layout
 

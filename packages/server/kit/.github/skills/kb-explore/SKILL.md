@@ -1,11 +1,12 @@
 ---
 name: kb-explore
-description: Document a project in the knowledge base, or one of its business flows, by reading its code. Use when the user asks to explore, document or map a project or a flow.
+description: Explore a project's code and document it in the knowledge base, or one of its business flows. Use when the user says they cloned or pulled a new project, asks to explore, discover, document or map a project or a flow, or asks about a project the base has no sheet for.
 ---
 
 Explore and document: $ARGUMENTS
 
-The first word is the project id; anything after it names a business flow. With a project only,
+The project is the one the user named (the first word, when called as `/kb-explore`); a business
+flow, if they named one, comes after it. Its id is its folder name in `<root>`. With a project only,
 write or refresh `projects/<id>/overview.md`. With a flow, write `projects/<id>/flows/<flow>.md`.
 Follow AGENTS.md, above all its conventions. Work in short passes: the user's Copilot credits are
 limited, so read what you need, not everything.
@@ -18,8 +19,8 @@ limited, so read what you need, not everything.
    `git -C <path> rev-parse --short <reference_branch>`: this is `commit_read`. If the clone is on
    another branch or has local changes, tell the user: the sheet must describe the reference branch.
    Read files from that branch (`git -C <path> show <reference_branch>:<file>`) when they differ.
-3. In the base, create the branch `kb/<id>-<yyyy-mm-dd>` from the default branch, unless you are
-   already on a `kb/<id>-…` branch.
+3. In the base, switch to the project's open `kb/<id>-…` branch, or create `kb/<id>-<yyyy-mm-dd>`
+   from the default branch (AGENTS.md, Writing to the base).
 
 ## 2a. Overview pass (project only)
 

@@ -1,14 +1,14 @@
 ---
 name: kb-review
-description: Review a knowledge-base branch written by another agent, checking every claim against the code, and write a review report. Use when the user asks to review a kb/ branch or merge request.
-disable-model-invocation: true
+description: Review a knowledge-base branch written by another agent, checking every claim against the code, and write a review report. Use when the user asks to review or check a kb/ branch or merge request of the knowledge base.
 ---
 
 Review the knowledge-base branch: $ARGUMENTS
 
 You did not write this branch and must not trust it. Check it against the code. This session should
 run on another model than the one in the sheets' `author`: if it is the same, or either is "auto"
-or unknown, tell the user before you start.
+or unknown, tell the user before you start. If this conversation wrote or changed the branch, do not
+review it: ask the user to open a new conversation for the review.
 
 ## 1. Read the change
 

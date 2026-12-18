@@ -12,6 +12,22 @@ async function openChat(page: Page) {
 /** The server is shared by parallel tests: a unique word tells their conversations apart. */
 const uniqueWord = (prefix: string) => `${prefix}${Math.random().toString(36).slice(2, 8)}`;
 
+/**
+ * A conversation taller than the window, then the chat scrolled up with the
+ * wheel (as a user would): what comes next is out of view.
+ */
+async function fillChat(page: Page) {
+  await page.setViewportSize({ width: 1280, height: 560 });
+  for (const word of ['first', 'second']) {
+    await send(page, word);
+    await expect(page.getByTestId('status')).toHaveText('Ready');
+  }
+}
+async function scrollChatUp(page: Page) {
+  await page.locator('.scroll').hover();
+  await page.mouse.wheel(0, -5000);
+}
+
 async function send(page: Page, text: string) {
   await page.getByLabel('Message').fill(text);
   await page.getByLabel('Message').press('Enter');
@@ -112,9 +128,13 @@ test('cancelling dismisses a pending permission request', async ({ page }) => {
 
 test('answers a permission from the floating bubble, or finds it in the chat', async ({ page }) => {
   await openChat(page);
+  await fillChat(page);
   await send(page, 'permission');
-
   const bubble = page.getByTestId('permission-bubble');
+  // Its card is in view: no bubble repeats it.
+  await expect(page.getByTestId('permission-request')).toBeInViewport();
+  await expect(bubble).toHaveCount(0);
+  await scrollChatUp(page);
   await expect(bubble).toContainText('Edit src/example.ts');
   await expect(page.getByTestId('alerts-badge')).toHaveText('1');
   // Always allow needs its explanation: only in the chat and the panel.
@@ -124,6 +144,9 @@ test('answers a permission from the floating bubble, or finds it in the chat', a
   const card = page.getByTestId('permission-request');
   await expect(card).toHaveClass(/permission-flash/);
   await expect(card.getByRole('button', { name: 'Allow', exact: true })).toBeFocused();
+  // Now in view: the bubble steps aside, and comes back once scrolled away.
+  await expect(bubble).toHaveCount(0);
+  await scrollChatUp(page);
 
   await bubble.getByRole('button', { name: 'Allow', exact: true }).click();
   await expect(card).toContainText('Answered: Allow');
@@ -134,7 +157,10 @@ test('answers a permission from the floating bubble, or finds it in the chat', a
 
 test('folds several requests into one bubble, and the panel replaces it', async ({ page }) => {
   await openChat(page);
+  await fillChat(page);
   await send(page, 'permissions');
+  await expect(page.getByTestId('permission-request')).toHaveCount(2);
+  await scrollChatUp(page);
 
   const bubble = page.getByTestId('permission-bubble');
   await expect(bubble).toContainText('2 permission requests');
@@ -1121,9 +1147,11 @@ test.describe('questions', () => {
     page,
   }) => {
     await openChat(page);
+    await fillChat(page);
     await send(page, 'question');
     const card = page.getByTestId('question-card');
     await expect(card).toContainText('Which color do you prefer?');
+    await scrollChatUp(page);
     // The question replaces the tool call that asks it.
     await expect(page.getByText('ask_user')).toHaveCount(0);
     await expect(page.getByTestId('alerts-badge')).toHaveText('1');

@@ -56,7 +56,7 @@ but it works on any Linux or macOS machine.
   question waits for you and is never answered on your behalf
 - Answer permissions and questions without scrolling back down: a floating bubble (top right)
   shows new requests with Allow, Reject (or a question's choices) and a link to their place in the
-  chat, several requests folding into one; a
+  chat, several requests folding into one; it leaves out those whose card is on screen; a
   panel on the right (its button counts the waiting requests) shows each with what the agent said
   before asking (a long message shows its end, and unfolds) and every detail, and replaces the
   bubbles while it is open

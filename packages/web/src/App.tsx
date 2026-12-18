@@ -3,6 +3,7 @@ import { useCallback, useRef, useState } from 'react';
 import { requestNotificationPermission, useAttention } from './chat/useAttention.ts';
 import { downloadText, exportFileName, toMarkdown } from './chat/exportMarkdown.ts';
 import { pendingAlerts, showPermissionInChat } from './chat/permissions.ts';
+import { useVisibleRequests } from './chat/useVisibleRequests.ts';
 import { useAutoScroll } from './chat/useAutoScroll.ts';
 import { isWideScreen, usePanelOpen } from './chat/usePanelOpen.ts';
 import { useChat } from './chat/useChat.ts';
@@ -60,6 +61,9 @@ export function App() {
   // Requests read in the panel or put away: no floating bubble for them.
   const [seen, setSeen] = useState<ReadonlySet<string>>(() => new Set());
   const unseen = pending.filter((i) => !seen.has(i.requestId));
+  // Cards on screen in the chat need no bubble: it would show them twice.
+  const onScreen = useVisibleRequests(pending.map((i) => i.requestId));
+  const bubbled = unseen.filter((i) => !onScreen.has(i.requestId));
   const markSeen = () => {
     setSeen(new Set([...seen, ...unseen.map((i) => i.requestId)]));
   };
@@ -334,9 +338,9 @@ export function App() {
       {panelOpen ? null : (
         <div className="alerts-reveal">
           <PanelToggle open={false} pending={pending.length} onToggle={togglePanel} />
-          {unseen.length > 0 && !opening ? (
+          {bubbled.length > 0 && !opening ? (
             <PermissionBubbles
-              requests={unseen}
+              requests={bubbled}
               onAnswer={answerPermission}
               onAnswerQuestion={answerQuestion}
               onShow={showInChat}

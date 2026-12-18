@@ -1,0 +1,6 @@
+# Copy to locations.local.yaml (ignored by git) to override locations.yaml on your machine.
+
+# root: /mnt/data/dev
+# projects:
+#   orders:
+#     path: ~/forks/orders

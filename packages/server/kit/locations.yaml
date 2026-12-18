@@ -1,0 +1,13 @@
+# Where the projects' clones are, for everyone on the team.
+# Personal differences go in locations.local.yaml (not committed): it wins key by key.
+
+# The folder that holds the clones. A project is in <root>/<id> unless it sets `path`.
+root: ~/dev
+
+# Declare a project only to give its repository, its reference branch (default: main)
+# or a path that does not follow the convention.
+projects: {}
+#  orders:
+#    repo: https://git.example.com/team/orders
+#    reference_branch: main
+#    path: ${root}/orders-service

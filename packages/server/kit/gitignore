@@ -1,0 +1,7 @@
+# Personal overrides of locations.yaml
+locations.local.yaml
+
+# Reference documents as provided (PDF, Word…) stay on your machine: their licence may not allow
+# sharing them. Remove these lines in a base allowed to hold them.
+references/*/original/
+projects/*/references/*/original/

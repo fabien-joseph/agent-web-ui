@@ -1,0 +1,163 @@
+import { execFile } from 'node:child_process';
+import { mkdtemp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
+import { afterEach, describe, expect, it } from 'vitest';
+
+const run = promisify(execFile);
+const kitDir = fileURLToPath(new URL('../../kit/', import.meta.url));
+
+const read = (file: string) => readFile(path.join(kitDir, file), 'utf8');
+
+/** The keys of a Markdown file's front matter (only what the kit needs: one key per line). */
+function frontMatter(text: string): Map<string, string> {
+  const match = /^---\n([\s\S]*?)\n---\n/.exec(text);
+  if (!match?.[1]) throw new Error('No front matter');
+  const keys = new Map<string, string>();
+  for (const line of match[1].split('\n')) {
+    const key = /^([a-z_-]+):\s*(.*)$/.exec(line);
+    if (key?.[1] !== undefined) keys.set(key[1], (key[2] ?? '').replace(/\s+#.*$/, ''));
+  }
+  return keys;
+}
+
+async function skillNames(): Promise<string[]> {
+  const entries = await readdir(path.join(kitDir, '.github/skills'), { withFileTypes: true });
+  return entries.filter((entry) => entry.isDirectory()).map((entry) => entry.name);
+}
+
+describe('knowledge kit', () => {
+  it('keeps AGENTS.md short, with the generated index between its markers', async () => {
+    const agents = await read('AGENTS.md');
+    // The spec's budget is 300 lines with 50 projects: the kit's own part must leave room.
+    expect(agents.split('\n').length).toBeLessThan(150);
+    expect(agents).toMatch(/<!-- kb-index:start[^>]*-->[\s\S]*<!-- kb-index:end -->/);
+  });
+
+  it('gives every skill a name matching its folder and a description', async () => {
+    const names = await skillNames();
+    expect(names.sort()).toEqual(['kb-explore', 'kb-index', 'kb-ingest', 'kb-review', 'kb-update']);
+    for (const name of names) {
+      const keys = frontMatter(await read(`.github/skills/${name}/SKILL.md`));
+      expect(keys.get('name')).toBe(name);
+      expect(keys.get('description')?.length).toBeGreaterThan(40);
+    }
+  });
+
+  it('names only existing skills in AGENTS.md and the README, and all of them', async () => {
+    const names = await skillNames();
+    for (const file of ['AGENTS.md', 'README.md']) {
+      const mentioned = new Set((await read(file)).match(/\/kb-[a-z]+/g)?.map((m) => m.slice(1)));
+      expect([...mentioned].sort(), file).toEqual(names.sort());
+    }
+  });
+
+  it('describes the reviewer agent and points it at the review skill', async () => {
+    const agent = await read('.github/agents/kb-reviewer.agent.md');
+    expect(frontMatter(agent).get('description')).toBeTruthy();
+    expect(agent).toContain('.github/skills/kb-review/SKILL.md');
+  });
+
+  it('puts the freshness keys in the front matter of every sheet template', async () => {
+    for (const template of ['overview.md', 'flow.md']) {
+      const keys = frontMatter(await read(`templates/${template}`));
+      for (const key of [
+        'project',
+        'summary',
+        'branch_read',
+        'commit_read',
+        'read_date',
+        'status',
+      ]) {
+        expect(keys.has(key), `${template}: ${key}`).toBe(true);
+      }
+    }
+    expect(frontMatter(await read('templates/overview.md')).has('aliases')).toBe(true);
+    expect(frontMatter(await read('templates/reference-summary.md')).has('shared')).toBe(true);
+  });
+
+  it('has the eleven sections of a project sheet, Dependencies included for the system map', async () => {
+    const headings = (await read('templates/overview.md')).match(/^## .+$/gm);
+    expect(headings).toEqual([
+      '## Purpose',
+      '## Tech stack',
+      '## Architecture',
+      '## Entry points',
+      '## Outputs',
+      '## Dependencies',
+      '## Business flows',
+      '## Configuration and environments',
+      '## Build, test and run locally',
+      '## Pitfalls',
+      '## Open questions',
+    ]);
+  });
+
+  it('keeps personal locations and original documents out of git', async () => {
+    // Shipped as `gitignore`: npm never publishes a file named .gitignore.
+    const ignore = (await read('gitignore')).split('\n');
+    expect(ignore).toContain('locations.local.yaml');
+    expect(ignore).toContain('references/*/original/');
+    expect(ignore).toContain('projects/*/references/*/original/');
+  });
+
+  it('writes in English only: no French left in the kit', async () => {
+    const files = [
+      'AGENTS.md',
+      'README.md',
+      'templates/overview.md',
+      'templates/flow.md',
+      'templates/reference-summary.md',
+      ...(await skillNames()).map((name) => `.github/skills/${name}/SKILL.md`),
+    ];
+    for (const file of files) {
+      expect(await read(file), file).not.toMatch(/[àâçéèêëîïôûùüÿœ]/i);
+    }
+  });
+});
+
+describe('convert-reference.sh', () => {
+  let base: string | undefined;
+
+  afterEach(async () => {
+    if (base) await rm(base, { recursive: true, force: true });
+    base = undefined;
+  });
+
+  const script = path.join(kitDir, 'scripts/convert-reference.sh');
+
+  async function referenceFolder(files: Record<string, string>): Promise<string> {
+    base = await mkdtemp(path.join(tmpdir(), 'kb-ref-'));
+    const folder = path.join(base, 'references', 'spec');
+    await mkdir(path.join(folder, 'original'), { recursive: true });
+    for (const [name, content] of Object.entries(files)) {
+      await writeFile(path.join(folder, 'original', name), content);
+    }
+    return folder;
+  }
+
+  it('copies a text document next to its original, with a header saying how', async () => {
+    const folder = await referenceFolder({ 'spec-v2.txt': 'Section 1\nHello\n' });
+    const { stdout } = await run('bash', [script, folder]);
+    expect(stdout).toContain('spec.md');
+    const converted = await readFile(path.join(folder, 'spec.md'), 'utf8');
+    expect(converted).toMatch(/^<!-- Converted from original\/spec-v2\.txt with copy on /);
+    expect(converted).toContain('Section 1\nHello\n');
+  });
+
+  it('refuses a folder with more than one original', async () => {
+    const folder = await referenceFolder({ 'a.txt': 'a', 'b.txt': 'b' });
+    await expect(run('bash', [script, folder])).rejects.toMatchObject({
+      stderr: expect.stringContaining('Expected exactly one file') as unknown,
+    });
+  });
+
+  it('refuses a file type it cannot convert', async () => {
+    const folder = await referenceFolder({ 'drawing.svg': '<svg/>' });
+    await expect(run('bash', [script, folder])).rejects.toMatchObject({
+      stderr: expect.stringContaining('Unsupported file type: .svg') as unknown,
+    });
+  });
+});

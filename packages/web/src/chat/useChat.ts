@@ -4,6 +4,7 @@ import type {
   FileAttachment,
   ImageAttachment,
   ServerMessage,
+  QuestionAnswer,
   TemplateDraft,
 } from '@agent-web-ui/shared';
 import { useCallback, useEffect, useReducer, useRef } from 'react';
@@ -32,6 +33,7 @@ export interface UseChat {
   listDirectories: (path: string, hidden: boolean) => void;
   newFromTemplate: (templateId: string, values: Record<string, string>) => void;
   listTemplates: () => void;
+  answerQuestion: (requestId: string, answer: QuestionAnswer) => void;
   saveTemplate: (template: TemplateDraft) => void;
   deleteTemplate: (templateId: string) => void;
   openConversation: (conversationId: string) => void;
@@ -189,6 +191,12 @@ export function useChat(): UseChat {
     },
     [send],
   );
+  const answerQuestion = useCallback(
+    (requestId: string, answer: QuestionAnswer) => {
+      send({ type: 'question_response', requestId, answer });
+    },
+    [send],
+  );
   const listTemplates = useCallback(() => {
     send({ type: 'list_templates' });
   }, [send]);
@@ -273,6 +281,7 @@ export function useChat(): UseChat {
     listDirectories,
     newFromTemplate,
     listTemplates,
+    answerQuestion,
     saveTemplate,
     deleteTemplate,
     openConversation,

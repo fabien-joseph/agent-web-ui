@@ -1,0 +1,311 @@
+import {
+  answerError,
+  describeAnswer,
+  fieldLabel,
+  quickChoices,
+  type AnswerValue,
+  type QuestionAnswer,
+  type QuestionField,
+  type QuestionRequest,
+  type QuestionStatus,
+} from '@agent-web-ui/shared';
+import { useId, useState, type SyntheticEvent } from 'react';
+import { Markdown } from './Markdown.tsx';
+import { CheckIcon, QuestionIcon } from './icons.tsx';
+
+interface QuestionCardProps {
+  requestId: string;
+  request: QuestionRequest;
+  status: QuestionStatus;
+  answer: QuestionAnswer | null;
+  onAnswer: (requestId: string, answer: QuestionAnswer) => void;
+}
+
+/** What the inputs hold: numbers stay text while typed. */
+type Draft = Record<string, AnswerValue | undefined>;
+
+function initialDraft(fields: readonly QuestionField[]): Draft {
+  const draft: Draft = {};
+  for (const field of fields) {
+    if (field.kind === 'number') {
+      draft[field.name] = field.default === undefined ? '' : String(field.default);
+    } else if (field.kind === 'multi') {
+      draft[field.name] = field.default ?? [];
+    } else {
+      draft[field.name] = field.default;
+    }
+  }
+  return draft;
+}
+
+/** The values to send: empty ones left out, numbers parsed. */
+function toValues(fields: readonly QuestionField[], draft: Draft): Record<string, AnswerValue> {
+  const values: Record<string, AnswerValue> = {};
+  for (const field of fields) {
+    const value = draft[field.name];
+    if (value === undefined || value === '') continue;
+    if (field.kind === 'number') {
+      const n = Number(value);
+      values[field.name] = typeof value === 'string' && value.trim() !== '' ? n : NaN;
+    } else if (field.kind === 'multi' && Array.isArray(value) && value.length === 0) {
+      continue;
+    } else {
+      values[field.name] = value;
+    }
+  }
+  return values;
+}
+
+/**
+ * A question of the agent as a form, in the chat and in the side panel. A
+ * single choice (or yes/no) is answered with one click; anything else with
+ * Send. Skip declines. Never answered on the user's behalf.
+ */
+export function QuestionCard({ requestId, request, status, answer, onAnswer }: QuestionCardProps) {
+  const uid = useId();
+  const [draft, setDraft] = useState<Draft>(() => initialDraft(request.fields));
+  const [error, setError] = useState<string | null>(null);
+  const [sent, setSent] = useState(false);
+  const quick = quickChoices(request);
+  const quickField = request.fields.find((f) => f.name === quick?.field);
+  const quickLabel = quickField ? fieldLabel(quickField) : 'Choices';
+  const pending = status === 'pending';
+  const busy = pending && sent;
+
+  const send = (values: Record<string, AnswerValue>) => {
+    const problem = answerError(request, values);
+    if (problem !== null) {
+      setError(problem);
+      return;
+    }
+    setError(null);
+    setSent(true);
+    onAnswer(requestId, { action: 'accept', values });
+  };
+  const submit = (e: SyntheticEvent) => {
+    e.preventDefault();
+    if (busy) return;
+    send(toValues(request.fields, draft));
+  };
+  const set = (name: string, value: AnswerValue | undefined) => {
+    setDraft({ ...draft, [name]: value });
+    setError(null);
+  };
+
+  return (
+    <div
+      className={`item question-card question-${status}`}
+      data-request-id={requestId}
+      data-testid="question-card"
+    >
+      <div className="question-head">
+        <QuestionIcon size={15} />
+        <span className="question-kind">{request.title ?? 'Question'}</span>
+        {status === 'answered' || status === 'declined' ? (
+          <span className="question-state" data-testid="question-state">
+            <CheckIcon size={12} />
+            {status === 'declined' ? 'Skipped' : 'Answered'}
+          </span>
+        ) : status === 'dismissed' ? (
+          <span className="question-state" data-testid="question-state">
+            No longer asked
+          </span>
+        ) : null}
+      </div>
+      <div className="question-message">
+        <Markdown>{request.message}</Markdown>
+      </div>
+      {!pending ? (
+        answer !== null ? (
+          <p className="question-answer" data-testid="question-answer">
+            {describeAnswer(request, answer)}
+          </p>
+        ) : null
+      ) : (
+        <form
+          className="question-form"
+          onSubmit={submit}
+          noValidate
+          aria-describedby={`${uid}-error`}
+        >
+          {quick ? (
+            <div className="question-choices" role="group" aria-label={quickLabel}>
+              {quick.options.map((option) => (
+                <button
+                  key={String(option.value)}
+                  type="button"
+                  className="btn btn-sm btn-allow-soft question-choice"
+                  data-testid="question-choice"
+                  disabled={busy}
+                  onClick={() => {
+                    send({ [quick.field]: option.value });
+                  }}
+                >
+                  {option.label}
+                </button>
+              ))}
+            </div>
+          ) : (
+            request.fields.map((field) => (
+              <Field
+                key={field.name}
+                id={`${uid}-${field.name}`}
+                field={field}
+                value={draft[field.name]}
+                disabled={busy}
+                onChange={(value) => {
+                  set(field.name, value);
+                }}
+              />
+            ))
+          )}
+          <div
+            className="question-error"
+            id={`${uid}-error`}
+            role="alert"
+            data-testid="question-error"
+          >
+            {error}
+          </div>
+          <div className="question-actions">
+            <button
+              type="button"
+              className="btn btn-sm btn-allow-soft"
+              data-testid="question-skip"
+              disabled={busy}
+              onClick={() => {
+                setSent(true);
+                onAnswer(requestId, { action: 'decline' });
+              }}
+            >
+              Skip
+            </button>
+            {quick ? null : (
+              <button
+                type="submit"
+                className="btn btn-sm btn-allow"
+                data-testid="question-send"
+                disabled={busy}
+              >
+                Send
+              </button>
+            )}
+          </div>
+        </form>
+      )}
+    </div>
+  );
+}
+
+function Field({
+  id,
+  field,
+  value,
+  disabled,
+  onChange,
+}: {
+  id: string;
+  field: QuestionField;
+  value: AnswerValue | undefined;
+  disabled: boolean;
+  onChange: (value: AnswerValue | undefined) => void;
+}) {
+  const label = (
+    <>
+      {fieldLabel(field)}
+      {field.required ? (
+        <span className="question-required" aria-hidden="true">
+          {' '}
+          *
+        </span>
+      ) : null}
+    </>
+  );
+  const description = field.description ? (
+    <span className="question-description" id={`${id}-description`}>
+      {field.description}
+    </span>
+  ) : null;
+  const describedBy = field.description ? `${id}-description` : undefined;
+
+  if (field.kind === 'choice' || field.kind === 'multi' || field.kind === 'boolean') {
+    const options =
+      field.kind === 'boolean'
+        ? [
+            { value: 'true', label: 'Yes' },
+            { value: 'false', label: 'No' },
+          ]
+        : field.options;
+    const multi = field.kind === 'multi';
+    const isChecked = (option: string) =>
+      multi
+        ? Array.isArray(value) && value.includes(option)
+        : field.kind === 'boolean'
+          ? value !== undefined && String(value) === option
+          : value === option;
+    return (
+      <fieldset
+        className="question-field"
+        aria-describedby={describedBy}
+        data-testid="question-field"
+      >
+        <legend className="question-label">{label}</legend>
+        {description}
+        <div className="question-options">
+          {options.map((option) => (
+            <label key={option.value} className="question-option">
+              <input
+                type={multi ? 'checkbox' : 'radio'}
+                name={id}
+                value={option.value}
+                checked={isChecked(option.value)}
+                disabled={disabled}
+                onChange={(e) => {
+                  if (multi) {
+                    const list = Array.isArray(value) ? value : [];
+                    onChange(
+                      e.target.checked
+                        ? [...list, option.value]
+                        : list.filter((v) => v !== option.value),
+                    );
+                  } else if (field.kind === 'boolean') {
+                    onChange(option.value === 'true');
+                  } else {
+                    onChange(option.value);
+                  }
+                }}
+              />
+              <span>{option.label}</span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+    );
+  }
+  return (
+    <div className="question-field" data-testid="question-field">
+      <label className="question-label" htmlFor={id}>
+        {label}
+      </label>
+      {description}
+      <input
+        id={id}
+        className="question-input"
+        type={field.kind === 'number' ? 'number' : 'text'}
+        inputMode={field.kind === 'number' ? (field.integer ? 'numeric' : 'decimal') : undefined}
+        step={field.kind === 'number' ? (field.integer ? 1 : 'any') : undefined}
+        min={field.kind === 'number' ? field.minimum : undefined}
+        max={field.kind === 'number' ? field.maximum : undefined}
+        maxLength={field.kind === 'text' ? field.maxLength : undefined}
+        required={field.required}
+        aria-describedby={describedBy}
+        autoComplete="off"
+        disabled={disabled}
+        value={typeof value === 'string' || typeof value === 'number' ? String(value) : ''}
+        onChange={(e) => {
+          onChange(e.target.value);
+        }}
+      />
+    </div>
+  );
+}

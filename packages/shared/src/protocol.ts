@@ -20,6 +20,7 @@ import type {
   StopReason,
 } from './domain.js';
 import type { ConversationTemplate, TemplateDraft } from './templates.js';
+import type { QuestionAnswer, QuestionRequest } from './questions.js';
 
 export const PROTOCOL_VERSION = 1;
 
@@ -56,6 +57,8 @@ export type ClientMessage =
   | { type: 'cancel' }
   /** `optionId: null` dismisses the request (treated as a refusal by the agent). */
   | { type: 'permission_response'; requestId: string; optionId: string | null }
+  /** Answers a question of the agent (`question_request`); checked against its fields. */
+  | { type: 'question_response'; requestId: string; answer: QuestionAnswer }
   /** Changes a session setting; answered with a `settings_update` event or `setting_error`. */
   | { type: 'set_setting'; settingId: string; value: string }
   /**
@@ -146,6 +149,12 @@ export type ServerMessage =
   | { type: 'permission_answered'; requestId: string; optionId: string | null }
   /** The agent no longer waits for this request (turn cancelled, agent gone…). */
   | { type: 'permission_dismissed'; requestId: string }
+  /** The agent asks the user something, as a form; waits until answered (or the turn stops). */
+  | { type: 'question_request'; requestId: string; request: QuestionRequest }
+  /** A question was answered (in this tab or another). */
+  | { type: 'question_answered'; requestId: string; answer: QuestionAnswer }
+  /** A question will not be answered any more (Stop, redirect, the agent gave up). */
+  | { type: 'question_dismissed'; requestId: string }
   | { type: 'turn_end'; stopReason: StopReason }
   /** A `set_setting` request failed; the settings are unchanged. */
   | { type: 'setting_error'; message: string }

@@ -40,7 +40,7 @@ function notify(title: string, body: string, tag: string): void {
 
 /**
  * While the tab is hidden, tells the user when the agent finishes a turn or
- * asks for a permission: a system notification and a "●" in the tab title.
+ * asks for a permission or asks a question: a system notification and a "●" in the tab title.
  */
 export function useAttention(state: ChatState): void {
   const [attention, setAttention] = useState(false);
@@ -57,14 +57,17 @@ export function useAttention(state: ChatState): void {
   useEffect(() => {
     const pending = new Set<string>();
     for (const item of state.items) {
-      if (item.kind !== 'permission' || item.status !== 'pending') continue;
+      if ((item.kind !== 'permission' && item.kind !== 'question') || item.status !== 'pending')
+        continue;
       pending.add(item.requestId);
       if (!previous.current.pending.has(item.requestId)) {
-        const tool = item.request.toolCall;
+        const question = item.kind === 'question';
         call(
-          `${agentName} needs your permission`,
-          tool.title ?? 'Permission requested',
-          'permission',
+          question ? `${agentName} asks you` : `${agentName} needs your permission`,
+          question
+            ? excerpt(item.request.message)
+            : (item.request.toolCall.title ?? 'Permission requested'),
+          item.kind,
         );
       }
     }
@@ -88,7 +91,7 @@ export function useAttention(state: ChatState): void {
       const was = before.get(conversation.id) ?? 'idle';
       const body = conversation.title ?? 'New conversation';
       if (conversation.state === 'waiting_permission' && was !== 'waiting_permission') {
-        call(`${agentName} needs your permission`, body, `permission-${conversation.id}`);
+        call(`${agentName} needs you`, body, `permission-${conversation.id}`);
       } else if (conversation.state === 'idle' && was === 'working') {
         call(`${agentName} has finished`, body, `turn-${conversation.id}`);
       }

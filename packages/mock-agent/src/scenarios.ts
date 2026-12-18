@@ -14,6 +14,8 @@ export const SCENARIOS = {
   todo: 'Works through a three-step plan, updating it as it goes',
   run: 'Asks to run npm (unless always allowed), then streams its output ("run fail": exits 1)',
   subagents: 'Two sub-agents work in parallel, like Copilot CLI: their updates interleave',
+  question: "Asks one question with two choices (Red, Blue), like Copilot CLI's ask_user",
+  form: 'Asks one question as a form with several fields (text, number, yes/no, choices)',
 } as const;
 
 export type Scenario = keyof typeof SCENARIOS;

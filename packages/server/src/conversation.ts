@@ -12,7 +12,13 @@ import {
   type ServerMessage,
   type SessionSetting,
 } from '@agent-web-ui/shared';
-import { splitTemplatePrompt, withTemplatePrompt } from '@agent-web-ui/shared';
+import {
+  answerError,
+  splitTemplatePrompt,
+  withTemplatePrompt,
+  type QuestionAnswer,
+  type QuestionRequest,
+} from '@agent-web-ui/shared';
 import { resolveFileInside } from './files.js';
 import { attachmentOf, type UploadStore } from './uploads.js';
 import { offeredCommands, refusedCommand } from './slash-commands.js';
@@ -37,7 +43,7 @@ type ReadyMessage = Extract<ServerMessage, { type: 'session_ready' }>;
 /** The client messages a conversation handles; the app handles the others. */
 export type ConversationMessage = Extract<
   ClientMessage,
-  { type: 'prompt' | 'cancel' | 'permission_response' | 'set_setting' }
+  { type: 'prompt' | 'cancel' | 'permission_response' | 'question_response' | 'set_setting' }
 >;
 
 /** Messages after which the conversation's summary may differ. */
@@ -48,6 +54,9 @@ const SUMMARY_CHANGES = new Set<ServerMessage['type']>([
   'permission_request',
   'permission_answered',
   'permission_dismissed',
+  'question_request',
+  'question_answered',
+  'question_dismissed',
 ]);
 
 const TITLE_LENGTH = 60;
@@ -163,6 +172,10 @@ export class Conversation {
   /** The template's pre-prompt, until it goes with the first message. */
   private templatePrompt: string | null = null;
   private readonly pendingPermissions = new Map<string, (decision: PermissionDecision) => void>();
+  /** Questions waiting for the user, and what they ask (to check the answers). */
+  private readonly pendingQuestions = new Map<string, (answer: QuestionAnswer | null) => void>();
+  private readonly questionRequests = new Map<string, QuestionRequest>();
+  private nextQuestionId = 1;
   /** The requests behind `pendingPermissions`, to know what an answer grants. */
   private readonly permissionRequests = new Map<string, PermissionRequest>();
   private readonly grants: SessionGrant[] = [];
@@ -179,6 +192,8 @@ export class Conversation {
     },
     onPermissionRequest: (request, signal) =>
       this.restoring ? Promise.resolve(null) : this.askPermission(request, signal),
+    onQuestion: (request, signal) =>
+      this.restoring ? Promise.resolve(null) : this.askQuestion(request, signal),
   };
 
   /** Files sent in this conversation: removed when it ends. */
@@ -301,7 +316,7 @@ export class Conversation {
       lastActivity: this.lastActivity,
       state: !this.turnRunning
         ? 'idle'
-        : this.pendingPermissions.size > 0
+        : this.pendingPermissions.size > 0 || this.pendingQuestions.size > 0
           ? 'waiting_permission'
           : 'working',
     };
@@ -359,6 +374,7 @@ export class Conversation {
       this.view === null &&
       !this.turnRunning &&
       this.pendingPermissions.size === 0 &&
+      this.pendingQuestions.size === 0 &&
       now - this.lastSeen >= idleMs
     );
   }
@@ -496,6 +512,27 @@ export class Conversation {
         }
         break;
       }
+      case 'question_response': {
+        const resolve = this.pendingQuestions.get(message.requestId);
+        const request = this.questionRequests.get(message.requestId);
+        if (!resolve || !request) break;
+        // Checked here, not only in the page: the browser is not trusted.
+        const problem =
+          message.answer.action === 'accept' ? answerError(request, message.answer.values) : null;
+        if (problem !== null) {
+          this.sendNow({ type: 'request_error', message: problem });
+          break;
+        }
+        this.pendingQuestions.delete(message.requestId);
+        this.questionRequests.delete(message.requestId);
+        this.emit({
+          type: 'question_answered',
+          requestId: message.requestId,
+          answer: message.answer,
+        });
+        resolve(message.answer);
+        break;
+      }
       case 'set_setting':
         this.setSetting(message.settingId, message.value);
         break;
@@ -508,6 +545,8 @@ export class Conversation {
     this.ended = true;
     for (const resolve of this.pendingPermissions.values()) resolve(null);
     this.pendingPermissions.clear();
+    for (const resolve of this.pendingQuestions.values()) resolve(null);
+    this.pendingQuestions.clear();
     const { session, agentProcess } = this;
     if (session) {
       const cancelled = this.turnRunning ? session.cancel() : Promise.resolve();
@@ -738,12 +777,18 @@ export class Conversation {
     this.emit({ type: 'grants', items: [...this.grants] });
   }
 
-  /** Refuses every pending permission request and removes it from the tabs. */
+  /** Refuses every pending permission request and question, and removes them from the tabs. */
   private dismissPermissions(): void {
     for (const [requestId, resolve] of this.pendingPermissions) {
       this.pendingPermissions.delete(requestId);
       this.permissionRequests.delete(requestId);
       this.emit({ type: 'permission_dismissed', requestId });
+      resolve(null);
+    }
+    for (const [requestId, resolve] of this.pendingQuestions) {
+      this.pendingQuestions.delete(requestId);
+      this.questionRequests.delete(requestId);
+      this.emit({ type: 'question_dismissed', requestId });
       resolve(null);
     }
   }
@@ -809,6 +854,31 @@ export class Conversation {
       });
       signal.addEventListener('abort', onAbort, { once: true });
       this.emit({ type: 'permission_request', requestId, request });
+    });
+  }
+
+  /** Like a permission request: waits for the user, however long, until answered or aborted. */
+  private askQuestion(
+    request: QuestionRequest,
+    signal: AbortSignal,
+  ): Promise<QuestionAnswer | null> {
+    if (this.ended) return Promise.resolve(null);
+    const requestId = `question-${String(this.nextQuestionId++)}`;
+    return new Promise((resolve) => {
+      const onAbort = () => {
+        this.questionRequests.delete(requestId);
+        if (this.pendingQuestions.delete(requestId)) {
+          this.emit({ type: 'question_dismissed', requestId });
+          resolve(null);
+        }
+      };
+      this.questionRequests.set(requestId, request);
+      this.pendingQuestions.set(requestId, (answer) => {
+        signal.removeEventListener('abort', onAbort);
+        resolve(answer);
+      });
+      signal.addEventListener('abort', onAbort, { once: true });
+      this.emit({ type: 'question_request', requestId, request });
     });
   }
 }

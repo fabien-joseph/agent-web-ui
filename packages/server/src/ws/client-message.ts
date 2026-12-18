@@ -1,6 +1,7 @@
 import {
   IMAGE_MIME_TYPES,
   MAX_ATTACHMENT_BYTES,
+  MAX_ANSWER_LENGTH,
   MAX_ATTACHMENTS_PER_PROMPT,
   MAX_IMAGE_BYTES,
   MAX_FILES_PER_PROMPT,
@@ -92,6 +93,27 @@ const clientMessageSchema = z.discriminatedUnion('type', [
         .max(MAX_TITLE_LENGTH * 2)
         .optional(),
     }),
+  }),
+  z.object({
+    type: z.literal('question_response'),
+    requestId: z.string().min(1).max(200),
+    answer: z.discriminatedUnion('action', [
+      z.object({ action: z.literal('decline') }),
+      z.object({
+        action: z.literal('accept'),
+        values: z
+          .record(
+            z.string().max(200),
+            z.union([
+              z.string().max(MAX_ANSWER_LENGTH),
+              z.number(),
+              z.boolean(),
+              z.array(z.string().max(1000)).max(200),
+            ]),
+          )
+          .refine((values) => Object.keys(values).length <= 100, 'Too many values'),
+      }),
+    ]),
   }),
   z.object({ type: z.literal('delete_template'), templateId: z.string().min(1).max(200) }),
   z.object({ type: z.literal('list_past_sessions') }),

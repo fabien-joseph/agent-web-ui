@@ -147,7 +147,7 @@ describe('useAttention, other conversations', () => {
     rerender(withList([summary('a', 'idle'), summary('b', 'idle')]));
     expect(created).toEqual([{ title: 'Copilot has finished', body: 'Title b' }]);
     rerender(withList([summary('a', 'idle'), summary('b', 'waiting_permission')]));
-    expect(created.at(-1)).toEqual({ title: 'Copilot needs your permission', body: 'Title b' });
+    expect(created.at(-1)).toEqual({ title: 'Copilot needs you', body: 'Title b' });
     expect(document.title).toBe('● project · agent-web-ui');
   });
 

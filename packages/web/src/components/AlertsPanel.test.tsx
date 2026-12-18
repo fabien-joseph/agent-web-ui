@@ -36,7 +36,14 @@ describe('AlertsPanel', () => {
     const onAnswer = vi.fn();
     const onShow = vi.fn();
     render(
-      <AlertsPanel items={items} open onToggle={vi.fn()} onAnswer={onAnswer} onShow={onShow} />,
+      <AlertsPanel
+        items={items}
+        open
+        onToggle={vi.fn()}
+        onAnswer={onAnswer}
+        onAnswerQuestion={vi.fn()}
+        onShow={onShow}
+      />,
     );
     const panel = screen.getByTestId('alerts-panel');
     expect(within(panel).getByTestId('alerts-count')).toHaveTextContent('1 waiting');
@@ -61,6 +68,7 @@ describe('AlertsPanel', () => {
         open={false}
         onToggle={vi.fn()}
         onAnswer={vi.fn()}
+        onAnswerQuestion={vi.fn()}
         onShow={vi.fn()}
       />,
     );
@@ -68,7 +76,16 @@ describe('AlertsPanel', () => {
   });
 
   it('explains what it is for when there is nothing yet', () => {
-    render(<AlertsPanel items={[]} open onToggle={vi.fn()} onAnswer={vi.fn()} onShow={vi.fn()} />);
+    render(
+      <AlertsPanel
+        items={[]}
+        open
+        onToggle={vi.fn()}
+        onAnswer={vi.fn()}
+        onAnswerQuestion={vi.fn()}
+        onShow={vi.fn()}
+      />,
+    );
     expect(screen.getByText(/answer it without scrolling the chat/)).toBeInTheDocument();
   });
 });
@@ -77,9 +94,7 @@ describe('PanelToggle', () => {
   it('counts the waiting requests while the panel is closed', () => {
     render(<PanelToggle open={false} pending={3} onToggle={vi.fn()} />);
     expect(screen.getByTestId('alerts-badge')).toHaveTextContent('3');
-    expect(
-      screen.getByRole('button', { name: 'Show permissions (3 waiting)' }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Show requests (3 waiting)' })).toBeInTheDocument();
   });
 
   it('has no badge without requests', () => {

@@ -3,6 +3,10 @@ import type * as acp from '@agentclientprotocol/sdk';
 import {
   IMAGE_MIME_TYPES,
   type AgentEvent,
+  type ChoiceOption,
+  type QuestionAnswer,
+  type QuestionField,
+  type QuestionRequest,
   type ImageMimeType,
   type PermissionOption,
   type PermissionRequest,
@@ -313,4 +317,141 @@ export function isSettingChoiceAllowed(
   const setting = settings.find((s) => s.id === settingId);
   const option = setting?.options.find((o) => o.value === value);
   return option !== undefined && option.unsafe !== true;
+}
+
+const text = (value: string | null | undefined): string | undefined =>
+  typeof value === 'string' && value.trim() !== '' ? value : undefined;
+
+const finite = (value: unknown): number | undefined =>
+  typeof value === 'number' && Number.isFinite(value) ? value : undefined;
+
+/** Choices of a string or multi-select field: `enum` values, or `oneOf` / `anyOf` with titles. */
+function choicesOf(schema: Record<string, unknown>): ChoiceOption[] | null {
+  const titled = schema.oneOf ?? schema.anyOf;
+  if (Array.isArray(titled)) {
+    return titled.flatMap((o: unknown) => {
+      if (typeof o !== 'object' || o === null) return [];
+      const { const: value, title, description } = o as Record<string, unknown>;
+      if (typeof value !== 'string') return [];
+      const label = typeof title === 'string' && title !== '' ? title : value;
+      return [
+        {
+          value,
+          label,
+          ...(typeof description === 'string' && description ? { description } : {}),
+        },
+      ];
+    });
+  }
+  if (Array.isArray(schema.enum)) {
+    return schema.enum.filter((v) => typeof v === 'string').map((v) => ({ value: v, label: v }));
+  }
+  return null;
+}
+
+function toQuestionField(
+  name: string,
+  property: acp.ElicitationPropertySchema,
+  required: boolean,
+): QuestionField {
+  const schema = property as Record<string, unknown>;
+  const title = text(schema.title as string | undefined);
+  const description = text(schema.description as string | undefined);
+  const base = {
+    name,
+    required,
+    ...(title !== undefined ? { title } : {}),
+    ...(description !== undefined ? { description } : {}),
+  };
+  switch (schema.type) {
+    case 'boolean':
+      return {
+        ...base,
+        kind: 'boolean',
+        ...(typeof schema.default === 'boolean' ? { default: schema.default } : {}),
+      };
+    case 'number':
+    case 'integer': {
+      const minimum = finite(schema.minimum);
+      const maximum = finite(schema.maximum);
+      const value = finite(schema.default);
+      return {
+        ...base,
+        kind: 'number',
+        integer: schema.type === 'integer',
+        ...(minimum !== undefined ? { minimum } : {}),
+        ...(maximum !== undefined ? { maximum } : {}),
+        ...(value !== undefined ? { default: value } : {}),
+      };
+    }
+    case 'array': {
+      const items = (schema.items ?? {}) as Record<string, unknown>;
+      const options = choicesOf(items) ?? [];
+      const minItems = finite(schema.minItems);
+      const maxItems = finite(schema.maxItems);
+      const value = Array.isArray(schema.default)
+        ? schema.default.filter((v): v is string => typeof v === 'string')
+        : undefined;
+      return {
+        ...base,
+        kind: 'multi',
+        options,
+        ...(minItems !== undefined ? { minItems } : {}),
+        ...(maxItems !== undefined ? { maxItems } : {}),
+        ...(value !== undefined ? { default: value } : {}),
+      };
+    }
+    default: {
+      // Strings, and any type this client does not know: answered as text.
+      const options = choicesOf(schema);
+      const value = typeof schema.default === 'string' ? schema.default : undefined;
+      if (options && options.length > 0) {
+        return {
+          ...base,
+          kind: 'choice',
+          options,
+          ...(value !== undefined ? { default: value } : {}),
+        };
+      }
+      const minLength = finite(schema.minLength);
+      const maxLength = finite(schema.maxLength);
+      return {
+        ...base,
+        kind: 'text',
+        ...(minLength !== undefined ? { minLength } : {}),
+        ...(maxLength !== undefined ? { maxLength } : {}),
+        ...(value !== undefined ? { default: value } : {}),
+      };
+    }
+  }
+}
+
+/**
+ * A form question (`elicitation/create`, form mode) as a domain request; null
+ * for any other mode (only forms are advertised).
+ */
+export function toQuestionRequest(params: acp.CreateElicitationRequest): QuestionRequest | null {
+  if (params.mode !== 'form' || !('requestedSchema' in params)) return null;
+  const schema = params.requestedSchema as acp.ElicitationSchema;
+  const required = new Set(schema.required ?? []);
+  const fields = Object.entries(schema.properties ?? {}).map(([name, property]) =>
+    toQuestionField(name, property, required.has(name)),
+  );
+  const toolCallId = 'toolCallId' in params ? params.toolCallId : undefined;
+  const title = text(schema.title);
+  return {
+    message: params.message,
+    fields,
+    ...(title !== undefined ? { title } : {}),
+    ...(typeof toolCallId === 'string' ? { toolCallId } : {}),
+  };
+}
+
+/** The user's answer for the agent; null (cancelled: Stop, or the agent gave up) is `cancel`. */
+export function toElicitationResponse(
+  answer: QuestionAnswer | null,
+): acp.CreateElicitationResponse {
+  if (answer === null) return { action: 'cancel' };
+  if (answer.action === 'decline') return { action: 'decline' };
+  return { action: 'accept', content: answer.values };
 }

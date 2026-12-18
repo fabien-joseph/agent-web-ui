@@ -14,7 +14,13 @@ import type {
   ToolCallPatch,
   Usage,
 } from '@agent-web-ui/shared';
-import type { ConversationTemplate, ServerMessage } from '@agent-web-ui/shared';
+import type {
+  ConversationTemplate,
+  QuestionAnswer,
+  QuestionRequest,
+  QuestionStatus,
+  ServerMessage,
+} from '@agent-web-ui/shared';
 
 /** The latest `templates` answer; `n` counts them, to tell a new one. */
 export interface TemplateList {
@@ -54,6 +60,15 @@ export type ChatItem =
       request: PermissionRequest;
       status: PermissionStatus;
       chosenOptionId: string | null;
+    }
+  /** A question of the agent, as a form; shown in place of its `ask_user` tool call. */
+  | {
+      kind: 'question';
+      id: string;
+      requestId: string;
+      request: QuestionRequest;
+      status: QuestionStatus;
+      answer: QuestionAnswer | null;
     }
   | { kind: 'notice'; id: string; level: 'info' | 'error'; text: string }
   /**
@@ -326,6 +341,19 @@ function updatePermission(
   return { ...state, items };
 }
 
+function updateQuestion(
+  state: ChatState,
+  requestId: string,
+  update: { status: QuestionStatus; answer: QuestionAnswer | null },
+): ChatState {
+  const items = state.items.map((item) =>
+    item.kind === 'question' && item.requestId === requestId && item.status === 'pending'
+      ? { ...item, ...update }
+      : item,
+  );
+  return { ...state, items };
+}
+
 function reduceServer(state: ChatState, message: ServerMessage): ChatState {
   switch (message.type) {
     case 'session_ready':
@@ -435,6 +463,22 @@ function reduceServer(state: ChatState, message: ServerMessage): ChatState {
         status: 'dismissed',
         chosenOptionId: null,
       });
+    case 'question_request':
+      return push(state, (id) => ({
+        kind: 'question',
+        id,
+        requestId: message.requestId,
+        request: message.request,
+        status: 'pending',
+        answer: null,
+      }));
+    case 'question_answered':
+      return updateQuestion(state, message.requestId, {
+        status: message.answer.action === 'accept' ? 'answered' : 'declined',
+        answer: message.answer,
+      });
+    case 'question_dismissed':
+      return updateQuestion(state, message.requestId, { status: 'dismissed', answer: null });
     case 'turn_end': {
       const text = STOP_NOTICES[message.stopReason];
       const next = interruptTools({ ...state, turnActive: false }, message.stopReason);

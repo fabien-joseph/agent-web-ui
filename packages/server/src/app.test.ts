@@ -1358,3 +1358,78 @@ describe('conversation templates', () => {
     client.ws.close();
   });
 });
+
+describe('questions of the agent', () => {
+  it('waits for an answer, checks it, and passes it on', async () => {
+    const { port } = await startApp();
+    const client = connect(port);
+    const ready = await client.next('session_ready');
+    client.send({ type: 'prompt', text: 'question' });
+    const asked = await client.next('question_request');
+    expect(asked.request).toMatchObject({
+      message: 'Which color do you prefer?',
+      fields: [{ name: 'color', kind: 'choice', options: [{ value: 'Red' }, { value: 'Blue' }] }],
+    });
+    expect(asked.request.toolCallId).toMatch(/^mock-tool-/);
+    const list = await client.nextList((items) =>
+      items.some((c) => c.state === 'waiting_permission'),
+    );
+    expect(list[0]?.state).toBe('waiting_permission');
+
+    // Not one of the choices: refused, still waiting.
+    client.send({
+      type: 'question_response',
+      requestId: asked.requestId,
+      answer: { action: 'accept', values: { color: 'Green' } },
+    });
+    await expect(client.next('request_error')).resolves.toMatchObject({
+      message: 'Preferred color: choose one of the options',
+    });
+
+    client.send({
+      type: 'question_response',
+      requestId: asked.requestId,
+      answer: { action: 'accept', values: { color: 'Blue' } },
+    });
+    await expect(client.next('question_answered')).resolves.toEqual({
+      type: 'question_answered',
+      requestId: asked.requestId,
+      answer: { action: 'accept', values: { color: 'Blue' } },
+    });
+    await client.next('turn_end');
+    const text = client.messages
+      .map((m) =>
+        m.type === 'agent_event' && m.event.type === 'message_chunk' ? m.event.text : '',
+      )
+      .join('');
+    expect(text).toContain('User responded: {"color":"Blue"}');
+
+    // A reloaded tab gets the question and its answer back.
+    client.ws.close();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const again = connect(port, undefined, ready.conversationId);
+    await again.next('session_ready');
+    await expect(again.next('question_request')).resolves.toMatchObject({
+      requestId: asked.requestId,
+    });
+    await expect(again.next('question_answered')).resolves.toMatchObject({
+      requestId: asked.requestId,
+    });
+    again.ws.close();
+  });
+
+  it('dismisses a waiting question when the turn is stopped', async () => {
+    const { port } = await startApp();
+    const client = connect(port);
+    await client.next('session_ready');
+    client.send({ type: 'prompt', text: 'question' });
+    const asked = await client.next('question_request');
+    client.send({ type: 'cancel' });
+    await expect(client.next('question_dismissed')).resolves.toEqual({
+      type: 'question_dismissed',
+      requestId: asked.requestId,
+    });
+    await expect(client.next('turn_end')).resolves.toMatchObject({ stopReason: 'cancelled' });
+    client.ws.close();
+  });
+});

@@ -1,4 +1,4 @@
-import { splitTemplatePrompt, type SessionGrant } from '@agent-web-ui/shared';
+import { describeAnswer, splitTemplatePrompt, type SessionGrant } from '@agent-web-ui/shared';
 import type { ChatItem } from './state.ts';
 import { indexSubagents, type SubagentItem } from './subagents.ts';
 
@@ -71,6 +71,16 @@ function permissionBlock(item: Extract<ChatItem, { kind: 'permission' }>): strin
     outcome = item.status;
   }
   return `> **Permission** ${title} — ${outcome}`;
+}
+
+function questionBlock(item: Extract<ChatItem, { kind: 'question' }>): string {
+  const outcome =
+    item.answer !== null
+      ? describeAnswer(item.request, item.answer)
+      : item.status === 'pending'
+        ? 'waiting'
+        : 'no longer asked';
+  return `> **Question** ${singleLine(item.request.message)} — ${singleLine(outcome)}`;
 }
 
 /** Prefixes every line, keeping empty lines inside the quote. */
@@ -156,6 +166,10 @@ export function toMarkdown(items: readonly ChatItem[], meta: ExportMeta): string
       case 'permission':
         heading('agent');
         blocks.push(permissionBlock(item));
+        break;
+      case 'question':
+        heading('agent');
+        blocks.push(questionBlock(item));
         break;
       case 'notice':
         blocks.push(

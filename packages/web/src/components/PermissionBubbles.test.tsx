@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import type { PermissionItem } from '../chat/permissions.ts';
+import type { AlertItem, PermissionItem } from '../chat/permissions.ts';
 import { PermissionBubbles } from './PermissionBubbles.tsx';
 
 const item = (requestId: string, title: string): PermissionItem => ({
@@ -20,7 +20,12 @@ const item = (requestId: string, title: string): PermissionItem => ({
   },
 });
 
-const handlers = () => ({ onAnswer: vi.fn(), onShow: vi.fn(), onDismiss: vi.fn() });
+const handlers = () => ({
+  onAnswer: vi.fn(),
+  onAnswerQuestion: vi.fn(),
+  onShow: vi.fn(),
+  onDismiss: vi.fn(),
+});
 
 describe('PermissionBubbles', () => {
   it('shows one request with quick answers and a way to the chat', async () => {
@@ -59,5 +64,37 @@ describe('PermissionBubbles', () => {
   it('shows nothing without requests', () => {
     const { container } = render(<PermissionBubbles requests={[]} {...handlers()} />);
     expect(container).toBeEmptyDOMElement();
+  });
+});
+
+describe('PermissionBubbles with questions', () => {
+  const question = (requestId: string, quick: boolean): AlertItem => ({
+    kind: 'question',
+    id: requestId,
+    requestId,
+    status: 'pending',
+    answer: null,
+    request: {
+      message: quick ? 'Red or blue?' : 'Your name?',
+      fields: quick
+        ? [{ kind: 'boolean', name: 'ok', required: false }]
+        : [{ kind: 'text', name: 'name', required: true }],
+    },
+  });
+
+  it('answers a quick question in place, and sends others to the chat', async () => {
+    const h = handlers();
+    const { unmount } = render(<PermissionBubbles requests={[question('q1', true)]} {...h} />);
+    expect(screen.getByText('The agent asks')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Yes' }));
+    expect(h.onAnswerQuestion).toHaveBeenCalledWith('q1', {
+      action: 'accept',
+      values: { ok: true },
+    });
+    unmount();
+
+    render(<PermissionBubbles requests={[question('q2', false)]} {...h} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Answer' }));
+    expect(h.onShow).toHaveBeenCalledWith('q2');
   });
 });

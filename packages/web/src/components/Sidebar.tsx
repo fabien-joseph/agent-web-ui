@@ -291,12 +291,12 @@ export function Sidebar({
                             aria-label="Working"
                           />
                         ) : conversation.state === 'waiting_permission' ? (
-                          <Tooltip content="Waiting for your permission">
+                          <Tooltip content="Waiting for you">
                             <span
                               className="conv-waiting"
                               data-testid="conversation-waiting"
                               role="img"
-                              aria-label="Waiting for your permission"
+                              aria-label="Waiting for you"
                             />
                           </Tooltip>
                         ) : null}
@@ -356,12 +356,12 @@ export function Sidebar({
                             aria-label="Working"
                           />
                         ) : conversation.state === 'waiting_permission' ? (
-                          <Tooltip content="Waiting for your permission">
+                          <Tooltip content="Waiting for you">
                             <span
                               className="conv-waiting"
                               data-testid="conversation-waiting"
                               role="img"
-                              aria-label="Waiting for your permission"
+                              aria-label="Waiting for you"
                             />
                           </Tooltip>
                         ) : null}

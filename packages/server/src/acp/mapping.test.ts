@@ -1,6 +1,8 @@
 import type * as acp from '@agentclientprotocol/sdk';
 import { describe, expect, it } from 'vitest';
 import {
+  toElicitationResponse,
+  toQuestionRequest,
   isSettingChoiceAllowed,
   toAgentEvent,
   toPermissionRequest,
@@ -538,5 +540,103 @@ describe('isSettingChoiceAllowed', () => {
     expect(isSettingChoiceAllowed(settings, 'mode', 'acp#autopilot')).toBe(false);
     expect(isSettingChoiceAllowed(settings, 'allow_all', 'on')).toBe(false);
     expect(isSettingChoiceAllowed(settings, 'model', 'unknown')).toBe(false);
+  });
+});
+
+describe('toQuestionRequest (Copilot CLI 1.0.129 ask_user)', () => {
+  it('maps a form question tied to its tool call', () => {
+    const params = {
+      sessionId: 's1',
+      toolCallId: 'call_1',
+      mode: 'form',
+      message: 'Which color do you prefer: red or blue?',
+      requestedSchema: {
+        type: 'object',
+        properties: {
+          color: { title: 'Preferred color', enum: ['Red', 'Blue'], type: 'string' },
+          urgent: { title: 'urgent', description: 'Is this urgent?', type: 'boolean' },
+          priority: { title: 'priority', type: 'integer', minimum: 1, maximum: 5 },
+          target: {
+            type: 'string',
+            oneOf: [
+              { const: 'eu', title: 'Europe' },
+              { const: 'us', title: 'United States' },
+            ],
+          },
+          envs: { type: 'array', items: { type: 'string', enum: ['dev', 'prod'] } },
+          name: { type: 'string', maxLength: 20 },
+        },
+        required: ['name'],
+      },
+    } as acp.CreateElicitationRequest;
+    expect(toQuestionRequest(params)).toEqual({
+      message: 'Which color do you prefer: red or blue?',
+      toolCallId: 'call_1',
+      fields: [
+        {
+          name: 'color',
+          title: 'Preferred color',
+          required: false,
+          kind: 'choice',
+          options: [
+            { value: 'Red', label: 'Red' },
+            { value: 'Blue', label: 'Blue' },
+          ],
+        },
+        {
+          name: 'urgent',
+          title: 'urgent',
+          description: 'Is this urgent?',
+          required: false,
+          kind: 'boolean',
+        },
+        {
+          name: 'priority',
+          title: 'priority',
+          required: false,
+          kind: 'number',
+          integer: true,
+          minimum: 1,
+          maximum: 5,
+        },
+        {
+          name: 'target',
+          required: false,
+          kind: 'choice',
+          options: [
+            { value: 'eu', label: 'Europe' },
+            { value: 'us', label: 'United States' },
+          ],
+        },
+        {
+          name: 'envs',
+          required: false,
+          kind: 'multi',
+          options: [
+            { value: 'dev', label: 'dev' },
+            { value: 'prod', label: 'prod' },
+          ],
+        },
+        { name: 'name', required: true, kind: 'text', maxLength: 20 },
+      ],
+    });
+  });
+
+  it('refuses other modes, and answers in ACP terms', () => {
+    expect(
+      toQuestionRequest({
+        sessionId: 's1',
+        mode: 'url',
+        elicitationId: 'e',
+        url: 'https://example.com',
+        message: 'Sign in',
+      }),
+    ).toBeNull();
+    expect(toElicitationResponse(null)).toEqual({ action: 'cancel' });
+    expect(toElicitationResponse({ action: 'decline' })).toEqual({ action: 'decline' });
+    expect(toElicitationResponse({ action: 'accept', values: { color: 'Red' } })).toEqual({
+      action: 'accept',
+      content: { color: 'Red' },
+    });
   });
 });

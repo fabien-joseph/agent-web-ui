@@ -3,6 +3,19 @@ import { isNotice } from './activity.ts';
 import type { ChatItem } from './state.ts';
 
 export type PermissionItem = Extract<ChatItem, { kind: 'permission' }>;
+export type QuestionItem = Extract<ChatItem, { kind: 'question' }>;
+/** What waits for the user: a permission request or a question. */
+export type AlertItem = PermissionItem | QuestionItem;
+
+/** Permission requests and questions of the shown conversation, oldest first. */
+export function alertItems(items: readonly ChatItem[]): AlertItem[] {
+  return items.filter((i): i is AlertItem => i.kind === 'permission' || i.kind === 'question');
+}
+
+/** Requests and questions still waiting for the user, oldest first. */
+export function pendingAlerts(items: readonly ChatItem[]): AlertItem[] {
+  return alertItems(items).filter((i) => i.status === 'pending');
+}
 
 /** Permission requests of the shown conversation, oldest first. */
 export function permissionItems(items: readonly ChatItem[]): PermissionItem[] {
@@ -20,7 +33,9 @@ export function pendingPermissions(items: readonly ChatItem[]): PermissionItem[]
  * user); status notices do not.
  */
 export function permissionContext(items: readonly ChatItem[], requestId: string): string | null {
-  const index = items.findIndex((i) => i.kind === 'permission' && i.requestId === requestId);
+  const index = items.findIndex(
+    (i) => (i.kind === 'permission' || i.kind === 'question') && i.requestId === requestId,
+  );
   if (index === -1) return null;
   for (let i = index - 1; i >= 0; i--) {
     const item = items[i];
@@ -69,6 +84,10 @@ export function showPermissionInChat(requestId: string): boolean {
   // Restart the animation when it is asked again: a layout in between.
   card.getBoundingClientRect();
   card.classList.add('permission-flash');
-  card.querySelector<HTMLElement>('.permission-actions button')?.focus({ preventScroll: true });
+  card
+    .querySelector<HTMLElement>(
+      '.permission-actions button, .question-form input, .question-form button',
+    )
+    ?.focus({ preventScroll: true });
   return true;
 }

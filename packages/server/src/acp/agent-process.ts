@@ -8,6 +8,7 @@ import {
   ndJsonStream,
   PROTOCOL_VERSION,
   type ClientConnection,
+  type CreateElicitationResponse,
   type ContentBlock,
   type RequestPermissionResponse,
   type SessionConfigOption,
@@ -21,13 +22,17 @@ import type {
   PastSession,
   PermissionDecision,
   PermissionRequest,
+  QuestionAnswer,
+  QuestionRequest,
   SessionSetting,
   StopReason,
 } from '@agent-web-ui/shared';
 import {
   isSettingChoiceAllowed,
   toAgentEvent,
+  toElicitationResponse,
   toPermissionRequest,
+  toQuestionRequest,
   toSessionSettings,
   toStopReason,
 } from './mapping.js';
@@ -56,6 +61,11 @@ export interface SessionHandlers {
     request: PermissionRequest,
     signal: AbortSignal,
   ) => Promise<PermissionDecision>;
+  /**
+   * A question to the user, as a form. Must resolve with the answer, or null
+   * when it will not be answered (aborted like a permission request).
+   */
+  onQuestion: (request: QuestionRequest, signal: AbortSignal) => Promise<QuestionAnswer | null>;
 }
 
 /** A file attached to a message, kept on disk by the server. */
@@ -219,6 +229,35 @@ export async function startAgent(options: AgentLaunchOptions): Promise<AgentProc
         }
       },
     )
+    .onRequest(
+      methods.client.elicitation.create,
+      async ({ params, signal }): Promise<CreateElicitationResponse> => {
+        debug(`<- elicitation/create mode=${params.mode} "${params.message.slice(0, 80)}"`);
+        const request = toQuestionRequest(params);
+        const session =
+          'sessionId' in params && typeof params.sessionId === 'string'
+            ? sessions.get(params.sessionId)
+            : undefined;
+        // Not a form, or not tied to a session of ours: nothing to show it in.
+        if (!request || !session) return toElicitationResponse(null);
+        const controller = new AbortController();
+        const abort = () => {
+          controller.abort();
+        };
+        signal.addEventListener('abort', abort, { once: true });
+        session.pendingPermissions.add(controller);
+        try {
+          const answer = await Promise.race([
+            session.handlers.onQuestion(request, controller.signal),
+            aborted(controller.signal),
+          ]);
+          return toElicitationResponse(controller.signal.aborted ? null : answer);
+        } finally {
+          signal.removeEventListener('abort', abort);
+          session.pendingPermissions.delete(controller);
+        }
+      },
+    )
     .connect(
       ndJsonStream(
         Writable.toWeb(child.stdin) as WritableStream<Uint8Array>,
@@ -261,7 +300,8 @@ export async function startAgent(options: AgentLaunchOptions): Promise<AgentProc
         methods.agent.initialize,
         {
           protocolVersion: PROTOCOL_VERSION,
-          clientCapabilities: {},
+          // Forms only: Copilot CLI then asks its questions (`ask_user`) this way.
+          clientCapabilities: { elicitation: { form: {} } },
           clientInfo: { name: 'agent-web-ui', version: '0.0.0' },
         },
         { cancellationSignal: timeout, stopWaitingOnCancel: true },

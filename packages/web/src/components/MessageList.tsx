@@ -1,4 +1,8 @@
-import { splitTemplatePrompt, type ImageAttachment } from '@agent-web-ui/shared';
+import {
+  splitTemplatePrompt,
+  type ImageAttachment,
+  type QuestionAnswer,
+} from '@agent-web-ui/shared';
 import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { ReactNode } from 'react';
@@ -13,12 +17,14 @@ import { CopyButton } from './CopyButton.tsx';
 import { ChevronIcon, CrossIcon, FileIcon, TemplateIcon } from './icons.tsx';
 import { Markdown } from './Markdown.tsx';
 import { PermissionCard } from './PermissionCard.tsx';
+import { QuestionCard } from './QuestionCard.tsx';
 import { SubagentCard } from './SubagentCard.tsx';
 import { ToolCallCard } from './ToolCallCard.tsx';
 
 export interface MessageListProps {
   items: ChatItem[];
   onAnswer: (requestId: string, optionId: string) => void;
+  onAnswerQuestion?: (requestId: string, answer: QuestionAnswer) => void;
   /** A turn is running: the last message streams and the working indicator may show. */
   turnActive?: boolean;
 }
@@ -170,6 +176,7 @@ function UserText({ text, files }: { text: string; files: string[] | undefined }
 }
 
 interface ItemProps extends Pick<MessageListProps, 'onAnswer'> {
+  onAnswerQuestion: (requestId: string, answer: QuestionAnswer) => void;
   item: ChatItem;
   items: ChatItem[];
   subagents: SubagentIndex;
@@ -177,7 +184,15 @@ interface ItemProps extends Pick<MessageListProps, 'onAnswer'> {
   streaming: boolean;
 }
 
-function Item({ item, items, subagents, turnActive, onAnswer, streaming }: ItemProps) {
+function Item({
+  item,
+  items,
+  subagents,
+  turnActive,
+  onAnswer,
+  onAnswerQuestion,
+  streaming,
+}: ItemProps) {
   const renderItem = (inner: ChatItem) => (
     <Item
       item={inner}
@@ -185,6 +200,7 @@ function Item({ item, items, subagents, turnActive, onAnswer, streaming }: ItemP
       subagents={subagents}
       turnActive={turnActive}
       onAnswer={onAnswer}
+      onAnswerQuestion={onAnswerQuestion}
       streaming={false}
     />
   );
@@ -280,6 +296,16 @@ function Item({ item, items, subagents, turnActive, onAnswer, streaming }: ItemP
         />
       );
     }
+    case 'question':
+      return (
+        <QuestionCard
+          requestId={item.requestId}
+          request={item.request}
+          status={item.status}
+          answer={item.answer}
+          onAnswer={onAnswerQuestion}
+        />
+      );
     case 'notice':
       return (
         <div className={`item notice notice-${item.level}`} data-testid="notice">
@@ -289,13 +315,20 @@ function Item({ item, items, subagents, turnActive, onAnswer, streaming }: ItemP
   }
 }
 
-export function MessageList({ items, onAnswer, turnActive = false }: MessageListProps) {
+export function MessageList({
+  items,
+  onAnswer,
+  onAnswerQuestion = () => undefined,
+  turnActive = false,
+}: MessageListProps) {
   const last = items.at(-1);
   const lastStreams =
     turnActive &&
     last !== undefined &&
     (last.kind === 'thought' || (last.kind === 'agent' && !isNotice(last)));
-  const waitingForUser = items.some((i) => i.kind === 'permission' && i.status === 'pending');
+  const waitingForUser = items.some(
+    (i) => (i.kind === 'permission' || i.kind === 'question') && i.status === 'pending',
+  );
   const subagents = indexSubagents(items);
   const segments = segmentItems(items, subagents);
   // A folded activity line at the end already says what runs.
@@ -310,6 +343,7 @@ export function MessageList({ items, onAnswer, turnActive = false }: MessageList
       subagents={subagents}
       turnActive={turnActive}
       onAnswer={onAnswer}
+      onAnswerQuestion={onAnswerQuestion}
       streaming={lastStreams && item === last}
     />
   );

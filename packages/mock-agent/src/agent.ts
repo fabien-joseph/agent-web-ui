@@ -8,6 +8,7 @@ import {
   RequestError,
   type AgentApp,
   type AgentContext,
+  type ElicitationSchema,
   type PromptRequest,
   type SessionConfigOption,
   type SessionUpdate,
@@ -426,6 +427,37 @@ async function runTurn(turn: TurnContext): Promise<StopReason> {
       return runPermission(turn);
     case 'permissions':
       return runPermissions(turn);
+    case 'question':
+      return askQuestion(turn, 'Which color do you prefer?', {
+        type: 'object',
+        properties: {
+          color: { type: 'string', title: 'Preferred color', enum: ['Red', 'Blue'] },
+        },
+      });
+    case 'form':
+      return askQuestion(turn, 'Please provide the deployment details.', {
+        type: 'object',
+        title: 'Deployment',
+        properties: {
+          summary: { type: 'string', title: 'Summary', description: 'What changes.' },
+          priority: { type: 'integer', title: 'Priority', minimum: 1, maximum: 5 },
+          urgent: { type: 'boolean', title: 'Urgent' },
+          target: {
+            type: 'string',
+            title: 'Target',
+            oneOf: [
+              { const: 'eu', title: 'Europe' },
+              { const: 'us', title: 'United States' },
+            ],
+          },
+          environments: {
+            type: 'array',
+            title: 'Environments',
+            items: { type: 'string', enum: ['dev', 'staging', 'prod'] },
+          },
+        },
+        required: ['summary', 'priority'],
+      });
     case 'error':
       throw RequestError.internalError(undefined, 'Mock agent error (scenario "error")');
     case 'crash':
@@ -754,6 +786,55 @@ async function askToEdit(turn: TurnContext, file: string): Promise<boolean | nul
     },
   });
   return allowed;
+}
+
+/**
+ * Asks a question like Copilot CLI's `ask_user`: a pending tool call, then
+ * `elicitation/create` (form mode) tied to it, then the answer as the call's
+ * result.
+ */
+async function askQuestion(
+  turn: TurnContext,
+  message: string,
+  requestedSchema: ElicitationSchema,
+): Promise<StopReason> {
+  const { client, params } = turn;
+  const toolCallId = `mock-tool-${String(nextMessageId++)}`;
+  await client.notify(methods.client.session.update, {
+    sessionId: params.sessionId,
+    update: {
+      sessionUpdate: 'tool_call',
+      toolCallId,
+      title: 'ask_user',
+      kind: 'other',
+      status: 'pending',
+      rawInput: { message, requestedSchema },
+    },
+  });
+  const response = await client.request(methods.client.elicitation.create, {
+    sessionId: params.sessionId,
+    toolCallId,
+    mode: 'form',
+    message,
+    requestedSchema,
+  });
+  throwIfCancelled(turn.signal);
+  const answered =
+    response.action === 'accept'
+      ? `User responded: ${JSON.stringify('content' in response ? response.content : {})}`
+      : `User ${response.action === 'decline' ? 'declined' : 'cancelled'}`;
+  await client.notify(methods.client.session.update, {
+    sessionId: params.sessionId,
+    update: {
+      sessionUpdate: 'tool_call_update',
+      toolCallId,
+      status: response.action === 'accept' ? 'completed' : 'failed',
+      content: [{ type: 'content', content: { type: 'text', text: answered } }],
+    },
+  });
+  if (response.action === 'cancel') return 'cancelled';
+  await streamText(turn, `${answered}.`);
+  return 'end_turn';
 }
 
 let nextMessageId = 1;

@@ -188,7 +188,7 @@ test('resizes both side panels by dragging their edge, and remembers it', async 
   const panelBefore = 360;
   const sidebarBefore = await widthOf(sidebar);
 
-  await drag('Resize the permissions panel', -60);
+  await drag('Resize the requests panel', -60);
   await drag('Resize the conversations sidebar', 40);
   await expect.poll(() => widthOf(panel)).toBeCloseTo(panelBefore + 60, 0);
   await expect.poll(() => widthOf(sidebar)).toBeCloseTo(sidebarBefore + 40, 0);
@@ -1113,5 +1113,84 @@ test.describe('templates', () => {
     await page.getByTestId('new-choice-folder').click();
     await expect(page.getByTestId('new-dialog')).toHaveCount(0);
     await expect(page.getByTestId('folder-picker')).toBeVisible();
+  });
+});
+
+test.describe('questions', () => {
+  test('answers a two-choice question from the bubble, in place of its ask_user call', async ({
+    page,
+  }) => {
+    await openChat(page);
+    await send(page, 'question');
+    const card = page.getByTestId('question-card');
+    await expect(card).toContainText('Which color do you prefer?');
+    // The question replaces the tool call that asks it.
+    await expect(page.getByText('ask_user')).toHaveCount(0);
+    await expect(page.getByTestId('alerts-badge')).toHaveText('1');
+
+    const bubble = page.getByTestId('permission-bubble');
+    await expect(bubble).toContainText('The agent asks');
+    await bubble.getByRole('button', { name: 'Blue' }).click();
+
+    await expect(card.getByTestId('question-state')).toHaveText('Answered');
+    await expect(card.getByTestId('question-answer')).toHaveText('Blue');
+    await expect(bubble).toHaveCount(0);
+    await expect(page.getByTestId('agent-message').last()).toContainText(
+      'User responded: {"color":"Blue"}',
+    );
+    await expect(page.getByTestId('status')).toHaveText('Ready');
+  });
+
+  test('fills a form with several fields, checked before it is sent', async ({ page }) => {
+    await openChat(page);
+    await send(page, 'form');
+    const card = page.getByTestId('question-card');
+    await expect(card).toContainText('Please provide the deployment details.');
+    await expect(card.getByTestId('question-field')).toHaveCount(5);
+
+    await card.getByTestId('question-send').click();
+    await expect(card.getByTestId('question-error')).toHaveText('Summary is required');
+
+    await card.getByLabel('Summary').fill('New login page');
+    await card.getByLabel('Priority').fill('9');
+    await card.getByTestId('question-send').click();
+    await expect(card.getByTestId('question-error')).toHaveText('Priority must be at most 5');
+    await card.getByLabel('Priority').fill('3');
+    await card.getByRole('group', { name: 'Urgent' }).getByLabel('Yes').check();
+    await card.getByLabel('Europe').check();
+    await card.getByLabel('dev').check();
+    await card.getByLabel('prod').check();
+    await card.getByTestId('question-send').click();
+
+    await expect(card.getByTestId('question-state')).toHaveText('Answered');
+    await expect(card.getByTestId('question-answer')).toHaveText(
+      'Summary: New login page · Priority: 3 · Urgent: Yes · Target: Europe · Environments: dev, prod',
+    );
+    await expect(page.getByTestId('agent-message').last()).toContainText(
+      'User responded: {"summary":"New login page","priority":3,"urgent":true,"target":"eu","environments":["dev","prod"]}',
+    );
+  });
+
+  test('answers from the side panel, and a stopped turn dismisses the question', async ({
+    page,
+  }) => {
+    await openChat(page);
+    await send(page, 'form');
+    await page.getByTestId('show-alerts').click();
+    const panel = page.getByTestId('alerts-panel');
+    await expect(panel.getByTestId('question-card')).toContainText('deployment details');
+    await panel.getByTestId('question-skip').click();
+    await expect(page.locator('.messages').getByTestId('question-state')).toHaveText('Skipped');
+    await expect(page.getByTestId('agent-message').last()).toContainText('User declined');
+    await page.getByTestId('hide-alerts').click();
+    await expect(page.getByTestId('status')).toHaveText('Ready');
+
+    await send(page, 'question');
+    await expect(page.getByTestId('question-card').last()).toContainText('Which color');
+    await page.getByRole('button', { name: 'Stop' }).click();
+    await expect(page.getByTestId('question-card').last().getByTestId('question-state')).toHaveText(
+      'No longer asked',
+    );
+    await expect(page.getByTestId('permission-bubble')).toHaveCount(0);
   });
 });

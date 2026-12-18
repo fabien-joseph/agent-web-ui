@@ -45,7 +45,8 @@ export const MIN_GROUPED = 2;
  * Splits the items into segments. A run of activity items (two or more)
  * becomes one segment; a pending permission inside it does not break it but
  * is shown right after it, so that it stays in view. Sub-agents shown with
- * the call that started them are left out (they are inside that call's card).
+ * the call that started them are left out (they are inside that call's card),
+ * and so are the tool calls that ask a question (the question shows instead).
  */
 export function segmentItems(items: readonly ChatItem[], subagents: SubagentIndex): Segment[] {
   const segments: Segment[] = [];
@@ -62,8 +63,13 @@ export function segmentItems(items: readonly ChatItem[], subagents: SubagentInde
     run = [];
     held = [];
   };
+  // A question is shown in place of the tool call that asks it (Copilot's ask_user).
+  const asked = new Set(
+    items.flatMap((i) => (i.kind === 'question' ? (i.request.toolCallId ?? []) : [])),
+  );
   for (const item of items) {
     if (item.kind === 'subagent' && subagents.parentOf.has(item.id)) continue;
+    if (item.kind === 'tool' && asked.has(item.toolCall.id)) continue;
     if (isActivity(item)) {
       run.push(item);
     } else if (item.kind === 'permission' && run.length > 0) {

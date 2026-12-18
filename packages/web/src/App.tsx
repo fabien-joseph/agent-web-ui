@@ -2,7 +2,7 @@ import type { ImageAttachment } from '@agent-web-ui/shared';
 import { useCallback, useRef, useState } from 'react';
 import { requestNotificationPermission, useAttention } from './chat/useAttention.ts';
 import { downloadText, exportFileName, toMarkdown } from './chat/exportMarkdown.ts';
-import { pendingPermissions, showPermissionInChat } from './chat/permissions.ts';
+import { pendingAlerts, showPermissionInChat } from './chat/permissions.ts';
 import { useAutoScroll } from './chat/useAutoScroll.ts';
 import { isWideScreen, usePanelOpen } from './chat/usePanelOpen.ts';
 import { useChat } from './chat/useChat.ts';
@@ -28,6 +28,7 @@ export function App() {
     searchFiles,
     cancel,
     answerPermission,
+    answerQuestion,
     setSetting,
     newConversation,
     listDirectories,
@@ -50,7 +51,8 @@ export function App() {
     opening?.kind === 'resume'
       ? (state.pastSessions?.items.find((p) => p.sessionId === opening.sessionId)?.title ?? null)
       : null;
-  const pending = pendingPermissions(state.items);
+  // Permission requests and questions: both wait for the user.
+  const pending = pendingAlerts(state.items);
   const permissionPending = pending.length > 0;
   const [panelOpen, setPanelOpen] = usePanelOpen();
   // Requests read in the panel or put away: no floating bubble for them.
@@ -255,6 +257,7 @@ export function App() {
               <MessageList
                 items={state.items}
                 onAnswer={answerPermission}
+                onAnswerQuestion={answerQuestion}
                 turnActive={turnActive}
               />
             )}
@@ -331,6 +334,7 @@ export function App() {
             <PermissionBubbles
               requests={unseen}
               onAnswer={answerPermission}
+              onAnswerQuestion={answerQuestion}
               onShow={showInChat}
               onDismiss={markSeen}
             />
@@ -342,6 +346,7 @@ export function App() {
         open={panelOpen}
         onToggle={togglePanel}
         onAnswer={answerPermission}
+        onAnswerQuestion={answerQuestion}
         onShow={showInChat}
       />
       {shownDialog === 'new' ? (

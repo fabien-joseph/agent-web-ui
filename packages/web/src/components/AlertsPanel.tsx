@@ -1,8 +1,9 @@
+import type { QuestionAnswer } from '@agent-web-ui/shared';
 import {
-  pendingPermissions,
+  alertItems,
+  pendingAlerts,
   permissionContext,
-  permissionItems,
-  type PermissionItem,
+  type AlertItem,
 } from '../chat/permissions.ts';
 import type { ChatItem } from '../chat/state.ts';
 import { allTools } from '../chat/subagents.ts';
@@ -12,6 +13,7 @@ import { AlertContext } from './AlertContext.tsx';
 import { ResizeHandle } from './ResizeHandle.tsx';
 import { ArrowDownIcon, PanelRightIcon, ShieldIcon } from './icons.tsx';
 import { PermissionCard } from './PermissionCard.tsx';
+import { QuestionCard } from './QuestionCard.tsx';
 import { Tooltip } from './Tooltip.tsx';
 
 const PANEL_WIDTH: WidthLimits = {
@@ -31,10 +33,10 @@ export interface PanelToggleProps {
 /** The button that shows or hides the panel, with the number of waiting requests. */
 export function PanelToggle({ open, pending, onToggle }: PanelToggleProps) {
   const label = open
-    ? 'Hide permissions'
+    ? 'Hide requests'
     : pending > 0
-      ? `Show permissions (${String(pending)} waiting)`
-      : 'Show permissions';
+      ? `Show requests (${String(pending)} waiting)`
+      : 'Show requests';
   return (
     <Tooltip content={label}>
       <button
@@ -62,32 +64,50 @@ interface AlertsPanelProps {
   open: boolean;
   onToggle: () => void;
   onAnswer: (requestId: string, optionId: string) => void;
+  onAnswerQuestion: (requestId: string, answer: QuestionAnswer) => void;
   /** Scrolls the chat to the request. */
   onShow: (requestId: string) => void;
 }
 
 /**
- * The conversation's permission requests on the right: the waiting ones with
- * what the agent said before asking and everything the card in the chat
- * shows, then the answered ones. Answering here is the same as in the chat.
+ * The conversation's permission requests and questions on the right: the
+ * waiting ones with what the agent said before asking and everything the
+ * card in the chat shows, then the answered ones. Answering here is the same
+ * as in the chat.
  */
-export function AlertsPanel({ items, open, onToggle, onAnswer, onShow }: AlertsPanelProps) {
+export function AlertsPanel({
+  items,
+  open,
+  onToggle,
+  onAnswer,
+  onAnswerQuestion,
+  onShow,
+}: AlertsPanelProps) {
   const [width, setWidth] = useResizableWidth(PANEL_WIDTH);
-  const pending = pendingPermissions(items);
-  const earlier = permissionItems(items)
+  const pending = pendingAlerts(items);
+  const earlier = alertItems(items)
     .filter((i) => i.status !== 'pending')
     .reverse();
   const tools = allTools(items);
-  const card = (item: PermissionItem) => (
-    <PermissionCard
-      requestId={item.requestId}
-      request={item.request}
-      knownToolCall={tools.findLast((t) => t.toolCall.id === item.request.toolCall.id)?.toolCall}
-      status={item.status}
-      chosenOptionId={item.chosenOptionId}
-      onAnswer={onAnswer}
-    />
-  );
+  const card = (item: AlertItem) =>
+    item.kind === 'question' ? (
+      <QuestionCard
+        requestId={item.requestId}
+        request={item.request}
+        status={item.status}
+        answer={item.answer}
+        onAnswer={onAnswerQuestion}
+      />
+    ) : (
+      <PermissionCard
+        requestId={item.requestId}
+        request={item.request}
+        knownToolCall={tools.findLast((t) => t.toolCall.id === item.request.toolCall.id)?.toolCall}
+        status={item.status}
+        chosenOptionId={item.chosenOptionId}
+        onAnswer={onAnswer}
+      />
+    );
   return (
     <>
       <div
@@ -100,7 +120,7 @@ export function AlertsPanel({ items, open, onToggle, onAnswer, onShow }: AlertsP
       <aside
         id="alerts-panel"
         className="alerts-panel"
-        aria-label="Permissions"
+        aria-label="Requests"
         data-open={open}
         data-testid="alerts-panel"
         inert={!open}
@@ -108,7 +128,7 @@ export function AlertsPanel({ items, open, onToggle, onAnswer, onShow }: AlertsP
       >
         {open ? (
           <ResizeHandle
-            label="Resize the permissions panel"
+            label="Resize the requests panel"
             size={width}
             limits={PANEL_WIDTH}
             edge="left"
@@ -118,7 +138,7 @@ export function AlertsPanel({ items, open, onToggle, onAnswer, onShow }: AlertsP
         <div className="alerts-inner">
           <div className="alerts-top">
             <ShieldIcon size={16} />
-            <span className="alerts-heading">Permissions</span>
+            <span className="alerts-heading">Requests</span>
             {pending.length > 0 ? (
               <span className="alerts-count" data-testid="alerts-count">
                 {pending.length} waiting
@@ -131,8 +151,8 @@ export function AlertsPanel({ items, open, onToggle, onAnswer, onShow }: AlertsP
             <div className="alerts-scroll">
               {pending.length === 0 && earlier.length === 0 ? (
                 <p className="alerts-empty">
-                  When the agent asks to run a command or change a file, the request shows here with
-                  its details, and you can answer it without scrolling the chat.
+                  When the agent asks to run a command, to change a file or a question, it shows
+                  here with its details, and you can answer it without scrolling the chat.
                 </p>
               ) : null}
               {pending.length > 0 ? (

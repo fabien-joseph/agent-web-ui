@@ -51,6 +51,7 @@ function recorder(
       permissionRequests.push(request);
       return decide(request, signal);
     },
+    onQuestion: () => Promise.resolve(null),
   };
   const text = () =>
     events.map((event) => (event.type === 'message_chunk' ? event.text : '')).join('');

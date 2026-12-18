@@ -6,10 +6,14 @@ description: Explore a project's code and document it in the knowledge base, or 
 Explore and document: $ARGUMENTS
 
 The project is the one the user named (the first word, when called as `/kb-explore`); a business
-flow, if they named one, comes after it. Its id is its folder name in `<root>`. With a project only,
-write or refresh `projects/<id>/overview.md`. With a flow, write `projects/<id>/flows/<flow>.md`.
-Follow AGENTS.md, above all its conventions. Work in short passes: the user's Copilot credits are
-limited, so read what you need, not everything.
+flow, if they named one, comes after it. Its id is its folder name in `<root>`.
+
+- **A project only** (a first exploration): the overview pass, then a flow pass for each of the
+  project's main business flows, then its glossary if it has one.
+- **A flow**: that flow's pass only.
+
+Follow AGENTS.md, above all its conventions. Work pass by pass, and in each pass read what you
+need, not everything: the user's Copilot credits are limited.
 
 ## 1. Prepare
 
@@ -36,16 +40,29 @@ limited, so read what you need, not everything.
    one in "Pitfalls" by file and key, never its value.
 4. Write `projects/<id>/overview.md` from `templates/overview.md`, every section filled or marked
    "Not established". Keep its front matter complete: `summary` and `aliases` feed the index.
-5. List the business flows you saw in "Business flows" without sheets yet, and ask the user which
-   ones to document next.
+5. List every business flow you saw in "Business flows", most important first: what the project
+   exists for before housekeeping (an order before a nightly purge).
 
-## 2b. Flow pass (project and flow)
+## 2b. Main flows (project only)
+
+Run the flow pass (2c) for each main flow, at most five, in the order of "Business flows". Skip a
+flow when the overview already says all there is to say about it, as in a small project with a single
+straight path: a flow sheet earns its place with steps across several classes, states, branches,
+errors or retries. Leave the other flows in the table, marked "Not documented yet".
+
+## 2c. Flow pass
 
 1. Read `projects/<id>/overview.md` first; if it does not exist, do the overview pass first.
 2. Find the flow's trigger, then follow it step by step through the code to its outputs, including
    errors and retries. Cross into another project only as far as its entry point, and link its sheet.
 3. Write `projects/<id>/flows/<flow>.md` from `templates/flow.md`, and add its line to the
    overview's "Business flows" table.
+
+## 2d. Glossary (project only)
+
+If the project uses business terms of its own that a newcomer would not know (at least three), write
+`projects/<id>/glossary.md` in the format of the root `glossary.md`, each term with where it appears
+in the code. A term shared with other projects goes in the root `glossary.md` instead.
 
 ## 3. Finish
 
@@ -54,6 +71,7 @@ limited, so read what you need, not everything.
    every claim of safety names its mechanism; no secret or configuration value; under ~400 lines
    each; `status: draft`; `author` gives your model's real name, or `unknown`; `repo` and
    `reference_branch` filled in.
-3. Commit on the `kb/` branch (`docs(<id>): explore <project or flow>`). Tell the user what you
-   wrote, what stays open, and that the next step is a review in a new session:
-   `/kb-review <branch>`, with another model picked explicitly, not "Auto".
+3. Commit as AGENTS.md says (Writing to the base), `docs(<id>): explore <project or flow>`. Tell
+   the user what you wrote (each file in one line), which flows you left undocumented and why, what
+   stays open, and that a review in a new conversation, with another model than yours, is the next
+   step.

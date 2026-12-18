@@ -25,7 +25,7 @@ kit; works with Copilot CLI alone.
 | You say                                                      | The agent                                                                                                          |
 | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------ |
 | "In Orders, explain how returns work"                        | Reads what the base knows, checks the code, writes or fixes the sheet, then answers with a summary of it           |
-| "I just cloned a new project, billing: explore it"           | Documents the project: `projects/billing/overview.md`                                                              |
+| "I just cloned a new project, billing: explore it"           | Documents the project: `overview.md`, its main flows in `flows/`, its `glossary.md` if it has one                  |
 | "Document the return flow of Orders"                         | Follows the flow through the code: `projects/orders/flows/returns.md`                                              |
 | "Orders changed a lot, update the base"                      | Compares the sheets with the code since the commit they describe, and updates them                                 |
 | "I put the partner API spec in references/api-spec/original" | Converts it, summarizes it, indexes it                                                                             |

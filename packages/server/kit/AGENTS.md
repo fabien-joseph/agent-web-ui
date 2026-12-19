@@ -38,13 +38,17 @@ If the intent is unclear, ask one short question.
 Every question about a project goes through these steps, in this order:
 
 1. **Read what the base knows.** Find the project in the index by id or alias, ignoring case; a
-   folder in `<root>` that is not in the index is a project not documented yet. Read its
-   `overview.md`, then only the flow sheets that match the question. Its open branch, if any
+   clone under `<root>` that is not in the index is a project not documented yet. Read its
+   `overview.md`, then only the flow sheets that match the question. For a one-off detail (a
+   single value, a rule, where something is), the index is enough: go to the code, and read a sheet
+   only if the code does not show it quickly. Its open branch, if any
    (`git branch --list 'kb/<id>-*'`), may hold knowledge not merged yet: read it with
    `git show <branch>:<file>`. Never read the whole base, nor a whole reference document
    (`INDEX.md`, then its `summary.md`, then only the section you need).
 2. **Check and complete in the code** (Project locations). The base tells you where to look; the
-   code is the truth. Note where the base is wrong, stale (Freshness) or silent.
+   code is the truth. First check the clone's branch (Freshness). Note where the base is wrong,
+   stale or silent. If you cannot reach the code, say so: an answer from the sheets alone must say
+   it was not checked in the code.
 3. **Improve the base before you answer**, when step 2 taught you something it does not hold or
    showed it wrong: fix the sheet, or write the missing one (a flow not documented yet gets its
    `flows/<flow>.md`; a project without a sheet gets a short `overview.md` first). Follow Writing
@@ -66,23 +70,39 @@ sheets`). Never set `status: reviewed` on your own.
 ## Project locations
 
 - Read `locations.yaml`, then `locations.local.yaml` if it exists: local values win, key by key.
-- `root` is the folder that holds the projects' clones. A project is in `<root>/<id>` unless its
-  `path` says otherwise. Expand `${root}` and `~`.
+- `root` is the folder that holds the projects' clones. Find a project's clone, in this order:
+  1. its `path` in `locations.local.yaml` or `locations.yaml`;
+  2. `<root>/<id>`;
+  3. `<root>/<repo path>`, the sheet's `repo` without its host and `.git`
+     (`https://gitlab.example.com/team/orders/shipping.git` → `<root>/team/orders/shipping`);
+  4. a search under `<root>` for a git clone whose `origin` is the sheet's `repo`, or whose folder
+     is named `<id>` (`find <root> -maxdepth 6 -name .git -prune`).
+
+  Found by 3 or 4: add its `path` to `locations.local.yaml` (personal, not committed), so the next
+  session finds it at once, and tell the user. Expand `${root}` and `~`.
+
 - In commands and tool calls, always write absolute paths (`/home/<user>/dev/<id>`), never `~`:
   Copilot checks permissions on the path as written.
 - Where to clone a project from, and its reference branch, are in its sheet's front matter (`repo`,
   `reference_branch`, default `main`), not in `locations.yaml`.
-- A folder in `<root>` that is not in the index is a known project, not documented yet: name it by
-  its folder name (its id), never as an external system.
+- A git clone under `<root>` that is not in the index is a known project, not documented yet: name
+  it by its folder name (its id), never as an external system.
 - If the folder is missing or you may not read it, tell the user: clone the project there, set its
   `path` in `locations.local.yaml`, or start Copilot with `--add-dir <root>`.
 
 ## Freshness
 
 Every sheet's front matter has `branch_read` and `commit_read`: the code it describes. When you work
-on a documented project, compare with its reference branch:
-`git -C <path> log --oneline --stat <commit_read>..<reference_branch>`. If files behind a sheet
-changed, tell the user which parts may be stale.
+on a documented project:
+
+- Check the clone first: `git -C <path> branch --show-current` and `git -C <path> status --short`.
+  A clone is often on a feature branch, with local changes. To check or update the base, read the
+  reference branch, not the working tree: `git -C <path> show <reference_branch>:<file>`. Answer
+  from the working tree only when the question is about what the user is working on, and say which
+  branch.
+- Compare with the reference branch:
+  `git -C <path> log --oneline --stat <commit_read>..<reference_branch>`. If files behind a sheet
+  changed, tell the user which parts may be stale.
 
 ## Writing to the base
 
@@ -108,6 +128,8 @@ changed, tell the user which parts may be stale.
 - **Cite sources.** Every technical claim points to the code: `path/File.java#method`, a class, a
   config key. A claim you cannot source goes to "Open questions".
 - **Observed or inferred.** Mark what you deduce ("probably", "to confirm").
+- **Names come from the code.** Class, method, job, property and topic names, in a sheet or an
+  answer, are copied from the code you read in this session, never from a sheet: names change.
 - **Comments are not evidence.** A comment, a README or a name states an intent. Before you claim
   what the code does, find the code that does it. A claim of safety (idempotent, thread-safe, safe
   across instances, transactional) names its mechanism: a lock, a version column, a unique
@@ -123,7 +145,8 @@ changed, tell the user which parts may be stale.
   `glossary.md` says to keep.
 - **Relative links** between sheets (`../orders/overview.md`).
 - **Templates** in `templates/`. Every sheet starts with their front matter.
-- A sheet describes the project's reference branch, never a feature branch.
+- A sheet describes the project's reference branch, never a feature branch nor the local state of
+  a clone (its current branch, its uncommitted changes).
 
 ## Team rules
 

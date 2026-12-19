@@ -17,8 +17,8 @@ need, not everything: the user's Copilot credits are limited.
 
 ## 1. Prepare
 
-1. Resolve the project's folder from `locations.yaml` and `locations.local.yaml` (AGENTS.md,
-   Project locations). Stop and tell the user if you cannot read it.
+1. Find the project's clone (AGENTS.md, Project locations). Stop and tell the user if you cannot
+   read it.
 2. Note its clone URL (`git -C <path> remote get-url origin`, empty if none) for `repo`, and its
    reference branch: the sheet's `reference_branch` if it exists, else the remote's default branch
    (`git -C <path> symbolic-ref --short refs/remotes/origin/HEAD`), else `main`. Run
@@ -33,8 +33,8 @@ need, not everything: the user's Copilot credits are limited.
 1. Read, in this order and only as far as needed: README, build files (`pom.xml`, `build.gradle`,
    `package.json`, `go.mod`…), the folder tree two or three levels deep, configuration files, then
    the entry points (controllers, consumers, jobs, `main`).
-2. For every service the project calls or is called by, look for a folder of that name in `<root>`:
-   if there is one, it is a project of the base, named by its id even if it has no sheet yet. Read
+2. For every service the project calls or is called by, look for its clone under `<root>` (AGENTS.md,
+   Project locations): if there is one, it is a project of the base, named by its id even if it has no sheet yet. Read
    no further than its README and the entry point the project uses.
 3. Look for secrets committed in the project (configuration files, profiles, scripts): list each
    one in "Pitfalls" by file and key, never its value.

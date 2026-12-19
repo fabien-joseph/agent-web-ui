@@ -40,8 +40,9 @@ describe('knowledge kit', () => {
 
   it('keeps AGENTS.md short, with the generated index between its markers', async () => {
     const agents = await read('AGENTS.md');
-    // The spec's budget is 300 lines with 50 projects: the kit's own part must leave room.
-    expect(agents.split('\n').length).toBeLessThan(150);
+    // The spec's budget is 300 lines with 50 projects (one index line each): the kit's own part
+    // must leave room for them.
+    expect(agents.split('\n').length).toBeLessThan(200);
     expect(agents).toMatch(/<!-- kb-index:start[^>]*-->[\s\S]*<!-- kb-index:end -->/);
   });
 

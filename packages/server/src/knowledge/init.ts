@@ -1,11 +1,11 @@
 import { execFileSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readdirSync, renameSync, statSync } from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { projectsRoot } from './agent-access.js';
+import { DEFAULT_KIT_DIR } from './kit.js';
+import { writeManifest } from './upgrade.js';
 
-/** The kit shipped with the server: `packages/server/kit`, next to `dist` and `src`. */
-export const DEFAULT_KIT_DIR = fileURLToPath(new URL('../../kit/', import.meta.url));
+export { DEFAULT_KIT_DIR };
 
 /** The base cannot be created where asked: nothing was changed. */
 export class InitError extends Error {}
@@ -38,6 +38,8 @@ export function initKnowledgeBase(dir: string, options: InitOptions): string[] {
   mkdirSync(dir, { recursive: true });
   cpSync(kitDir, dir, { recursive: true });
   renameSync(path.join(dir, 'gitignore'), path.join(dir, '.gitignore'));
+  // What the kit wrote, so an upgrade can tell the files changed by hand.
+  writeManifest(dir, kitDir);
   const lines = [`Knowledge base created in ${dir}`];
 
   const git = (...args: string[]) =>

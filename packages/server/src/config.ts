@@ -40,7 +40,9 @@ export type Cli =
   | { action: 'version' }
   | { action: 'run'; config: Config }
   /** `omniscient init [dir]`: create a knowledge base from the kit. */
-  | { action: 'init'; dir: string };
+  | { action: 'init'; dir: string }
+  /** `omniscient upgrade [dir]`: bring a knowledge base's kit files up to date. */
+  | { action: 'upgrade'; dir: string };
 
 /** A user mistake on the command line: show the message and the usage. */
 export class CliError extends Error {}
@@ -50,6 +52,7 @@ export const DEFAULT_AGENT_COMMAND = 'copilot --acp --stdio';
 
 export const USAGE = `Usage: omniscient [options] [-- <agent command>...]
        omniscient init [dir]
+       omniscient upgrade [dir]
 
 Local web chat UI for ACP agents. Serves http://localhost:<port> and starts
 the agent (default: ${DEFAULT_AGENT_COMMAND}) when the page opens.
@@ -64,7 +67,8 @@ Options:
   -v, --version      Show the version
 
 init creates a knowledge base from the kit in [dir] (default: ~/omniscient-knowledge), with
-a first git commit; it never touches a folder that already has files.
+a first git commit; it never touches a folder that already has files. upgrade brings the base's
+kit files (rules, skills, templates) up to date and commits; it never touches the sheets.
 
 Environment: AGENT_CWD, OMNISCIENT_KNOWLEDGE (knowledge base folder), PORT, AGENT_COMMAND,
 OMNISCIENT_DEBUG=1 (options win).
@@ -84,7 +88,9 @@ const defaultWebRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url))
  * whitespace), otherwise the Copilot CLI default.
  */
 export function parseCli(argv: readonly string[], env: NodeJS.ProcessEnv): Cli {
-  if (argv[0] === 'init') return parseInit(argv.slice(1), env);
+  if (argv[0] === 'init' || argv[0] === 'upgrade') {
+    return parseKnowledgeCommand(argv[0], argv.slice(1), env);
+  }
   const separator = argv.indexOf('--');
   const ownArgs = separator >= 0 ? argv.slice(0, separator) : argv;
   const agentArgs = separator >= 0 ? argv.slice(separator + 1) : [];
@@ -182,8 +188,12 @@ export function knowledgeDirectory(env: NodeJS.ProcessEnv): string {
     : path.join(home, KNOWLEDGE_DIR_NAME);
 }
 
-/** `init [dir]`: the folder defaults to the knowledge base's. */
-function parseInit(argv: readonly string[], env: NodeJS.ProcessEnv): Cli {
+/** `init [dir]` and `upgrade [dir]`: the folder defaults to the knowledge base's. */
+function parseKnowledgeCommand(
+  action: 'init' | 'upgrade',
+  argv: readonly string[],
+  env: NodeJS.ProcessEnv,
+): Cli {
   let positionals: string[];
   let help: boolean | undefined;
   try {
@@ -200,11 +210,11 @@ function parseInit(argv: readonly string[], env: NodeJS.ProcessEnv): Cli {
     throw new CliError(error instanceof Error ? error.message : String(error));
   }
   if (help) return { action: 'help' };
-  if (positionals.length > 1) throw new CliError('init takes at most one folder');
+  if (positionals.length > 1) throw new CliError(`${action} takes at most one folder`);
   const [dir] = positionals;
   const home = homeDirectory(env);
   return {
-    action: 'init',
+    action,
     dir:
       dir === undefined ? knowledgeDirectory(env) : path.resolve(dir.replace(/^~(?=$|\/)/, home)),
   };

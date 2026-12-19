@@ -4,6 +4,7 @@ import { createApp } from './app.js';
 import { CliError, homeDirectory, parseCli, USAGE, type Cli, type Config } from './config.js';
 import { knowledgeAccess } from './knowledge/agent-access.js';
 import { initKnowledgeBase, InitError } from './knowledge/init.js';
+import { upgradeKnowledgeBase, UpgradeError } from './knowledge/upgrade.js';
 import { migrateOldFolders } from './legacy.js';
 
 let cli: Cli;
@@ -29,6 +30,18 @@ if (cli.action === 'init') {
   } catch (error) {
     if (error instanceof InitError) {
       console.error(`omniscient init: ${error.message}`);
+      process.exit(1);
+    }
+    throw error;
+  }
+  process.exit(0);
+}
+if (cli.action === 'upgrade') {
+  try {
+    for (const line of upgradeKnowledgeBase(cli.dir)) console.log(line);
+  } catch (error) {
+    if (error instanceof UpgradeError) {
+      console.error(`omniscient upgrade: ${error.message}`);
       process.exit(1);
     }
     throw error;

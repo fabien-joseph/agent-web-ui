@@ -108,6 +108,10 @@ describe('parseCli', () => {
     expect(parseCli(['init', '--help'], {})).toEqual({ action: 'help' });
     expect(() => parseCli(['init', 'a', 'b'], {})).toThrow('at most one folder');
     expect(() => parseCli(['init', '--port', '1'], {})).toThrow(CliError);
+    expect(parseCli(['upgrade'], { HOME: emptyHome })).toEqual({
+      action: 'upgrade',
+      dir: path.join(emptyHome, 'omniscient-knowledge'),
+    });
   });
 
   it('rejects mistakes with a CliError', () => {

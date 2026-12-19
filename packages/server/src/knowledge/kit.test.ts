@@ -5,6 +5,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { afterEach, describe, expect, it } from 'vitest';
+import { KIT_HASH, KIT_VERSION } from './kit-version.js';
+import { kitHash } from './upgrade.js';
 
 const run = promisify(execFile);
 const kitDir = fileURLToPath(new URL('../../kit/', import.meta.url));
@@ -29,6 +31,13 @@ async function skillNames(): Promise<string[]> {
 }
 
 describe('knowledge kit', () => {
+  it('moves KIT_VERSION with every change to the kit', () => {
+    const hash = kitHash(kitDir);
+    // On failure the kit changed: bump KIT_VERSION, and set KIT_HASH to the hash in the message.
+    expect(KIT_HASH, `kit changed: bump KIT_VERSION and set KIT_HASH to ${hash}`).toBe(hash);
+    expect(KIT_VERSION).toBeGreaterThan(0);
+  });
+
   it('keeps AGENTS.md short, with the generated index between its markers', async () => {
     const agents = await read('AGENTS.md');
     // The spec's budget is 300 lines with 50 projects: the kit's own part must leave room.

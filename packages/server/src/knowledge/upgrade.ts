@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { DEFAULT_KIT_DIR } from './kit.js';
+import { KIT_VERSION } from './kit-version.js';
 
 /** The base cannot be upgraded as it is: nothing was changed. */
 export class UpgradeError extends Error {}
@@ -11,8 +12,46 @@ export class UpgradeError extends Error {}
 export const MANIFEST = '.omniscient/kit.json';
 
 interface Manifest {
+  /** KIT_VERSION of the kit that last wrote the base; missing before versions existed. */
+  version?: number;
   /** Path in the base → sha256 of the kit's version written there. */
   files: Record<string, string>;
+}
+
+function readManifest(dir: string): Manifest | undefined {
+  const file = path.join(dir, MANIFEST);
+  if (!existsSync(file)) return undefined;
+  try {
+    return JSON.parse(readFileSync(file, 'utf8')) as Manifest;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * sha256 of every kit file with its path, in path order: changes whenever the kit does, so a test
+ * can insist that KIT_VERSION moves with it.
+ */
+export function kitHash(kitDir = DEFAULT_KIT_DIR): string {
+  const hash = createHash('sha256');
+  for (const [rel, full] of [...kitFiles(kitDir)].sort(([a], [b]) => a.localeCompare(b))) {
+    hash.update(`${rel}\0${sha256(readFileSync(full))}\n`);
+  }
+  return hash.digest('hex');
+}
+
+/**
+ * How a base's kit compares with this Omniscient's: `current`; `outdated` (run upgrade); `newer`
+ * (the base was upgraded by a newer Omniscient: update this one); `unknown` (no version recorded,
+ * a base made by hand or before versions: upgrade records one).
+ */
+export type KitStatus = 'current' | 'outdated' | 'newer' | 'unknown';
+
+export function kitStatus(dir: string, version = KIT_VERSION): KitStatus {
+  const recorded = readManifest(dir)?.version;
+  if (recorded === undefined) return 'unknown';
+  if (recorded < version) return 'outdated';
+  return recorded > version ? 'newer' : 'current';
 }
 
 /**
@@ -59,7 +98,10 @@ export function writeManifest(dir: string, kitDir = DEFAULT_KIT_DIR): void {
     }
   }
   mkdirSync(path.join(dir, '.omniscient'), { recursive: true });
-  writeFileSync(path.join(dir, MANIFEST), `${JSON.stringify({ files }, null, 2)}\n`);
+  writeFileSync(
+    path.join(dir, MANIFEST),
+    `${JSON.stringify({ version: KIT_VERSION, files }, null, 2)}\n`,
+  );
 }
 
 /**
@@ -101,6 +143,8 @@ function mergeGitignore(kit: string, base: string): string {
 export interface UpgradeOptions {
   kitDir?: string;
   env?: NodeJS.ProcessEnv;
+  /** The kit's version; tests play other versions with it. */
+  version?: number;
 }
 
 /**
@@ -112,8 +156,16 @@ export interface UpgradeOptions {
  */
 export function upgradeKnowledgeBase(dir: string, options: UpgradeOptions = {}): string[] {
   const kitDir = options.kitDir ?? DEFAULT_KIT_DIR;
+  const version = options.version ?? KIT_VERSION;
   if (!existsSync(path.join(dir, AGENTS))) {
     throw new UpgradeError(`${dir} is not a knowledge base (no AGENTS.md): create one with init`);
+  }
+  const recorded = readManifest(dir);
+  if (recorded?.version !== undefined && recorded.version > version) {
+    throw new UpgradeError(
+      `the base's kit (v${String(recorded.version)}) is newer than this Omniscient's ` +
+        `(v${String(version)}): update Omniscient first (git pull, npm ci, npm run build); nothing was changed`,
+    );
   }
   const git = (...args: string[]) =>
     execFileSync('git', args, {
@@ -133,9 +185,6 @@ export function upgradeKnowledgeBase(dir: string, options: UpgradeOptions = {}):
   }
 
   const manifestPath = path.join(dir, MANIFEST);
-  const recorded: Manifest | undefined = existsSync(manifestPath)
-    ? (JSON.parse(readFileSync(manifestPath, 'utf8')) as Manifest)
-    : undefined;
   const updated: string[] = [];
   const added: string[] = [];
   const kept: string[] = [];
@@ -181,10 +230,14 @@ export function upgradeKnowledgeBase(dir: string, options: UpgradeOptions = {}):
     }
   }
   mkdirSync(path.dirname(manifestPath), { recursive: true });
-  writeFileSync(manifestPath, `${JSON.stringify({ files }, null, 2)}\n`);
+  writeFileSync(manifestPath, `${JSON.stringify({ version, files }, null, 2)}\n`);
 
   const lines: string[] = [];
-  if (updated.length === 0 && added.length === 0) lines.push('The kit files are up to date.');
+  if (updated.length === 0 && added.length === 0) {
+    lines.push(`The kit files are up to date (v${String(version)}).`);
+  } else {
+    lines.push(`Kit v${String(version)}:`);
+  }
   for (const rel of updated) lines.push(`updated  ${rel}`);
   for (const rel of added) lines.push(`added    ${rel}`);
   for (const note of kept) lines.push(`kept     ${note}`);

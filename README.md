@@ -135,7 +135,9 @@ commit, and never touches a folder that already has files. To join a base your t
 shares, clone it to `~/omniscient-knowledge` instead. After updating Omniscient, `omniscient upgrade`
 brings the base's rules, skills and templates up to date and commits: it keeps the project index
 and Team rules of `AGENTS.md`, never touches the sheets, keeps a kit file you changed by hand, and
-refuses to run while the base has uncommitted changes.
+refuses to run while the base has uncommitted changes. The base records the kit's version: `upgrade`
+never rolls it back to an older kit (update Omniscient first), and `omniscient` says at start-up when
+the base's kit is behind (run `omniscient upgrade`) or ahead (update Omniscient).
 With Copilot CLI, Omniscient also gives the agent access to the projects' root (`root` in the
 base's `locations.local.yaml`, else `locations.yaml`) and to the base (`--add-dir`), and names the
 base in `COPILOT_CUSTOM_INSTRUCTIONS_DIRS` for conversations opened elsewhere.

@@ -4,7 +4,7 @@ import { createApp } from './app.js';
 import { CliError, homeDirectory, parseCli, USAGE, type Cli, type Config } from './config.js';
 import { knowledgeAccess } from './knowledge/agent-access.js';
 import { initKnowledgeBase, InitError } from './knowledge/init.js';
-import { upgradeKnowledgeBase, UpgradeError } from './knowledge/upgrade.js';
+import { kitStatus, upgradeKnowledgeBase, UpgradeError } from './knowledge/upgrade.js';
 import { migrateOldFolders } from './legacy.js';
 
 let cli: Cli;
@@ -86,7 +86,7 @@ try {
 console.log(`Omniscient is running: http://localhost:${String(config.port)}`);
 console.log(`agent: ${[config.agent.command, ...config.agent.args].join(' ')}`);
 console.log(`working directory: ${config.cwd}${cwdNote(config)}`);
-for (const note of access.notes) console.log(`knowledge base: ${note}`);
+for (const note of [...access.notes, ...kitNotes(config)]) console.log(`knowledge base: ${note}`);
 if (config.debug) console.log('debug: ACP messages are logged with the [acp] prefix');
 console.log('Press Ctrl+C to stop.');
 
@@ -108,5 +108,19 @@ function cwdNote(config: Config): string {
       return ` (no knowledge base in ${config.knowledgeDir}: current folder; create one with \`omniscient init\`)`;
     default:
       return '';
+  }
+}
+
+/** How the base's kit compares with this Omniscient's, when it calls for something to do. */
+function kitNotes(config: Config): string[] {
+  if (config.cwdOrigin !== 'knowledge') return [];
+  switch (kitStatus(config.knowledgeDir)) {
+    case 'outdated':
+    case 'unknown':
+      return ['kit updates available, run `omniscient upgrade`'];
+    case 'newer':
+      return ['upgraded by a newer Omniscient: update this one (git pull, npm ci, npm run build)'];
+    case 'current':
+      return [];
   }
 }

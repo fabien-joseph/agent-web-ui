@@ -5,7 +5,8 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { initKnowledgeBase } from './init.js';
 import { DEFAULT_KIT_DIR } from './kit.js';
-import { MANIFEST, mergeAgents, upgradeKnowledgeBase, UpgradeError } from './upgrade.js';
+import { KIT_VERSION } from './kit-version.js';
+import { kitStatus, MANIFEST, mergeAgents, upgradeKnowledgeBase, UpgradeError } from './upgrade.js';
 
 const env = {
   ...process.env,
@@ -42,7 +43,9 @@ const SKILL = '.github/skills/kb-explore/SKILL.md';
 describe('upgradeKnowledgeBase', () => {
   it('says so when the kit files are up to date, and commits nothing', () => {
     const { dir, kitDir, git } = setup();
-    expect(upgradeKnowledgeBase(dir, { kitDir, env })[0]).toBe('The kit files are up to date.');
+    expect(upgradeKnowledgeBase(dir, { kitDir, env })[0]).toBe(
+      `The kit files are up to date (v${String(KIT_VERSION)}).`,
+    );
     expect(git('log', '--format=%s').trim().split('\n')).toHaveLength(1);
   });
 
@@ -118,6 +121,28 @@ describe('upgradeKnowledgeBase', () => {
     upgradeKnowledgeBase(dir, { kitDir, env });
     expect(read(SKILL)).toBe('new explore');
     expect(existsSync(path.join(dir, MANIFEST))).toBe(true);
+  });
+
+  it('never rolls a base back to an older kit', () => {
+    const { dir, kitDir, git, read, writeKit } = setup();
+    writeKit(SKILL, 'newer explore');
+    upgradeKnowledgeBase(dir, { kitDir, env, version: KIT_VERSION + 1 });
+    writeKit(SKILL, 'older explore');
+    expect(() => upgradeKnowledgeBase(dir, { kitDir, env })).toThrow(
+      `the base's kit (v${String(KIT_VERSION + 1)}) is newer than this Omniscient's`,
+    );
+    expect(read(SKILL)).toBe('newer explore');
+    expect(git('status', '--porcelain')).toBe('');
+  });
+
+  it('tells how the base compares with this kit', () => {
+    const { dir, kitDir } = setup();
+    expect(kitStatus(dir)).toBe('current');
+    expect(kitStatus(dir, KIT_VERSION + 1)).toBe('outdated');
+    upgradeKnowledgeBase(dir, { kitDir, env, version: KIT_VERSION + 2 });
+    expect(kitStatus(dir, KIT_VERSION + 1)).toBe('newer');
+    rmSync(path.join(dir, '.omniscient'), { recursive: true });
+    expect(kitStatus(dir)).toBe('unknown');
   });
 
   it('refuses a base with uncommitted changes, or a folder that is not a base', () => {

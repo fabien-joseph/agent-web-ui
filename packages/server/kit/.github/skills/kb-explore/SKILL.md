@@ -8,12 +8,29 @@ Explore and document: $ARGUMENTS
 The project is the one the user named (the first word, when called as `/kb-explore`); a business
 flow, if they named one, comes after it. Its id is its folder name in `<root>`.
 
-- **A project only** (a first exploration): the overview pass, then a flow pass for each of the
-  project's main business flows, then its glossary if it has one.
-- **A flow**: that flow's pass only.
+- **A project only** (a first exploration): the map pass, then route sheets for the flows that need
+  one, then its glossary if it has one.
+- **A flow**: that flow's route pass only.
 
-Follow AGENTS.md, above all its conventions. Work pass by pass, and in each pass read what you
-need, not everything: the user's Copilot credits are limited.
+## What you write: a map, not a copy
+
+The sheets are read by agents, almost never by people. Their only purpose is to let a later agent
+go straight to the right code instead of searching blindly. The code is the truth and keeps
+changing: a sheet that copies it goes stale without anyone noticing, and a later agent believes it.
+
+- **Write** what the code does not say, or not quickly: the business purpose, the vocabulary, what
+  each zone owns, which project calls which, the rules that matter, the traps.
+- **Point to**, never copy, what the code says exactly: lists of states and transitions, event or
+  message types, fields, endpoint parameters, retry counts and delays, default values, the order of
+  method calls. Write where it is and what to search: `states: OrderStatus; transitions:
+OrderStateMachine#apply`.
+- **Anchor on what lasts**: a package or folder, then a key type (an enum, an interface, a central
+  class), then a search term. Not line numbers; a method only when it is the place.
+- **Terse**: fragments, tables, one fact per line, no introduction or conclusion, nothing a file or
+  type name already says.
+
+Follow AGENTS.md and its conventions. Read what you need, not everything: the user's credits are
+limited. A project of thousands of files is mapped from its tree and its central types, not read.
 
 ## 1. Prepare
 
@@ -28,50 +45,53 @@ need, not everything: the user's Copilot credits are limited.
 3. In the base, get ready to commit as AGENTS.md says (Writing to the base): on the project's
    `kb/` branch, or on the default branch when the Team rules say so.
 
-## 2a. Overview pass (project only)
+## 2a. Map pass (project only)
 
-1. Read, in this order and only as far as needed: README, build files (`pom.xml`, `build.gradle`,
-   `package.json`, `go.mod`…), the folder tree two or three levels deep, configuration files, then
-   the entry points (controllers, consumers, jobs, `main`).
-2. For every service the project calls or is called by, look for its clone under `<root>` (AGENTS.md,
-   Project locations): if there is one, it is a project of the base, named by its id even if it has no sheet yet. Read
-   no further than its README and the entry point the project uses.
-3. Look for secrets committed in the project (configuration files, profiles, scripts): list each
+1. Size it up: `git -C <path> ls-files | cut -d/ -f1-3 | sort | uniq -c | sort -rn | head -40`
+   shows where the code is. Then the README, the build files (`pom.xml`, `build.gradle`,
+   `package.json`, `go.mod`…), the tree of the heavy folders.
+2. For each zone holding logic, open its central types (the largest files, the enums, the
+   interfaces, what the entry points call) just enough to say what it owns and name its anchors.
+3. Find the entry points by kind (controllers, consumers, jobs, `main`) and their naming pattern.
+4. For every service the project calls or is called by, look for its clone under `<root>` (AGENTS.md,
+   Project locations): if there is one, it is a project of the base, named by its id even if it has
+   no sheet yet. Read no further than its README and the entry point the project uses.
+5. Look for secrets committed in the project (configuration files, profiles, scripts): list each
    one in "Pitfalls" by file and key, never its value.
-4. Write `projects/<id>/overview.md` from `templates/overview.md`, every section filled or marked
-   "Not established". Keep its front matter complete: `summary` and `aliases` feed the index.
-5. List every business flow you saw in "Business flows", most important first: what the project
-   exists for before housekeeping (an order before a nightly purge).
+6. Write `projects/<id>/overview.md` from `templates/overview.md`. Fill "Where to look" with the
+   questions a developer new to the project would ask first, at least five. Keep the front matter
+   complete: `summary` and `aliases` feed the index. Leave out a section with nothing to say,
+   except Purpose, Zones, Where to look and Dependencies. About 150 lines at most.
+7. List the business flows you saw in "Business flows", most important first: what the project
+   exists for before housekeeping. Fill Trigger and Route for each.
 
-## 2b. Main flows (project only)
+## 2b. Route sheets (project only)
 
-Run the flow pass (2c) for each main flow, at most five, in the order of "Business flows". Skip a
-flow when the overview already says all there is to say about it, as in a small project with a single
-straight path: a flow sheet earns its place with steps across several classes, states, branches,
-errors or retries. Leave the other flows in the table, marked "Not documented yet".
+A flow gets its own sheet only when its row in "Business flows" cannot hold its route: it crosses
+several zones or projects, or has states, branches or failure handling worth locating. At most
+three, in the order of the table. Run the route pass (2c) for each; the other rows keep `-`.
 
-## 2c. Flow pass
+## 2c. Route pass
 
-1. Read `projects/<id>/overview.md` first; if it does not exist, do the overview pass first.
-2. Find the flow's trigger, then follow it step by step through the code to its outputs, including
-   errors and retries. Cross into another project only as far as its entry point, and link its sheet.
-3. Write `projects/<id>/flows/<flow>.md` from `templates/flow.md`, and add its line to the
-   overview's "Business flows" table.
+1. Read `projects/<id>/overview.md` first; if it does not exist, do the map pass first.
+2. Find the flow's trigger and follow it through the zones and projects to its outputs. Open what
+   you need to locate each step, its states and its failure handling, not to transcribe them.
+3. Write `projects/<id>/flows/<flow>.md` from `templates/flow.md` (about 40 lines at most), and link
+   it from the overview's "Business flows" table.
 
 ## 2d. Glossary (project only)
 
-If the project uses business terms of its own that a newcomer would not know (at least three), write
+If the project uses business terms of its own that an agent would not know (at least three), write
 `projects/<id>/glossary.md` in the format of the root `glossary.md`, each term with where it appears
 in the code. A term shared with other projects goes in the root `glossary.md` instead.
 
 ## 3. Finish
 
 1. Run `/kb-index` to refresh the index in AGENTS.md and `system-map.md`.
-2. Check your own files: every technical claim has a source in the code, not only in a comment;
-   every claim of safety names its mechanism; no secret or configuration value; under ~400 lines
-   each; `status: draft`; `author` gives your model's real name, or `unknown`; `repo` and
-   `reference_branch` filled in.
+2. Check your own files: every line has an anchor in the code; nothing copied that the code says
+   exactly (lists of states, values, counts, parameters); every claim of safety names its mechanism;
+   no secret or configuration value; `status: draft`; `author` gives your model's real name, or
+   `unknown`; `repo` and `reference_branch` filled in.
 3. Commit as AGENTS.md says (Writing to the base), `docs(<id>): explore <project or flow>`. Tell
-   the user what you wrote (each file in one line), which flows you left undocumented and why, what
-   stays open, and that a review in a new conversation, with another model than yours, is the next
-   step.
+   the user what you wrote (each file in one line), which flows have no sheet and why, what stays
+   open, and that a review in a new conversation, with another model than yours, is the next step.

@@ -20,8 +20,10 @@ Follow AGENTS.md, above all its conventions and Writing to the base.
 
 ## 2. What this conversation taught
 
-List what the conversation established that the base does not hold yet: an explained flow, a
-pitfall, an answer to an open question. Only what was checked in the code, with its sources.
+List what the conversation established that the base does not hold yet and that helps the next
+agent find its way: a zone, a "Where to look" row, a flow's route, a rule that matters, a pitfall,
+an answer to an open question. Only what was checked in the code, with its anchors; never a copy
+of what the code says exactly.
 
 ## 3. Write
 

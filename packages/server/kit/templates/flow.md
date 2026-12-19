@@ -10,39 +10,41 @@ reviewed_by:
 status: draft # draft | reviewed
 ---
 
+<!-- A route through the code for agents, not a description of every step. Terse lines.
+     ~40 lines at most: past that, you are copying the code. -->
+
 # <Flow name> — <Project name>
 
 ## Trigger
 
-What starts the flow (a request, a message, a schedule), with its entry point
-(`path/File.java#method`).
+What starts it, and where (`path/` + key type or search term).
 
-## Steps
+## Route
 
-1. <What happens> — `path/File.java#method`
+1. <Zone or project> — what it is responsible for in this flow — anchor
 2. …
 
-## States and transitions
+One line per zone or project crossed, not per method.
 
-The states the flow goes through and what moves it from one to the next. Add a Mermaid diagram when
-the flow branches:
+## State
 
-```mermaid
-stateDiagram-v2
-  [*] --> Received
-  Received --> Done
-```
+Where the states are defined and where transitions are decided (anchors). Do not list the states or
+transitions: read them in the code.
 
-## Errors and retries
+## Failures
 
-What can fail, how it is detected, what is retried and how often, what ends up where.
+Where errors are handled, retried, parked or dropped (anchors). Not the counts and delays.
+
+## Rules
+
+Business rules of this flow that matter and rarely change, each with where it is enforced.
 
 ## Projects involved
 
-Other projects the flow goes through, with links to their sheets (`../../<id>/overview.md`).
+Other projects it goes through, with links to their sheets (`../../<id>/overview.md`).
 
 ## References
 
-Reference documents the flow follows, with the section (`../../../references/<doc>/<doc>.md §4.2`).
+Reference documents it follows, with the section (`../../../references/<doc>/<doc>.md §4.2`).
 
 ## Open questions

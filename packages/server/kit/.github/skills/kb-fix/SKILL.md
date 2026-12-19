@@ -20,7 +20,8 @@ For each finding of the report, in order:
 2. Decide:
    - **The finding is right**: fix the sheet. Wrong → correct it with its source. No source or
      Unsupported → find the source in the code, or move the claim to "Open questions" or "Pitfalls".
-     Missing → add it, with its source. Sensitive → remove the value, keep the name at most.
+     Missing → add it, with its source. Copy → replace the copied detail with where it is (path,
+     key type, search term). Sensitive → remove the value, keep the name at most.
    - **The finding is wrong**: leave the sheet, and note why, with the code that shows it.
 
 ## 2. Record

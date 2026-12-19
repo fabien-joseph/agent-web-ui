@@ -107,21 +107,31 @@ describe('knowledge kit', () => {
     expect(frontMatter(await read('templates/reference-summary.md')).has('shared')).toBe(true);
   });
 
-  it('has the eleven sections of a project sheet, Dependencies included for the system map', async () => {
+  it('has the sections of a project map, Dependencies included for the system map', async () => {
     const headings = (await read('templates/overview.md')).match(/^## .+$/gm);
     expect(headings).toEqual([
       '## Purpose',
-      '## Tech stack',
-      '## Architecture',
+      '## Stack',
+      '## Zones',
+      '## Where to look',
       '## Entry points',
-      '## Outputs',
       '## Dependencies',
       '## Business flows',
-      '## Configuration and environments',
-      '## Build, test and run locally',
+      '## Rules',
+      '## Configuration',
+      '## Build and run',
       '## Pitfalls',
       '## Open questions',
     ]);
+  });
+
+  it('makes the sheets a map of the code, not a copy of it', async () => {
+    expect(await read('AGENTS.md')).toContain('**A map, not a copy.**');
+    expect(await read('.github/skills/kb-explore/SKILL.md')).toContain(
+      '## What you write: a map, not a copy',
+    );
+    expect(await read('.github/skills/kb-review/SKILL.md')).toContain('- **Copy**:');
+    expect(await read('templates/flow.md')).not.toContain('stateDiagram');
   });
 
   it('keeps personal locations and original documents out of git', async () => {

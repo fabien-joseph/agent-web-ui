@@ -1,8 +1,9 @@
 # Project knowledge base
 
-This folder is a knowledge base about the team's software projects, written by AI agents and
-reviewed by people. It is a map of the code: read it before exploring a project, and trust the code
-when the two disagree. Answer the user in their language; write the base in English.
+This folder is a knowledge base about the team's software projects, written by AI agents for AI
+agents. It is a map of the code: it tells you where to look and why, so you go straight to the
+right code. Read it before exploring a project, and trust the code when the two disagree. Answer the
+user in their language; write the base in English.
 
 ## Project index
 
@@ -41,22 +42,22 @@ Every question about a project goes through these steps, in this order:
    clone under `<root>` that is not in the index is a project not documented yet. Read its
    `overview.md`, then only the flow sheets that match the question. For a one-off detail (a
    single value, a rule, where something is), the index is enough: go to the code, and read a sheet
-   only if the code does not show it quickly. Its open branch, if any
+   only if you do not know where to look. Its open branch, if any
    (`git branch --list 'kb/<id>-*'`), may hold knowledge not merged yet: read it with
    `git show <branch>:<file>`. Never read the whole base, nor a whole reference document
    (`INDEX.md`, then its `summary.md`, then only the section you need).
 2. **Check and complete in the code** (Project locations). The base tells you where to look; the
-   code is the truth. First check the clone's branch (Freshness). Note where the base is wrong,
-   stale or silent. If you cannot reach the code, say so: an answer from the sheets alone must say
-   it was not checked in the code.
+   code is the truth: what the code does (its states, values, cases, order of calls) is always
+   read in the code, at the anchors the sheet gives. First check the clone's branch (Freshness).
+   Note where the base is wrong, stale or silent. If you cannot reach the code, say so: an answer
+   from the sheets alone must say it was not checked in the code.
 3. **Improve the base before you answer**, when step 2 taught you something it does not hold or
-   showed it wrong: fix the sheet, or write the missing one (a flow not documented yet gets its
-   `flows/<flow>.md`; a project without a sheet gets a short `overview.md` first). Follow Writing
-   to the base. Skip this step when the base was right and complete, or the question was a one-off
-   detail (a single value, a yes or no).
-4. **Answer** from what you established; when a sheet covers it, answer with a summary of that sheet
-   and its path. End with one line: what you added to or fixed in the base, and where (branch or
-   commit).
+   showed it wrong: fix the sheet, or write the missing one (a project without a sheet gets a short
+   `overview.md` first). Add what helps the next agent find its way (a zone, a "Where to look" row,
+   an anchor, a flow's route, a rule that matters, a pitfall), never the details of your answer.
+   Follow Writing to the base. Skip this step when the base led you straight to the right code.
+4. **Answer** from what you established in the code, with the files you read. End with one line:
+   what you added to or fixed in the base, and where (branch or commit).
 
 ## Validating
 
@@ -125,7 +126,12 @@ on a documented project:
 
 ## Conventions for everything you write here
 
-- **Cite sources.** Every technical claim points to the code: `path/File.java#method`, a class, a
+- **A map, not a copy.** Write what the code does not say quickly (purpose, what a zone owns, who
+  calls whom, rules that matter, traps) and point to what it says exactly (states, transitions,
+  values, fields, parameters, counts): `path/`, key type, search term. A copy goes stale without
+  anyone noticing.
+- **For agents.** Terse lines, tables, fragments; no introduction, no prose for people.
+- **Cite sources.** Every technical claim points to the code: a path, a type, a search term, a
   config key. A claim you cannot source goes to "Open questions".
 - **Observed or inferred.** Mark what you deduce ("probably", "to confirm").
 - **Names come from the code.** Class, method, job, property and topic names, in a sheet or an

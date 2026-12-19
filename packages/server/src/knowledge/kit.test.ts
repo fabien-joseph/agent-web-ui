@@ -38,7 +38,14 @@ describe('knowledge kit', () => {
 
   it('gives every skill a name matching its folder and a description', async () => {
     const names = await skillNames();
-    expect(names.sort()).toEqual(['kb-explore', 'kb-index', 'kb-ingest', 'kb-review', 'kb-update']);
+    expect(names.sort()).toEqual([
+      'kb-explore',
+      'kb-fix',
+      'kb-index',
+      'kb-ingest',
+      'kb-review',
+      'kb-update',
+    ]);
     for (const name of names) {
       const keys = frontMatter(await read(`.github/skills/${name}/SKILL.md`));
       expect(keys.get('name')).toBe(name);

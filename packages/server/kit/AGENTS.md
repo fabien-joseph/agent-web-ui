@@ -27,7 +27,9 @@ to the same procedures. Recognize the intent and follow the matching procedure:
 | cloned or pulled a new project, or asks to explore or document one | `.github/skills/kb-explore/SKILL.md` |
 | says a project changed, or asks to bring the base up to date       | `.github/skills/kb-update/SKILL.md`  |
 | put a document in a `references/<doc>/original/` folder            | `.github/skills/kb-ingest/SKILL.md`  |
-| asks to review a `kb/` branch                                      | `.github/skills/kb-review/SKILL.md`  |
+| asks to review the base, a project's sheets or a `kb/` branch      | `.github/skills/kb-review/SKILL.md`  |
+| asks to fix the sheets according to a review report                | `.github/skills/kb-fix/SKILL.md`     |
+| says sheets are validated, approved or good to go                  | Validating, below                    |
 
 If the intent is unclear, ask one short question.
 
@@ -51,6 +53,15 @@ Every question about a project goes through these steps, in this order:
 4. **Answer** from what you established; when a sheet covers it, answer with a summary of that sheet
    and its path. End with one line: what you added to or fixed in the base, and where (branch or
    commit).
+
+## Validating
+
+Only a person validates sheets, and only when they say so in this conversation ("validate the sheets
+of shipping"). Then, in each sheet they named (or every sheet of the project they named): set
+`status: reviewed` and `reviewed_by: <their name>`, the base's `git config user.name` unless they
+give another. If the latest report in `reviews/` for those sheets has a Wrong or Sensitive finding
+without a Resolution, say so and validate only if they confirm. Commit (`docs(<id>): validate
+sheets`). Never set `status: reviewed` on your own.
 
 ## Project locations
 
@@ -84,11 +95,12 @@ changed, tell the user which parts may be stale.
     merge requests and merging are the user's.
   - **Direct**, when the Team rules say "commit on the default branch": commit there, no `kb/`
     branch, no merge request.
-- Commit each change (`docs(<id>): <what>`), with `status: draft` in the sheets you wrote; a person
-  sets `status: reviewed` after a review.
+- Commit each change (`docs(<id>): <what>`), with `status: draft` in the sheets you wrote or changed
+  (see Validating).
 - When a sheet's `summary`, `aliases`, dependencies or flows change, rebuild the generated parts
   (`.github/skills/kb-index/SKILL.md`).
-- Shortcuts: `/kb-explore <project> [flow]`, `/kb-update [project]`, `/kb-review <branch>`,
+- Shortcuts: `/kb-explore <project> [flow]`, `/kb-update [project]`, `/kb-review [branch|project]`,
+  `/kb-fix <report>`,
   `/kb-ingest <reference folder>`, `/kb-index`.
 
 ## Conventions for everything you write here

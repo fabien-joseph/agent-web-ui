@@ -22,17 +22,19 @@ kit; works with Copilot CLI alone.
 
 ## What you can ask
 
-| You say                                                      | The agent                                                                                                          |
-| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------ |
-| "In Orders, explain how returns work"                        | Reads what the base knows, checks the code, writes or fixes the sheet, then answers with a summary of it           |
-| "I just cloned a new project, billing: explore it"           | Documents the project: `overview.md`, its main flows in `flows/`, its `glossary.md` if it has one                  |
-| "Document the return flow of Orders"                         | Follows the flow through the code: `projects/orders/flows/returns.md`                                              |
-| "Orders changed a lot, update the base"                      | Compares the sheets with the code since the commit they describe, and updates them                                 |
-| "I put the partner API spec in references/api-spec/original" | Converts it, summarizes it, indexes it                                                                             |
-| "Review the branch kb/orders-2026-12-18" (new session)       | Checks every claim of the branch against the code and writes a report; use another model than the writer, not Auto |
+| You say                                                           | The agent                                                                                                                              |
+| ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| "In Orders, explain how returns work"                             | Reads what the base knows, checks the code, writes or fixes the sheet, then answers with a summary of it                               |
+| "I just cloned a new project, billing: explore it"                | Documents the project: `overview.md`, its main flows in `flows/`, its `glossary.md` if it has one                                      |
+| "Document the return flow of Orders"                              | Follows the flow through the code: `projects/orders/flows/returns.md`                                                                  |
+| "Orders changed a lot, update the base"                           | Compares the sheets with the code since the commit they describe, and updates them                                                     |
+| "I put the partner API spec in references/api-spec/original"      | Converts it, summarizes it, indexes it                                                                                                 |
+| "Review the base", or "review the sheets of orders" (new session) | Checks every claim of the draft sheets against the code and writes a report in `reviews/`; use another model than the writer, not Auto |
+| "Fix the sheets according to reviews/orders-2026-12-19.md"        | Checks each finding in the code, fixes the sheet or disputes the finding, and notes it in the report                                   |
+| "Validate the sheets of orders"                                   | Marks them `status: reviewed`, signed with your name: only on your word                                                                |
 
 The same procedures exist as shortcuts: `/kb-explore <project> [flow]`, `/kb-update [project]`,
-`/kb-review <branch>`, `/kb-ingest <folder>`, `/kb-index` (rebuilds the index and the system map).
+`/kb-review [branch|project]`, `/kb-fix <report>`, `/kb-ingest <folder>`, `/kb-index` (rebuilds the index and the system map).
 
 The agent writes to the base on its own and tells you what it added. By default it commits on a
 branch `kb/<project>-<date>` (one open branch per project) that a person reviews and merges. While
